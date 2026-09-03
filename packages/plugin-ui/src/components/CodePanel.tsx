@@ -1,9 +1,12 @@
 import {
   Framework,
-  DownloadProjectFormat,
+  DownloadFormat,
   LocalCodegenPreferenceOptions,
   PluginSettings,
   SelectPreferenceOptions,
+  WordPressOutputMode,
+  WordPressGenerationSummary,
+  Warning,
 } from "types";
 import { useMemo, useState } from "react";
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
@@ -14,6 +17,11 @@ import SettingsGroup from "./SettingsGroup";
 import FrameworkTabs from "./FrameworkTabs";
 import { TailwindSettings } from "./TailwindSettings";
 import DownloadMenu from "./DownloadMenu";
+import {
+  WordPressDownloadButton,
+  WordPressFeedbackPanel,
+  WordPressThemeNameField,
+} from "./WordPressPanel";
 
 interface CodePanelProps {
   code: string;
@@ -25,9 +33,15 @@ interface CodePanelProps {
     key: keyof PluginSettings,
     value: PluginSettings[keyof PluginSettings],
   ) => void;
-  onDownloadProject?: (format: DownloadProjectFormat) => void;
-  isDownloadingProject?: boolean;
-  projectDownloadError?: string | null;
+  onDownload?: (format: DownloadFormat) => void;
+  isDownloading?: boolean;
+  downloadError?: string | null;
+  wordPressResult?: {
+    outputMode: WordPressOutputMode;
+    fileName: string;
+    warnings: Warning[];
+    summary: WordPressGenerationSummary;
+  } | null;
 }
 
 const CodePanel = (props: CodePanelProps) => {
@@ -41,11 +55,13 @@ const CodePanel = (props: CodePanelProps) => {
     selectedFramework,
     settings,
     onPreferenceChanged,
-    onDownloadProject,
-    isDownloadingProject = false,
-    projectDownloadError,
+    onDownload,
+    isDownloading = false,
+    downloadError,
+    wordPressResult,
   } = props;
-  const isCodeEmpty = code === "";
+  // The WordPress tab doesn't generate code (XC24)
+  const isCodeEmpty = code === "" && selectedFramework !== "WordPress";
 
   // Helper function to add the prefix before every class (or className) in the code.
   // It finds every occurrence of class="..." or className="..." and, for each class,
@@ -130,6 +146,8 @@ const CodePanel = (props: CodePanelProps) => {
       "showLayerNames",
       "embedImages",
       "embedVectors",
+      // WordPress's "Include Fonts" checkbox  (XC25)
+      "wpIncludeFonts",
     ];
 
     // Group preferences by category
@@ -157,25 +175,35 @@ const CodePanel = (props: CodePanelProps) => {
         </p>
         {!isCodeEmpty && (
           <div className="flex items-center gap-1.5">
-            {onDownloadProject && canDownloadProject && (
-              <DownloadMenu
-                framework={selectedFramework}
-                onDownload={onDownloadProject}
-                isDownloading={isDownloadingProject}
+            {selectedFramework === "WordPress" ? (
+              <WordPressDownloadButton
+                outputMode={settings?.wpOutputMode ?? "theme"}
+                onDownload={onDownload}
+                isDownloading={isDownloading}
               />
+            ) : (
+              <>
+                {onDownload && canDownloadProject && (
+                  <DownloadMenu
+                    framework={selectedFramework}
+                    onDownload={onDownload}
+                    isDownloading={isDownloading}
+                  />
+                )}
+                <CopyButton
+                  value={prefixedCode}
+                  onMouseEnter={handleButtonHover}
+                  onMouseLeave={handleButtonLeave}
+                />
+              </>
             )}
-            <CopyButton
-              value={prefixedCode}
-              onMouseEnter={handleButtonHover}
-              onMouseLeave={handleButtonLeave}
-            />
           </div>
         )}
       </div>
 
-      {projectDownloadError && (
+      {downloadError && (
         <p className="text-sm text-destructive" role="alert">
-          {projectDownloadError}
+          {downloadError}
         </p>
       )}
 
@@ -222,7 +250,12 @@ const CodePanel = (props: CodePanelProps) => {
             selectedFramework === "Tailwind") && (
             <div className={hasSettingsBeforeStyling ? "mt-2" : undefined}>
               <SettingsGroup
-                title="Styling Options"
+                title={
+                  // Renamed for the WordPress tab (XC26)
+                  selectedFramework === "WordPress"
+                    ? "Download Options"
+                    : "Styling Options"
+                }
                 settings={stylingPreferences}
                 selectedSettings={settings}
                 onPreferenceChanged={onPreferenceChanged}
@@ -231,6 +264,16 @@ const CodePanel = (props: CodePanelProps) => {
                   <TailwindSettings
                     settings={settings}
                     onPreferenceChanged={onPreferenceChanged}
+                  />
+                )}
+                {/* "Theme Name"/"Bundle Name" (XC27) */}
+                {selectedFramework === "WordPress" && settings && (
+                  <WordPressThemeNameField
+                    outputMode={settings.wpOutputMode ?? "theme"}
+                    value={settings.wpThemeName ?? ""}
+                    onChange={(value) =>
+                      onPreferenceChanged("wpThemeName", value)
+                    }
                   />
                 )}
               </SettingsGroup>
@@ -246,6 +289,11 @@ const CodePanel = (props: CodePanelProps) => {
       >
         {isCodeEmpty ? (
           <EmptyState />
+        ) : selectedFramework === "WordPress" ? (
+          <WordPressFeedbackPanel
+            outputMode={settings?.wpOutputMode ?? "theme"}
+            result={wordPressResult}
+          />
         ) : (
           <>
             {showCodeCopyButton && (

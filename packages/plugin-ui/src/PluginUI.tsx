@@ -8,12 +8,14 @@ import About from "./components/About";
 import WarningsPanel from "./components/WarningsPanel";
 import {
   Framework,
-  DownloadProjectFormat,
+  DownloadFormat,
   HTMLPreview,
   LinearGradientConversion,
   PluginSettings,
   SolidColorConversion,
   Warning,
+  WordPressOutputMode,
+  WordPressGenerationSummary,
 } from "types";
 import {
   preferenceOptions,
@@ -41,12 +43,27 @@ type PluginUIProps = {
   colors: SolidColorConversion[];
   gradients: LinearGradientConversion[];
   isLoading: boolean;
-  onDownloadProject?: (format: DownloadProjectFormat) => void;
-  isDownloadingProject?: boolean;
-  projectDownloadError?: string | null;
+  onDownload?: (format: DownloadFormat) => void;
+  isDownloading?: boolean;
+  downloadError?: string | null;
+  // Whether the current Figma selection is empty (XC17)
+  isEmptySelection: boolean;
+  wordPressResult?: {
+    outputMode: WordPressOutputMode;
+    fileName: string;
+    warnings: Warning[];
+    summary: WordPressGenerationSummary;
+  } | null;
 };
 
-const frameworks: Framework[] = ["HTML", "Tailwind", "Flutter", "SwiftUI"];
+// "WordPress" added as a fifth tab (XC19)
+const frameworks: Framework[] = [
+  "HTML",
+  "Tailwind",
+  "Flutter",
+  "SwiftUI",
+  "WordPress",
+];
 const LOADING_INDICATOR_DELAY_MS = 250;
 
 const DelayedLoading = () => {
@@ -79,26 +96,29 @@ const FrameworkTabs = ({
   setShowAbout,
 }: FrameworkTabsProps) => {
   return (
-    <div className="grid grid-cols-4 sm:grid-cols-2 md:grid-cols-4 gap-1 grow">
-      {frameworks.map((tab) => (
-        <Button
-          variant="ghost"
-          size="sm"
-          key={`tab ${tab}`}
-          aria-pressed={selectedFramework === tab && !showAbout}
-          className={`w-full h-8 rounded-md text-sm ${
-            selectedFramework === tab && !showAbout
-              ? "bg-primary text-primary-foreground shadow-xs hover:bg-primary hover:text-primary-foreground dark:hover:bg-primary"
-              : "bg-muted text-foreground hover:bg-primary/90 hover:text-primary-foreground dark:hover:bg-primary/90"
-          }`}
-          onClick={() => {
-            setSelectedFramework(tab as Framework);
-            setShowAbout(false);
-          }}
-        >
-          {tab}
-        </Button>
-      ))}
+    <div className="grid grid-cols-5 sm:grid-cols-3 md:grid-cols-5 gap-1 grow">
+      {frameworks.map((tab) => {
+        const isSelected = selectedFramework === tab && !showAbout;
+        return (
+          <Button
+            variant="ghost"
+            size="sm"
+            key={`tab ${tab}`}
+            aria-pressed={isSelected}
+            className={`w-full h-8 rounded-md text-sm ${
+              isSelected
+                ? "bg-primary text-primary-foreground shadow-xs hover:bg-primary hover:text-primary-foreground dark:hover:bg-primary"
+                : "bg-muted text-foreground hover:bg-primary/90 hover:text-primary-foreground dark:hover:bg-primary/90"
+            }`}
+            onClick={() => {
+              setSelectedFramework(tab as Framework);
+              setShowAbout(false);
+            }}
+          >
+            {tab}
+          </Button>
+        );
+      })}
     </div>
   );
 };
@@ -118,7 +138,7 @@ export const PluginUI = (props: PluginUIProps) => {
     return <DelayedLoading />;
   }
 
-  const isEmpty = props.code === "";
+  const isEmpty = props.isEmptySelection;
   const warnings = props.warnings ?? [];
 
   return (
@@ -191,9 +211,10 @@ export const PluginUI = (props: PluginUIProps) => {
                 selectPreferenceOptions={selectPreferenceOptions}
                 settings={props.settings}
                 onPreferenceChanged={props.onPreferenceChanged}
-                onDownloadProject={props.onDownloadProject}
-                isDownloadingProject={props.isDownloadingProject}
-                projectDownloadError={props.projectDownloadError}
+                onDownload={props.onDownload}
+                isDownloading={props.isDownloading}
+                downloadError={props.downloadError}
+                wordPressResult={props.wordPressResult}
               />
 
               {props.colors.length > 0 && (

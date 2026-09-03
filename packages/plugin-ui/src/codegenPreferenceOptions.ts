@@ -61,6 +61,16 @@ export const preferenceOptions: LocalCodegenPreferenceOptions[] = [
     isDefault: false,
     includedLanguages: ["HTML", "Tailwind"],
   },
+  {
+    // The WordPress tab's "Download Options" checkbox (XC21)
+    itemType: "individual_select",
+    propertyName: "wpIncludeFonts",
+    label: "Include Fonts",
+    description:
+      "Self-host matching Google Fonts font files at generation time (a network call to fonts.google.com). Uncheck to skip it and use WordPress's normal fallback font stack instead.",
+    isDefault: true,
+    includedLanguages: ["WordPress"],
+  },
 ];
 
 export const selectPreferenceOptions: SelectPreferenceOptions[] = [
@@ -119,5 +129,17 @@ export const selectPreferenceOptions: SelectPreferenceOptions[] = [
       { label: "Full Screen", value: "screen" },
     ],
     includedLanguages: ["Compose"],
+  },
+  {
+    // The "WordPress Options" two-option button-group  (XC22)
+    itemType: "select",
+    propertyName: "wpOutputMode",
+    // Note: this top-level `label` is unused  (XC23)
+    label: "Mode",
+    options: [
+      { label: "WP Theme", value: "theme", isDefault: true },
+      { label: "Design Bundle", value: "designBundle" },
+    ],
+    includedLanguages: ["WordPress"],
   },
 ];

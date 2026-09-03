@@ -341,13 +341,15 @@ const processNodePair = async (
           parentCumulativeRotation + (jsonNode.rotation || 0),
         );
 
-        // Push the processed group children directly
+        // Push the processed group children directly. (XC14)
         if (processedChild !== null) {
-          if (Array.isArray(processedChild)) {
-            processedChildren.push(...processedChild);
-          } else {
-            processedChildren.push(processedChild);
+          const resultNodes = Array.isArray(processedChild)
+            ? processedChild
+            : [processedChild];
+          for (const resultNode of resultNodes) {
+            (resultNode as any).inlinedFromGroup = true;
           }
+          processedChildren.push(...resultNodes);
         }
       }
     }
@@ -364,6 +366,17 @@ const processNodePair = async (
   // Set parent reference if parent is provided
   if (parentNode) {
     (jsonNode as any).parent = parentNode;
+  }
+
+  // `jsonNode` originates entirely from `node.exportAsync({ format:
+  // "JSON_REST_V1" })` (nodesToJSON, above) — a static snapshot in
+  // Figma's REST API v1 shape, not live Plugin API property access.
+  // (XC15)
+  if (
+    "layoutPositioning" in figmaNode &&
+    (figmaNode as any).layoutPositioning
+  ) {
+    (jsonNode as any).layoutPositioning = (figmaNode as any).layoutPositioning;
   }
 
   // Ensure node has a unique name with simple numbering

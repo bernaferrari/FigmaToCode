@@ -1,6 +1,13 @@
 import "@figma/plugin-typings";
 // Settings
-export type Framework = "Flutter" | "SwiftUI" | "HTML" | "Tailwind" | "Compose";
+export type Framework =
+  | "Flutter"
+  | "SwiftUI"
+  | "HTML"
+  | "Tailwind"
+  | "Compose"
+  // Figma -> WordPress pipeline (XC28)
+  | "WordPress";
 export interface HTMLSettings {
   showLayerNames: boolean;
   embedImages: boolean;
@@ -31,13 +38,26 @@ export interface SwiftUISettings {
 export interface ComposeSettings {
   composeGenerationMode: "snippet" | "composable" | "screen";
 }
+/**
+ * The WordPress tab's settings (XC29)
+ */
+export type WordPressOutputMode = "theme" | "designBundle";
+export interface WordPressSettings {
+  wpOutputMode: WordPressOutputMode;
+  wpIncludeFonts: boolean;
+  /**
+   * The WordPress tab's "Theme Name" field (XC30)
+   */
+  wpThemeName: string;
+}
 export interface PluginSettings
   extends
     HTMLSettings,
     TailwindSettings,
     FlutterSettings,
     SwiftUISettings,
-    ComposeSettings {
+    ComposeSettings,
+    WordPressSettings {
   framework: Framework;
   useOldPluginVersion2025: boolean;
   responsiveRoot: boolean;
@@ -79,24 +99,39 @@ export type ErrorMessage = Message & {
   type: "error";
   error: string;
 };
-export type DownloadProjectFormat =
+// (XC38)
+export type DownloadFormat =
   | "flutter"
   | "html"
   | "nextjs"
   | "swiftui"
-  | "vite";
-export type DownloadProjectMessage = Message & {
-  type: "download-project";
-  format: DownloadProjectFormat;
+  | "vite"
+  // WordPress output modes (XC39)
+  | "wordpress-theme"
+  | "wordpress-design-bundle";
+export type DownloadMessage = Message & {
+  type: "download";
+  format: DownloadFormat;
 };
-export type ProjectZipMessage = Message & {
-  type: "project-zip";
+// WP Theme summary (XC32)
+export interface WordPressGenerationSummary {
+  designCount: number;
+  assetCount: number;
+  patternCount: number;
+  resolvedFontFamilies: string[];
+  unresolvedFontFamilies: string[];
+}
+export type DownloadZipMessage = Message & {
+  type: "zip";
   zip: ArrayBuffer;
-  format: DownloadProjectFormat;
+  format: DownloadFormat;
   fileName: string;
+  // Only populated for wordpress-* formats (XC40)
+  warnings?: Warning[];
+  summary?: WordPressGenerationSummary;
 };
-export type ProjectDownloadErrorMessage = Message & {
-  type: "project-download-error";
+export type DownloadErrorMessage = Message & {
+  type: "download-error";
   error: string;
 };
 

@@ -18,6 +18,9 @@ export const convertToCode = async (
       return await swiftuiMain(nodes, settings);
     case "Compose":
       return composeMain(nodes, settings);
+    case "WordPress":
+      // The WordPress tab doesn't show syntax-highlighted code (XC16)
+      return "";
     case "HTML":
     default:
       return (await htmlMain(nodes, settings)).html;

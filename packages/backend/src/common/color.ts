@@ -80,6 +80,43 @@ export const calculateAngle = (
   return (angle + 360) % 360; // Normalize to 0-360 degrees
 };
 
+/**
+ * Figma's LINEAR gradient handle axis -> CSS (XC42)
+ */
+export const linearGradientCssAngle = (
+  start: { x: number; y: number },
+  end: { x: number; y: number },
+): number => (calculateAngle(start, end) + 90) % 360;
+
+/**
+ * Figma's RADIAL gradient handles (center, x-axis handle, y-axis handle,
+ * normalized 0-1) -> CSS (XC43)
+ */
+export const radialGradientCssGeometry = (
+  center: { x: number; y: number },
+  h1: { x: number; y: number },
+  h2: { x: number; y: number },
+): { cx: number; cy: number; rx: number; ry: number } => {
+  const cx = center.x * 100;
+  const cy = center.y * 100;
+  const rx = Math.sqrt((h1.x - center.x) ** 2 + (h1.y - center.y) ** 2) * 100;
+  const ry = Math.sqrt((h2.x - center.x) ** 2 + (h2.y - center.y) ** 2) * 100;
+  return { cx, cy, rx, ry };
+};
+
+/**
+ * Figma's ANGULAR (conic) gradient handles -> CSS (XC44)
+ */
+export const angularGradientCssGeometry = (
+  center: { x: number; y: number },
+  startDirection: { x: number; y: number },
+): { cx: number; cy: number; angle: number } => {
+  const cx = center.x * 100;
+  const cy = center.y * 100;
+  const angle = calculateAngle(center, startDirection);
+  return { cx, cy, angle };
+};
+
 // from https://math.stackexchange.com/a/2888105
 export const decomposeRelativeTransform = (
   t1: [number, number, number],

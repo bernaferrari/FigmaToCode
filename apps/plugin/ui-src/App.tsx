@@ -11,9 +11,11 @@ import {
   ErrorMessage,
   SettingsChangedMessage,
   Warning,
-  DownloadProjectFormat,
-  ProjectDownloadErrorMessage,
-  ProjectZipMessage,
+  DownloadFormat,
+  DownloadErrorMessage,
+  DownloadZipMessage,
+  WordPressOutputMode,
+  WordPressGenerationSummary,
 } from "types";
 import { postUISettingsChangingMessage } from "./messaging";
 import copy from "copy-to-clipboard";
@@ -27,8 +29,17 @@ interface AppState {
   colors: SolidColorConversion[];
   gradients: LinearGradientConversion[];
   warnings: Warning[];
-  isDownloadingProject: boolean;
-  projectDownloadError: string | null;
+  isDownloading: boolean;
+  downloadError: string | null;
+  // Set by the "empty"/"code" backend messages (XC10)
+  isEmptySelection: boolean;
+  // Last successful WordPress generation summary (XC12)
+  wordPressResult: {
+    outputMode: WordPressOutputMode;
+    fileName: string;
+    warnings: Warning[];
+    summary: WordPressGenerationSummary;
+  } | null;
 }
 
 const emptyPreview = { size: { width: 0, height: 0 }, content: "" };
@@ -44,6 +55,23 @@ const isDarkFigmaBackground = (background: string) => {
   );
 };
 
+// Shared download-trigger (XC35)
+const triggerZipDownload = (zip: ArrayBuffer, fileName: string) => {
+  const blob = new Blob([zip], { type: "application/zip" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+};
+
+// (XC36)
+const formatToWordPressOutputMode = (format: DownloadFormat): WordPressOutputMode =>
+  format === "wordpress-design-bundle" ? "designBundle" : "theme";
+
 export default function App() {
   const [state, setState] = useState<AppState>({
     code: "",
@@ -54,8 +82,10 @@ export default function App() {
     colors: [],
     gradients: [],
     warnings: [],
-    isDownloadingProject: false,
-    projectDownloadError: null,
+    isDownloading: false,
+    downloadError: null,
+    isEmptySelection: true,
+    wordPressResult: null,
   });
 
   const rootStyles = getComputedStyle(document.documentElement);
@@ -84,6 +114,7 @@ export default function App() {
             ...conversionMessage,
             selectedFramework: conversionMessage.settings.framework,
             isLoading: false,
+            isEmptySelection: false,
           }));
           break;
 
@@ -106,6 +137,7 @@ export default function App() {
             colors: [],
             gradients: [],
             isLoading: false,
+            isEmptySelection: true,
           }));
           break;
 
@@ -118,6 +150,7 @@ export default function App() {
             gradients: [],
             code: `Error :(\n// ${errorMessage.error}`,
             isLoading: false,
+            isEmptySelection: false,
           }));
           break;
 
@@ -126,33 +159,33 @@ export default function App() {
           copy(JSON.stringify(json, null, 2));
           break;
 
-        case "project-zip": {
-          const zipMessage = untypedMessage as ProjectZipMessage;
-          const blob = new Blob([zipMessage.zip], {
-            type: "application/zip",
-          });
-          const url = URL.createObjectURL(blob);
-          const link = document.createElement("a");
-          link.href = url;
-          link.download = zipMessage.fileName;
-          document.body.appendChild(link);
-          link.click();
-          link.remove();
-          URL.revokeObjectURL(url);
+        case "zip": {
+          const zipMessage = untypedMessage as DownloadZipMessage;
+          triggerZipDownload(zipMessage.zip, zipMessage.fileName);
           setState((prevState) => ({
             ...prevState,
-            isDownloadingProject: false,
-            projectDownloadError: null,
+            isDownloading: false,
+            downloadError: null,
+            // Only WordPress's two formats carry a summary (XC37)
+            wordPressResult:
+              zipMessage.summary !== undefined
+                ? {
+                    outputMode: formatToWordPressOutputMode(zipMessage.format),
+                    fileName: zipMessage.fileName,
+                    warnings: zipMessage.warnings ?? [],
+                    summary: zipMessage.summary,
+                  }
+                : prevState.wordPressResult,
           }));
           break;
         }
 
-        case "project-download-error": {
-          const downloadError = untypedMessage as ProjectDownloadErrorMessage;
+        case "download-error": {
+          const downloadError = untypedMessage as DownloadErrorMessage;
           setState((prevState) => ({
             ...prevState,
-            isDownloadingProject: false,
-            projectDownloadError: downloadError.error,
+            isDownloading: false,
+            downloadError: downloadError.error,
           }));
           break;
         }
@@ -193,22 +226,18 @@ export default function App() {
       postUISettingsChangingMessage(key, value, { targetOrigin: "*" });
     }
   };
-  const handleDownloadProject = (format: DownloadProjectFormat) => {
-    if (state.isDownloadingProject) {
+  const handleDownload = (format: DownloadFormat) => {
+    if (state.isDownloading) {
       return;
     }
 
     setState((prevState) => ({
       ...prevState,
-      isDownloadingProject: true,
-      projectDownloadError: null,
+      isDownloading: true,
+      downloadError: null,
     }));
-    parent.postMessage(
-      { pluginMessage: { type: "download-project", format } },
-      "*",
-    );
+    parent.postMessage({ pluginMessage: { type: "download", format } }, "*");
   };
-
   const darkMode = isDarkFigmaBackground(figmaColorBgValue);
 
   useEffect(() => {
@@ -234,9 +263,11 @@ export default function App() {
         settings={state.settings}
         colors={state.colors}
         gradients={state.gradients}
-        onDownloadProject={handleDownloadProject}
-        isDownloadingProject={state.isDownloadingProject}
-        projectDownloadError={state.projectDownloadError}
+        onDownload={handleDownload}
+        isDownloading={state.isDownloading}
+        downloadError={state.downloadError}
+        isEmptySelection={state.isEmptySelection}
+        wordPressResult={state.wordPressResult}
       />
     </div>
   );
