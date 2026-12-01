@@ -139,7 +139,9 @@ export class HtmlDefaultBuilder<T extends NormalizedNode = NormalizedNode> {
   }
 
   addStyles = (...newStyles: string[]) => {
-    this.styles.push(...newStyles.filter((style) => style));
+    for (const style of newStyles) {
+      if (style && !this.styles.includes(style)) this.styles.push(style);
+    }
   };
 
   blend(): this {
@@ -214,11 +216,12 @@ export class HtmlDefaultBuilder<T extends NormalizedNode = NormalizedNode> {
       } else {
         // Default: use regular border on autolayout + strokeAlign: inside
         this.addStyles(
+          formatWithJSX("box-sizing", this.isJSX, "border-box"),
           formatWithJSX("border", this.isJSX, consolidateBorders(weight)),
         );
       }
     } else {
-      // For non-uniform borders, always use individual border properties
+      this.addStyles(formatWithJSX("box-sizing", this.isJSX, "border-box"));
       if (commonBorder.left !== 0) {
         this.addStyles(
           formatWithJSX(
@@ -341,7 +344,7 @@ export class HtmlDefaultBuilder<T extends NormalizedNode = NormalizedNode> {
     if ("effects" in node) {
       const shadow = htmlShadow(node);
       if (shadow) {
-        this.addStyles(formatWithJSX("box-shadow", isJSX, htmlShadow(node)));
+        this.addStyles(formatWithJSX("box-shadow", isJSX, shadow));
       }
     }
     return this;
@@ -429,24 +432,10 @@ export class HtmlDefaultBuilder<T extends NormalizedNode = NormalizedNode> {
     return this;
   }
 
-  build(additionalStyle: Array<string> = [], element = "div"): string {
-    this.addStyles(...additionalStyle);
-
-    // Different handling based on generation mode
+  buildElement(content = "", element = "div", attributes = "") {
     const mode = this.settings.htmlGenerationMode || "html";
 
-    // Early return for styled-components with no other attributes
-    if (
-      mode === "styled-components" &&
-      !this.data.length &&
-      this.styles.length > 0 &&
-      this.cssClassName
-    ) {
-      this.storeStyles(element);
-      return ""; // Return empty string as we're using the component directly
-    }
-
-    let classNames: string[] = [];
+    const classNames: string[] = [];
     if (this.name) {
       this.addData("layer", this.name.trim());
 
@@ -476,38 +465,24 @@ export class HtmlDefaultBuilder<T extends NormalizedNode = NormalizedNode> {
         .forEach((d) => this.data.push(d));
     }
 
-    // For Svelte mode, we use classes
-    if (mode === "svelte" && this.styles.length > 0 && this.cssClassName) {
-      classNames.push(this.cssClassName);
+    let tag = element;
+    let styleAttribute = "";
+    if (this.cssClassName && this.styles.length) {
       this.storeStyles(element);
-      this.styles = []; // Clear inline styles for Svelte
-    }
-    // For styled-components, we need the class but keep styles for the component
-    else if (
-      mode === "styled-components" &&
-      this.styles.length > 0 &&
-      this.cssClassName
-    ) {
-      classNames.push(this.cssClassName);
-      this.storeStyles(element);
-      // Keep styles for styled-components
+      if (mode === "svelte") classNames.push(this.cssClassName);
+      if (mode === "styled-components")
+        tag = this.settings.cssCollection[this.cssClassName].componentName;
+    } else {
+      styleAttribute = formatStyleAttribute(this.styles, this.isJSX);
     }
 
-    const dataAttributes = this.data.join("");
-
-    // Class attributes
-    const classAttribute =
-      mode === "styled-components"
-        ? formatClassAttribute(
-            classNames.filter((c) => c !== this.cssClassName),
-            this.isJSX,
-          )
-        : formatClassAttribute(classNames, this.isJSX);
-
-    // Style attribute
-    const styleAttribute = formatStyleAttribute(this.styles, this.isJSX);
-
-    return `${dataAttributes}${classAttribute}${styleAttribute}`;
+    const opening = `<${tag}${this.data.join("")}${formatClassAttribute(classNames, this.isJSX)}${styleAttribute}${attributes}`;
+    if (
+      element === "img" ||
+      (!content && (this.isJSX || this.useStyledComponents))
+    )
+      return `\n${opening} />`;
+    return `\n${opening}>${content}</${tag}>`;
   }
 
   // Extract style storage into a method to avoid duplication

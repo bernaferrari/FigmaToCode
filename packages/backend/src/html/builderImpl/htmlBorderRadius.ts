@@ -18,7 +18,7 @@ export const htmlBorderRadius = (
   }
 
   if (node.type === "ELLIPSE") {
-    comp.push(formatWithJSX("border-radius", isJsx, 9999));
+    comp.push(formatWithJSX("border-radius", isJsx, "50%"));
     return comp;
   }
 

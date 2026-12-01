@@ -1,10 +1,11 @@
 import { numberToFixedString } from "../common/numToAutoFixed";
 import type { Paint } from "../api_types";
-import type { NormalizedNode } from "../normalizedNode";
+import type { NormalizedNode, NormalizedTextSegment } from "../normalizedNode";
+import { textNeedsPreservedSpaces } from "../common/webText";
 import { encode } from "html-entities";
 import {
   commonLetterSpacing,
-  commonLineHeight,
+  textRunLineHeight,
 } from "../common/commonTextHeightSpacing";
 import { escapeJSXText } from "../common/parseJSX";
 import { tailwindColorFromFills } from "./builderImpl/tailwindColor";
@@ -35,10 +36,7 @@ export class TailwindTextBuilder extends TailwindDefaultBuilder<
       const color = this.getTailwindColorFromFills(segment.fills);
       const textDecoration = this.textDecoration(segment.textDecoration);
       const textTransform = this.textTransform(segment.textCase);
-      const lineHeightStyle = this.lineHeight(
-        segment.lineHeight,
-        segment.fontSize,
-      );
+      const lineHeightStyle = this.lineHeight(segment);
       const letterSpacingStyle = this.letterSpacing(
         segment.letterSpacing,
         segment.fontSize,
@@ -51,6 +49,7 @@ export class TailwindTextBuilder extends TailwindDefaultBuilder<
         color,
         this.fontSize(segment.fontSize),
         this.fontWeight(segment.fontWeight),
+        /italic|oblique/i.test(segment.fontName.style) ? "italic" : "",
         this.fontFamily(segment.fontName),
         textDecoration,
         textTransform,
@@ -59,7 +58,6 @@ export class TailwindTextBuilder extends TailwindDefaultBuilder<
         // textIndentStyle,
         blurStyle,
         shadowStyle,
-        this.truncateText(node),
       ]
         .filter(Boolean)
         .join(" ");
@@ -76,17 +74,6 @@ export class TailwindTextBuilder extends TailwindDefaultBuilder<
     });
   }
 
-  truncateText = (node: NormalizedNode<"TEXT">) => {
-    if (node.textTruncation !== "DISABLED" && node.maxLines) {
-      if (node.maxLines > 0 && node.maxLines < 7) {
-        return `line-clamp-${node.maxLines}`;
-      } else {
-        return `line-clamp-[${node.maxLines}]`;
-      }
-    }
-    return "";
-  };
-
   getTailwindColorFromFills = (fills: ReadonlyArray<Paint>) => {
     // Implement a function to convert fills to the appropriate Tailwind CSS color classes.
     // This can be based on your project's configuration and color palette.
@@ -100,7 +87,7 @@ export class TailwindTextBuilder extends TailwindDefaultBuilder<
 
   fontWeight = (fontWeight: number): string => {
     const weight = config.fontWeight[fontWeight];
-    return weight ? `font-${weight}` : "";
+    return weight ? `font-${weight}` : `font-[number:${fontWeight}]`;
   };
 
   indentStyle = (indentation: number) => {
@@ -150,45 +137,6 @@ export class TailwindTextBuilder extends TailwindDefaultBuilder<
   };
 
   /**
-   * https://tailwindcss.com/docs/font-size/
-   * example: text-md
-   */
-  // fontSize(fontSize: number): this {
-  //   // example: text-md
-  //   const value = pxToFontSize(this.settings, fontSize);
-  //   this.addAttributes(`text-${value}`);
-  //   return this;
-  // }
-
-  /**
-   * https://tailwindcss.com/docs/font-style/
-   * example: font-extrabold
-   * example: italic
-   */
-  fontStyle(node: NormalizedNode<"TEXT">): this {
-    if (typeof node.fontName === "object") {
-      const lowercaseStyle = node.fontName.style.toLowerCase();
-
-      if (lowercaseStyle.match("italic")) {
-        this.addAttributes("italic");
-      }
-
-      if (lowercaseStyle.match("regular")) {
-        // ignore the font-style when regular (default)
-        return this;
-      }
-
-      const value = node.fontName.style
-        .replaceAll("italic", "")
-        .replaceAll(" ", "")
-        .toLowerCase();
-
-      this.addAttributes(`font-${value}`);
-    }
-    return this;
-  }
-
-  /**
    * https://tailwindcss.com/docs/letter-spacing/
    * example: tracking-widest
    */
@@ -197,7 +145,11 @@ export class TailwindTextBuilder extends TailwindDefaultBuilder<
     if (letterSpacingProp < 0)
       return `tracking-[${numberToFixedString(letterSpacingProp)}px]`;
     if (letterSpacingProp > 0) {
-      const value = pxToLetterSpacing(this.settings, letterSpacingProp);
+      const value = pxToLetterSpacing(
+        this.settings,
+        letterSpacingProp,
+        fontSize,
+      );
       return `tracking-${value}`;
     }
 
@@ -208,14 +160,19 @@ export class TailwindTextBuilder extends TailwindDefaultBuilder<
    * https://tailwindcss.com/docs/line-height/
    * example: leading-3
    */
-  lineHeight(lineHeight: LineHeight, fontSize: number): string {
-    const lineHeightProp = commonLineHeight(lineHeight, fontSize);
-    if (lineHeightProp > 0) {
-      const value = pxToLineHeight(this.settings, lineHeightProp);
-      return `leading-${value}`;
-    }
+  lineHeight(segment: NormalizedTextSegment): string {
+    const height = textRunLineHeight(this.node, segment);
+    return height && height > 0
+      ? `leading-${pxToLineHeight(this.settings, height)}`
+      : "leading-[normal]";
+  }
 
-    return "";
+  paragraphFont(segment: NormalizedTextSegment): void {
+    this.addAttributes(
+      this.fontFamily(segment.fontName),
+      this.fontSize(segment.fontSize),
+      this.lineHeight(segment),
+    );
   }
 
   /**
@@ -250,22 +207,21 @@ export class TailwindTextBuilder extends TailwindDefaultBuilder<
    * https://tailwindcss.com/docs/vertical-align/
    * example: align-top, align-middle, align-bottom
    */
-  textAlignVertical(): this {
+  textLayout(): this {
     const node = this.node;
     switch (node.textAlignVertical) {
-      case "TOP":
-        this.addAttributes("justify-start");
-        break;
       case "CENTER":
-        this.addAttributes("justify-center");
+        this.addAttributes("content-center");
         break;
       case "BOTTOM":
-        this.addAttributes("justify-end");
+        this.addAttributes("content-end");
         break;
       default:
         break;
     }
 
+    if (textNeedsPreservedSpaces(node.characters))
+      this.addAttributes("whitespace-pre-wrap");
     return this;
   }
 

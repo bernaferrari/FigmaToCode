@@ -293,14 +293,13 @@ async function processNodePair(
   const frame = ["FRAME", "INSTANCE", "COMPONENT", "COMPONENT_SET"].includes(
     raw.type,
   );
-  const type = frame && !children.length ? "RECTANGLE" : raw.type;
-  const nativeTarget =
-    settings.framework !== "HTML" && settings.framework !== "Tailwind";
   const isGrid = raw.layoutMode === "GRID" && "gridColumnSizes" in figmaNode;
-  const fixedGrid = nativeTarget && isGrid;
-  const fixedCell = nativeTarget && parent?.node.grid !== undefined;
+  const type = frame && !children.length && !isGrid ? "RECTANGLE" : raw.type;
+  const fixedGrid = settings.framework === "Compose" && isGrid;
+  const fixedCell =
+    settings.framework === "Compose" && parent?.node.grid !== undefined;
   if (fixedGrid)
-    addWarning("Grid cells use their design-time positions in native code.");
+    addWarning("Grid cells use their design-time positions in Compose.");
   const name = raw.name.trim();
   const count = names.get(name) ?? 0;
   names.set(name, count + 1);
@@ -327,6 +326,9 @@ async function processNodePair(
       : { x: 0, y: 0, rotation: rootGroupBounds ? 0 : rotation }),
     fills: (raw.fills ?? []).filter((paint) => paint.visible !== false),
     strokes: (raw.strokes ?? []).filter((paint) => paint.visible !== false),
+    ...("dashPattern" in figmaNode
+      ? { dashPattern: figmaNode.dashPattern }
+      : {}),
     effects: raw.effects ?? [],
     layoutMode: fixedGrid ? "NONE" : (raw.layoutMode ?? "NONE"),
     ...(isGrid
@@ -466,10 +468,10 @@ async function processNodePair(
   }
 
   const hasChildren = children.length > 0;
-  if (jsonNode.layoutSizingHorizontal === "HUG" && !hasChildren) {
+  if (jsonNode.layoutSizingHorizontal === "HUG" && !hasChildren && !isGrid) {
     jsonNode.layoutSizingHorizontal = "FIXED";
   }
-  if (jsonNode.layoutSizingVertical === "HUG" && !hasChildren) {
+  if (jsonNode.layoutSizingVertical === "HUG" && !hasChildren && !isGrid) {
     jsonNode.layoutSizingVertical = "FIXED";
   }
 

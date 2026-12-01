@@ -14,12 +14,20 @@ import {
   getMainAxisAlignment,
   getWrapAlignment,
   getWrapRunAlignment,
+  usesFlutterWrap,
 } from "./builderImpl/flutterAutoLayout";
 import { PluginSettings } from "types";
 import { addWarning } from "../common/commonConversionWarnings";
 import { getVisibleNodes } from "../common/nodeVisibility";
 
-type RenderContext = { settings: PluginSettings; textStyles: string[] };
+import { flutterGrid, gridImport, gridDependency } from "./flutterGrid";
+
+type RenderContext = {
+  settings: PluginSettings;
+  textStyles: string[];
+  usesGrid: boolean;
+  usesImageFilter: boolean;
+};
 
 const getFullAppTemplate = (name: string, injectCode: string): string =>
   `import 'package:flutter/material.dart';
@@ -67,18 +75,33 @@ export const flutterMain = (
   settings: PluginSettings,
   textStyles: string[] = [],
 ): string => {
-  const context = { settings, textStyles };
+  const context = {
+    settings,
+    textStyles,
+    usesGrid: false,
+    usesImageFilter: false,
+  };
 
   const widgets = flutterWidgetGenerator(context, sceneNode);
-  if (settings.flutterGenerationMode === "snippet") return widgets;
+  const imports = [
+    context.usesImageFilter && "import 'dart:ui' show ImageFilter;",
+    context.usesGrid && gridImport,
+  ].filter((entry): entry is string => typeof entry === "string");
+  if (settings.flutterGenerationMode === "snippet") {
+    const notes = imports.map((entry) => "// " + entry);
+    if (context.usesGrid) notes.unshift("// Requires " + gridDependency);
+    return [...notes, widgets].join("\n");
+  }
 
   const name = stringToClassName(sceneNode[0]?.name || "Layer") + "FigmaView";
   const result = generateWidgetCode("Column", {
     children: widgets ? [widgets] : [],
   });
-  return settings.flutterGenerationMode === "fullApp"
-    ? getFullAppTemplate(name, result)
-    : getStatelessTemplate(name, result);
+  const output =
+    settings.flutterGenerationMode === "fullApp"
+      ? getFullAppTemplate(name, result)
+      : getStatelessTemplate(name, result);
+  return [...imports, output].join("\n");
 };
 
 const flutterWidgetGenerator = (
@@ -162,6 +185,7 @@ const flutterContainer = (
     .blendAttr(node)
     .position(node);
 
+  context.usesImageFilter ||= builder.usesImageFilter;
   return builder.child;
 };
 
@@ -172,84 +196,101 @@ const flutterText = (
   const builder = new FlutterTextBuilder().createText(node);
   context.textStyles.push(builder.child);
 
-  return builder.blendAttr(node).textAutoSize(node).position(node).child;
+  builder.textAutoSize(node).blendAttr(node).position(node);
+  context.usesImageFilter ||= builder.usesImageFilter;
+  return builder.child;
 };
 
 const flutterFrame = (
   context: RenderContext,
   node: NormalizedFrame,
 ): string => {
-  // Check if any direct children need absolute positioning
-  const hasAbsoluteChildren = node.children.some(
-    (child) =>
-      "layoutPositioning" in child && child.layoutPositioning === "ABSOLUTE",
-  );
-
-  // Add warning if we need to use Stack due to absolute positioning
-  if (hasAbsoluteChildren && node.layoutMode !== "NONE") {
-    addWarning(
-      `Frame "${node.name}" has absolute positioned children. Using Stack instead of ${
-        node.layoutMode === "HORIZONTAL" ? "Row" : "Column"
-      }.`,
+  if (node.layoutMode === "GRID" && node.grid) {
+    const child = flutterGrid(node, node.grid, (child) =>
+      flutterWidgetGenerator(context, [child]),
+    );
+    context.usesGrid = true;
+    return flutterContainer(context, node, child);
+  }
+  if (node.layoutMode === "HORIZONTAL" || node.layoutMode === "VERTICAL") {
+    const flow: string[] = [];
+    const overlays: string[] = [];
+    for (const child of getVisibleNodes(node.children)) {
+      const absolute =
+        "layoutPositioning" in child && child.layoutPositioning === "ABSOLUTE";
+      const widget = flutterWidgetGenerator(context, [
+        absolute
+          ? {
+              ...child,
+              x: child.x - (node.paddingLeft ?? 0),
+              y: child.y - (node.paddingTop ?? 0),
+            }
+          : child,
+      ]);
+      if (widget) (absolute ? overlays : flow).push(widget);
+    }
+    const layout = makeRowColumnWrap(node, flow.join(",\n"));
+    const content = overlays.length
+      ? generateWidgetCode("Stack", {
+          fit: "StackFit.passthrough",
+          clipBehavior: "Clip.none",
+          children: node.itemReverseZIndex
+            ? [...overlays, layout]
+            : [layout, ...overlays],
+        })
+      : layout;
+    return flutterContainer(context, node, content);
+  }
+  const inferred = node.inferredAutoLayout;
+  if (
+    inferred &&
+    (inferred.layoutMode === "HORIZONTAL" ||
+      inferred.layoutMode === "VERTICAL") &&
+    !node.children.some(
+      (child) =>
+        "layoutPositioning" in child && child.layoutPositioning === "ABSOLUTE",
+    )
+  ) {
+    // ParentData and sizing must use the Row/Column we actually generate.
+    const parent = { ...node, ...inferred };
+    const children = flutterWidgetGenerator(
+      context,
+      node.children.map((child) => ({ ...child, parent })),
+    );
+    return flutterContainer(
+      context,
+      node,
+      makeRowColumnWrap(inferred, children),
     );
   }
-
-  // Generate widget code for children
   const children = flutterWidgetGenerator(context, node.children);
-
-  // Force Stack for any frame that has absolute positioned children
-  if (hasAbsoluteChildren) {
+  if (node.isAsset) {
     return flutterContainer(
       context,
       node,
-      generateWidgetCode("Stack", {
-        children: children !== "" ? [children] : [],
-      }),
+      generateWidgetCode("FlutterLogo", {}),
     );
   }
 
-  if (node.layoutMode !== "NONE") {
-    const rowColumnWrap = makeRowColumnWrap(node, children);
-    return flutterContainer(context, node, rowColumnWrap);
-  } else {
-    if (node.inferredAutoLayout) {
-      const rowColumnWrap = makeRowColumnWrap(
-        node.inferredAutoLayout,
-        children,
-      );
-      return flutterContainer(context, node, rowColumnWrap);
-    }
-
-    if (node.isAsset) {
-      return flutterContainer(
-        context,
-        node,
-        generateWidgetCode("FlutterLogo", {}),
-      );
-    }
-
-    // Default to Stack for frames without any layout
-    return flutterContainer(
-      context,
-      node,
-      generateWidgetCode("Stack", {
-        children: children !== "" ? [children] : [],
-      }),
-    );
-  }
+  // Default to Stack for frames without any layout
+  return flutterContainer(
+    context,
+    node,
+    generateWidgetCode("Stack", {
+      children: children !== "" ? [children] : [],
+    }),
+  );
 };
 
 const makeRowColumnWrap = (
   autoLayout: NormalizedAutoLayout,
   children: string,
 ): string => {
-  const rowOrColumn =
-    autoLayout.layoutWrap == "WRAP" &&
-    autoLayout.primaryAxisSizingMode == "FIXED"
-      ? "Wrap"
-      : autoLayout.layoutMode === "HORIZONTAL"
-        ? "Row"
-        : "Column";
+  const rowOrColumn = usesFlutterWrap(autoLayout)
+    ? "Wrap"
+    : autoLayout.layoutMode === "HORIZONTAL"
+      ? "Row"
+      : "Column";
 
   const widgetProps: Record<string, any> =
     rowOrColumn === "Wrap"
@@ -288,7 +329,7 @@ const makeRowColumnWrap = (
     addWarning("Flutter doesn't support negative itemSpacing");
   }
 
-  widgetProps.children = [children];
+  widgetProps.children = children ? [children] : [];
 
   return generateWidgetCode(rowOrColumn, widgetProps);
 };

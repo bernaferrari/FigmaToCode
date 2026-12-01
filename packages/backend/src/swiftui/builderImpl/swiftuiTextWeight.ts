@@ -37,7 +37,7 @@ export const swiftuiFontMatcher = (node: NormalizedNode<"TEXT">): string => {
  */
 export const swiftuiWeightMatcher = (weight: number): string => {
   // yes, "ultraLight" and "semibold" are correct.
-  switch (weight) {
+  switch (Math.max(100, Math.min(900, Math.round(weight / 100) * 100))) {
     case 100:
       return ".ultraLight";
     case 200:

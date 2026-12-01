@@ -1,5 +1,6 @@
 import { numberToFixedString } from "../common/numToAutoFixed";
-import type { NormalizedNode } from "../normalizedNode";
+import type { NormalizedNode, NormalizedTextSegment } from "../normalizedNode";
+import { textNeedsPreservedSpaces, webTextTag } from "../common/webText";
 import { encode } from "html-entities";
 import {
   formatMultipleJSX,
@@ -10,10 +11,9 @@ import { HtmlDefaultBuilder } from "./htmlDefaultBuilder";
 import { htmlColorFromFills } from "./builderImpl/htmlColor";
 import {
   commonLetterSpacing,
-  commonLineHeight,
+  textRunLineHeight,
 } from "../common/commonTextHeightSpacing";
 import {
-  type HtmlRenderContext,
   generateUniqueClassName,
   stylesToCSS,
   getComponentName,
@@ -22,19 +22,10 @@ import {
 export class HtmlTextBuilder extends HtmlDefaultBuilder<
   NormalizedNode<"TEXT">
 > {
-  constructor(node: NormalizedNode<"TEXT">, settings: HtmlRenderContext) {
-    super(node, settings);
-  }
-
-  // Override htmlElement to ensure text nodes use paragraph elements
-  get htmlElement(): string {
-    return "p";
-  }
-
   getTextSegments(node: NormalizedNode<"TEXT">): {
     style: string;
     text: string;
-    openTypeFeatures: { [key: string]: boolean };
+    tag: string;
     className?: string;
     componentName?: string;
   }[] {
@@ -65,7 +56,7 @@ export class HtmlTextBuilder extends HtmlDefaultBuilder<
           "font-weight": `${segment.fontWeight}`,
           "text-decoration": this.textDecoration(segment.textDecoration),
           "text-transform": this.textTransform(segment.textCase),
-          "line-height": this.lineHeight(segment.lineHeight, segment.fontSize),
+          "line-height": this.lineHeight(segment),
           "letter-spacing": this.letterSpacing(
             segment.letterSpacing,
             segment.fontSize,
@@ -80,12 +71,16 @@ export class HtmlTextBuilder extends HtmlDefaultBuilder<
       const chars = this.needsJSXTextEscaping
         ? escapeJSXText(segment.characters)
         : encode(segment.characters);
-      const charsWithLineBreak = chars.split("\n").join("<br/>");
-      const result: any = {
-        style: styleAttributes,
-        text: charsWithLineBreak,
-        openTypeFeatures: segment.openTypeFeatures,
-      };
+      const text =
+        this.settings.htmlGenerationMode === "svelte" &&
+        textNeedsPreservedSpaces(segment.characters)
+          ? segment.characters
+              .split("\n")
+              .map((line) => `{${JSON.stringify(line)}}`)
+              .join("<br/>")
+          : chars.split("\n").join("<br/>");
+      const tag = webTextTag(segment.openTypeFeatures);
+      const result = { style: styleAttributes, text, tag };
 
       // Add class name and component name for Svelte or styled-components modes
       const mode = this.settings.htmlGenerationMode;
@@ -96,14 +91,13 @@ export class HtmlTextBuilder extends HtmlDefaultBuilder<
         // Use the pre-assigned uniqueId from the segment if available,
         // or generate one if not (as a fallback)
         const segmentName =
-          (segment as any).uniqueId ||
-          `${((node as any).uniqueName || node.name || "text").replace(/[^a-zA-Z0-9_-]/g, "").toLowerCase()}_text_${(index + 1).toString().padStart(2, "0")}`;
+          segment.uniqueId ||
+          `${(node.uniqueName || node.name || "text").replace(/[^a-zA-Z0-9_-]/g, "").toLowerCase()}_text_${(index + 1).toString().padStart(2, "0")}`;
 
         const className = generateUniqueClassName(
           this.settings.classNameCounters,
           segmentName,
         );
-        result.className = className;
 
         // Convert styles to CSS format
         const cssStyles = stylesToCSS(
@@ -114,27 +108,24 @@ export class HtmlTextBuilder extends HtmlDefaultBuilder<
           this.isJSX,
         );
 
-        // In both modes, use span for text segments to avoid selector conflicts
-        const elementTag = "span";
-
         const componentName = getComponentName(
           this.settings.componentNameCounters,
           segmentName,
           className,
-          elementTag,
+          tag,
         );
 
         // Store in cssCollection with consistent metadata
         this.settings.cssCollection[className] = {
           styles: cssStyles,
           nodeType: "TEXT",
-          element: elementTag,
+          element: tag,
           componentName: componentName,
         };
 
-        if (mode === "styled-components") {
-          result.componentName = componentName;
-        }
+        return mode === "styled-components"
+          ? { ...result, componentName }
+          : { ...result, className };
       }
 
       return result;
@@ -194,12 +185,17 @@ export class HtmlTextBuilder extends HtmlDefaultBuilder<
     return null;
   }
 
-  lineHeight(lineHeight: LineHeight, fontSize: number): string | null {
-    const lineHeightProp = commonLineHeight(lineHeight, fontSize);
-    if (lineHeightProp > 0) {
-      return `${numberToFixedString(lineHeightProp)}px`;
-    }
-    return null;
+  lineHeight(segment: NormalizedTextSegment): string {
+    const height = textRunLineHeight(this.node, segment);
+    return height && height > 0 ? `${numberToFixedString(height)}px` : "normal";
+  }
+
+  paragraphFont(segment: NormalizedTextSegment): void {
+    this.addStyles(
+      formatWithJSX("font-family", this.isJSX, segment.fontName.family),
+      formatWithJSX("font-size", this.isJSX, segment.fontSize),
+      formatWithJSX("line-height", this.isJSX, this.lineHeight(segment)),
+    );
   }
 
   /**
@@ -208,7 +204,7 @@ export class HtmlTextBuilder extends HtmlDefaultBuilder<
    * example: italic
    */
   getFontStyle(style: string): string {
-    if (style.toLowerCase().match("italic")) {
+    if (/italic|oblique/i.test(style)) {
       return "italic";
     }
     return "";
@@ -238,25 +234,21 @@ export class HtmlTextBuilder extends HtmlDefaultBuilder<
     return this;
   }
 
-  textAlignVertical(): this {
-    const node = this.node;
-    if (node.textAlignVertical && node.textAlignVertical !== "TOP") {
-      let alignItems = "";
-      switch (node.textAlignVertical) {
-        case "CENTER":
-          alignItems = "center";
-          break;
-        case "BOTTOM":
-          alignItems = "flex-end";
-          break;
-      }
-      if (alignItems) {
-        this.addStyles(
-          formatWithJSX("justify-content", this.isJSX, alignItems),
-        );
-        this.addStyles(formatWithJSX("display", this.isJSX, "flex"));
-        this.addStyles(formatWithJSX("flex-direction", this.isJSX, "column"));
-      }
+  textLayout(): this {
+    if (
+      this.node.textAlignVertical === "CENTER" ||
+      this.node.textAlignVertical === "BOTTOM"
+    ) {
+      this.addStyles(
+        formatWithJSX(
+          "align-content",
+          this.isJSX,
+          this.node.textAlignVertical === "CENTER" ? "center" : "end",
+        ),
+      );
+    }
+    if (textNeedsPreservedSpaces(this.node.characters)) {
+      this.addStyles(formatWithJSX("white-space", this.isJSX, "pre-wrap"));
     }
     return this;
   }

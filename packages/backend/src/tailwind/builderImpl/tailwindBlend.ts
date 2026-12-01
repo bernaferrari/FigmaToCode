@@ -1,21 +1,16 @@
 import type { NormalizedNode } from "../../normalizedNode";
 import { Paint } from "../../api_types";
 import { numberToFixedString } from "../../common/numToAutoFixed";
-import { exactValue, nearestOpacity } from "../conversionTables";
+import type { TailwindSettings } from "types";
+import { exactValue, opacityUtilityValue } from "../conversionTables";
 
-/**
- * https://tailwindcss.com/docs/opacity/
- * default is [0, 25, 50, 75, 100], but '100' will be ignored:
- * if opacity was changed, let it be visible. Therefore, 98% => 75
- * node.opacity is between [0, 1]; output will be [0, 100]
- */
-export const tailwindOpacity = (node: NormalizedNode): string => {
-  // [when testing] node.opacity can be undefined
-  if (node.opacity !== undefined && node.opacity !== 1) {
-    return `opacity-${nearestOpacity(node.opacity)}`;
-  }
-  return "";
-};
+export const tailwindOpacity = (
+  settings: TailwindSettings,
+  node: NormalizedNode,
+): string =>
+  node.opacity !== undefined && node.opacity !== 1
+    ? `opacity-${opacityUtilityValue(settings, node.opacity)}`
+    : "";
 
 // https://tailwindcss.com/docs/mix-blend-mode
 export const tailwindBlendMode = (node: NormalizedNode): string => {
@@ -102,30 +97,12 @@ export const tailwindVisibility = (node: NormalizedNode): string => {
   return "";
 };
 
-/**
- * https://tailwindcss.com/docs/rotate/
- * default is [-180, -90, -45, 0, 45, 90, 180], but '0' will be ignored:
- * if rotation was changed, let it be perceived. Therefore, 1 => 45
- */
 export const tailwindRotation = (node: NormalizedNode): string => {
-  // that's how you convert angles to clockwise radians: angle * -pi/180
-  // using 3.14159 as Pi for enough precision and to avoid importing math lib.
-  if (node.rotation !== undefined && Math.round(node.rotation) !== 0) {
-    const allowedValues = [
-      -180, -90, -45, -12, -6, -3, -2, -1, 1, 2, 3, 6, 12, 45, 90, 180,
-    ];
-    let nearest = exactValue(-node.rotation, allowedValues);
-    if (nearest) {
-      let minusIfNegative = "";
-      if (nearest < 0) {
-        minusIfNegative = "-";
-        nearest = -nearest;
-      }
-
-      return `origin-top-left ${minusIfNegative}rotate-${nearest}`;
-    } else {
-      return `origin-top-left rotate-[${numberToFixedString(-node.rotation)}deg]`;
-    }
-  }
-  return "";
+  const angle = -((node.rotation ?? 0) + (node.cumulativeRotation ?? 0));
+  if (!angle) return "";
+  const named = exactValue(Math.abs(angle), [1, 2, 3, 6, 12, 45, 90, 180]);
+  const utility = named
+    ? `${angle < 0 ? "-" : ""}rotate-${named}`
+    : `rotate-[${numberToFixedString(angle)}deg]`;
+  return `origin-top-left ${utility}`;
 };

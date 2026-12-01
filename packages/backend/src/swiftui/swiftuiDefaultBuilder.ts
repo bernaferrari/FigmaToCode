@@ -1,6 +1,6 @@
 import type { NormalizedNode } from "../normalizedNode";
 import { numberToFixedString } from "./../common/numToAutoFixed";
-import { swiftuiBlur, swiftuiShadow } from "./builderImpl/swiftuiEffects";
+import { swiftuiEffects } from "./builderImpl/swiftuiEffects";
 import {
   swiftuiBorder,
   swiftuiCornerRadius,
@@ -133,26 +133,47 @@ export class SwiftuiDefaultBuilder {
   }
 
   effects(node: NormalizedNode): this {
-    if (node.type === "GROUP") {
-      return this;
-    }
-
-    this.pushModifier(swiftuiBlur(node), swiftuiShadow(node));
-
+    this.pushModifier(...swiftuiEffects(node));
     return this;
   }
 
   size(node: NormalizedNode): this {
     const { width, height, constraints } = swiftuiSize(node);
-    if (width || height) {
-      this.pushModifier([`frame`, [width, height].filter(Boolean).join(", ")]);
+    let alignment = "";
+    if (node.layoutMode === "HORIZONTAL" || node.layoutMode === "VERTICAL") {
+      const horizontal =
+        node.layoutMode === "HORIZONTAL"
+          ? node.primaryAxisAlignItems
+          : node.counterAxisAlignItems;
+      const vertical =
+        node.layoutMode === "VERTICAL"
+          ? node.primaryAxisAlignItems
+          : node.counterAxisAlignItems;
+      const x =
+        horizontal === "MAX"
+          ? "trailing"
+          : horizontal === "CENTER"
+            ? "center"
+            : "leading";
+      const y =
+        vertical === "MAX"
+          ? "bottom"
+          : vertical === "CENTER"
+            ? "center"
+            : "top";
+      if (x !== "center" || y !== "center")
+        alignment = `alignment: Alignment(horizontal: .${x}, vertical: .${y})`;
     }
-
-    // Add constraints if any exist
-    if (constraints.length > 0) {
-      this.pushModifier([`frame`, constraints.join(", ")]);
-    }
-
+    if (width || height)
+      this.pushModifier([
+        "frame",
+        [width, height, alignment].filter(Boolean).join(", "),
+      ]);
+    if (constraints.length)
+      this.pushModifier([
+        "frame",
+        [...constraints, alignment].filter(Boolean).join(", "),
+      ]);
     return this;
   }
 

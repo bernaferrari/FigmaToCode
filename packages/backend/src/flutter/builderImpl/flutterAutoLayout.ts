@@ -64,3 +64,9 @@ export const getWrapRunAlignment = (node: NormalizedAutoLayout): string => {
       return "WrapAlignment.end";
   }
 };
+
+export function usesFlutterWrap(
+  node: Pick<NormalizedAutoLayout, "layoutWrap" | "primaryAxisSizingMode">,
+) {
+  return node.layoutWrap === "WRAP" && node.primaryAxisSizingMode === "FIXED";
+}

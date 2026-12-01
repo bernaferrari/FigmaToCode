@@ -5,6 +5,7 @@ import {
   flutterRotation,
 } from "./builderImpl/flutterBlend";
 
+import { flutterSize } from "./builderImpl/flutterSize";
 import { flutterContainer } from "./flutterContainer";
 import {
   commonIsAbsolutePosition,
@@ -14,6 +15,7 @@ import { generateWidgetCode } from "../common/numToAutoFixed";
 
 export class FlutterDefaultBuilder {
   child: string;
+  usesImageFilter = false;
   rotationApplied: boolean = false;
   imagePlaceholderMode: "remote" | "asset";
 
@@ -33,6 +35,19 @@ export class FlutterDefaultBuilder {
   }
 
   blendAttr(node: NormalizedNode): this {
+    const blur = node.effects.find(
+      (effect) =>
+        effect.type === "LAYER_BLUR" &&
+        effect.visible !== false &&
+        effect.radius > 0,
+    );
+    if (this.child && blur?.type === "LAYER_BLUR") {
+      this.usesImageFilter = true;
+      this.child = generateWidgetCode("ImageFiltered", {
+        imageFilter: `ImageFilter.blur(sigmaX: ${blur.radius}, sigmaY: ${blur.radius})`,
+        child: this.child,
+      });
+    }
     // Only apply rotation via Transform if it wasn't already handled in the container
     if ("rotation" in node && !this.rotationApplied) {
       this.child = flutterRotation(node, this.child);
@@ -48,6 +63,7 @@ export class FlutterDefaultBuilder {
   }
 
   position(node: NormalizedNode): this {
+    if (!node.parent || !this.child) return this;
     if (commonIsAbsolutePosition(node)) {
       const { x, y } = getCommonPositionValue(node);
       this.child = generateWidgetCode("Positioned", {
@@ -55,6 +71,8 @@ export class FlutterDefaultBuilder {
         top: y,
         child: this.child,
       });
+    } else if (flutterSize(node).isExpanded) {
+      this.child = generateWidgetCode("Expanded", { child: this.child });
     }
     return this;
   }

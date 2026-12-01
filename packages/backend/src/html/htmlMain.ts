@@ -1,3 +1,4 @@
+import { textLineLimit } from "../common/webText";
 import { formatStyleAttribute } from "../common/commonFormatAttributes";
 import {
   generateStyledComponents,
@@ -8,6 +9,7 @@ import {
 } from "./htmlStyles";
 import type { NormalizedNode, NormalizedFrame } from "../normalizedNode";
 import { indentString } from "../common/indentString";
+import { htmlColorFromFills } from "./builderImpl/htmlColor";
 import { HtmlTextBuilder } from "./htmlTextBuilder";
 import { HtmlDefaultBuilder } from "./htmlDefaultBuilder";
 import { htmlAutoLayoutProps } from "./builderImpl/htmlAutoLayout";
@@ -21,8 +23,6 @@ import {
   nodeHasImageFill,
 } from "../common/images";
 import { addWarning } from "../common/commonConversionWarnings";
-
-const selfClosingTags = ["img"];
 
 // Define better type for the output
 export interface HtmlOutput {
@@ -66,7 +66,11 @@ function generateReactComponent(
   const styledComponentsCode = generateStyledComponents(cssCollection);
 
   const componentName = getReactComponentName(sceneNode[0]);
-  const body = sceneNode.length === 1 ? html : `<>\n${html}\n</>`;
+  const body = !html
+    ? "null"
+    : sceneNode.length === 1
+      ? html
+      : `<>\n${html}\n</>`;
 
   const imports = [
     'import React from "react";',
@@ -146,23 +150,24 @@ export const generateHTMLPreview = async (
   nodes: NormalizedNode[],
   settings: PluginSettings,
 ): Promise<HTMLPreview> => {
-  let result = await htmlMain(
-    nodes,
+  const visible = getVisibleNodes(nodes);
+  const result = await htmlMain(
+    visible,
     {
       ...settings,
       htmlGenerationMode: "html",
     },
-    nodes.length > 1 ? false : true,
+    visible.length === 1,
   );
 
-  if (nodes.length > 1) {
+  if (visible.length > 1) {
     result.html = `<div style="width: 100%; height: 100%">${result.html}</div>`;
   }
 
   return {
     size: {
-      width: Math.max(...nodes.map((node) => node.width)),
-      height: nodes.reduce((sum, node) => sum + node.height, 0),
+      width: visible.reduce((width, node) => Math.max(width, node.width), 0),
+      height: visible.reduce((sum, node) => sum + node.height, 0),
     },
     content: result.html,
   };
@@ -242,7 +247,7 @@ const htmlWrapSVG = (
   // to add inline CSS variables in most cases. The browser will use the fallbacks
   // if the variables aren't defined in the CSS.
 
-  return `\n<div${builder.build()}>\n${indentString(node.svg ?? "")}</div>`;
+  return builder.buildElement(`\n${indentString(node.svg ?? "")}`);
 };
 
 // For htmlText and htmlContainer, use the htmlGenerationMode to determine styling approach
@@ -250,91 +255,48 @@ const htmlText = (
   node: NormalizedNode<"TEXT">,
   settings: HtmlRenderContext,
 ): string => {
-  let layoutBuilder = new HtmlTextBuilder(node, settings)
+  const layoutBuilder = new HtmlTextBuilder(node, settings)
     .commonPositionStyles()
     .textTrim()
     .textAlignHorizontal()
-    .textAlignVertical();
+    .textLayout();
 
   const styledHtml = layoutBuilder.getTextSegments(node);
   settings.segments.push(...styledHtml);
 
-  const mode = settings.htmlGenerationMode || "html";
-
-  // For styled-components mode
-  if (mode === "styled-components") {
-    // Build wrapper to store in cssCollection
-    layoutBuilder.build();
-
-    const wrapperComponentName =
-      settings.cssCollection[layoutBuilder.cssClassName!]?.componentName ||
-      "div";
-
-    const content = styledHtml
-      .map((style) => {
-        const tag =
-          style.openTypeFeatures.SUBS === true
-            ? "sub"
-            : style.openTypeFeatures.SUPS === true
-              ? "sup"
-              : "span";
-
-        if (style.componentName) {
-          return `<${style.componentName}>${style.text}</${style.componentName}>`;
-        }
-        return `<${tag}>${style.text}</${tag}>`;
-      })
-      .join("");
-
-    return `\n<${wrapperComponentName}>${content}</${wrapperComponentName}>`;
-  }
-
-  // Standard HTML/CSS approach for HTML, React or Svelte
-  let content = "";
-  if (styledHtml.length === 1) {
-    // For HTML and React modes, we use inline styles
-    if (mode === "html" || mode === "jsx") {
-      layoutBuilder.addStyles(styledHtml[0].style);
-    }
-
-    content = styledHtml[0].text;
-
-    const additionalTag =
-      styledHtml[0].openTypeFeatures.SUBS === true
-        ? "sub"
-        : styledHtml[0].openTypeFeatures.SUPS === true
-          ? "sup"
+  const inline = layoutBuilder.useInlineStyles;
+  const first = node.styledTextSegments?.[0];
+  const styleOnContainer =
+    inline && styledHtml.length === 1 && styledHtml[0].tag === "span";
+  if (first && !styleOnContainer) layoutBuilder.paragraphFont(first);
+  let content = styledHtml
+    .map((segment) => {
+      const { tag, text, style, className, componentName } = segment;
+      if (styleOnContainer) {
+        layoutBuilder.addStyles(style);
+        return text;
+      }
+      const element = componentName ?? tag;
+      const attributes = inline
+        ? formatStyleAttribute([style], layoutBuilder.isJSX)
+        : className && !componentName
+          ? ` class="${className}"`
           : "";
-
-    if (additionalTag) {
-      content = `<${additionalTag}>${content}</${additionalTag}>`;
-    } else if (mode === "svelte" && styledHtml[0].className) {
-      // Use span just like styled-components for consistency
-      content = `<span class="${styledHtml[0].className}">${content}</span>`;
-    }
-  } else {
-    content = styledHtml
-      .map((style) => {
-        // Always use span for multi-segment text in Svelte mode
-        const tag =
-          style.openTypeFeatures.SUBS === true
-            ? "sub"
-            : style.openTypeFeatures.SUPS === true
-              ? "sup"
-              : "span";
-
-        // Use class name for Svelte with same approach as styled-components
-        if (mode === "svelte" && style.className) {
-          return `<span class="${style.className}">${style.text}</span>`;
-        }
-
-        return `<${tag}${formatStyleAttribute([style.style], mode === "jsx")}>${style.text}</${tag}>`;
-      })
-      .join("");
+      return `<${element}${attributes}>${text}</${element}>`;
+    })
+    .join("");
+  const lines = textLineLimit(node);
+  if (lines) {
+    const jsx = layoutBuilder.isJSX || layoutBuilder.useStyledComponents;
+    const clampStyles = [
+      formatWithJSX("display", jsx, "-webkit-box"),
+      formatWithJSX("-webkit-box-orient", jsx, "vertical"),
+      formatWithJSX("-webkit-line-clamp", jsx, String(lines)),
+      formatWithJSX("overflow", jsx, "hidden"),
+    ];
+    content = `<span${formatStyleAttribute(clampStyles, jsx)}>${content}</span>`;
   }
-
-  // Always use div as container to be consistent with styled-components
-  return `\n<div${layoutBuilder.build()}>${content}</div>`;
+  return layoutBuilder.buildElement(content);
 };
 
 const htmlFrame = async (
@@ -370,74 +332,47 @@ const htmlContainer = async (
     .commonPositionStyles()
     .commonShapeStyles();
 
-  if (builder.styles || additionalStyles) {
-    let tag = "div";
-    let src = "";
+  let tag = "div";
+  let src = "";
 
-    if (nodeHasImageFill(node)) {
-      const hasChildren = "children" in node && node.children.length > 0;
-      let imgUrl = "";
+  if (nodeHasImageFill(node)) {
+    const hasChildren = "children" in node && node.children.length > 0;
+    let imgUrl = "";
 
-      if (
-        settings.embedImages &&
-        (settings as PluginSettings).framework === "HTML"
-      ) {
-        imgUrl = (await exportNodeAsBase64PNG(node, hasChildren)) ?? "";
-      } else {
-        imgUrl = getPlaceholderImage(
-          node.width,
-          node.height,
-          node.id,
-          settings.imagePlaceholderMode,
-        );
-      }
-
-      if (hasChildren) {
-        builder.addStyles(
-          formatWithJSX(
-            "background-image",
-            settings.htmlGenerationMode === "jsx",
-            `url(${imgUrl})`,
-          ),
-        );
-      } else {
-        tag = "img";
-        src = ` src="${imgUrl}"`;
-      }
-    }
-
-    const build = builder.build(additionalStyles, tag);
-    const mode = settings.htmlGenerationMode || "html";
-
-    // For styled-components mode
-    if (mode === "styled-components" && builder.cssClassName) {
-      const componentName =
-        settings.cssCollection[builder.cssClassName]?.componentName;
-
-      if (componentName) {
-        if (children) {
-          return `\n<${componentName}>${indentString(children)}\n</${componentName}>`;
-        } else {
-          return `\n<${componentName} ${src}/>`;
-        }
-      }
-      // fallback to standard HTML if no component was created
-    }
-
-    // Standard HTML approach for HTML, React, or Svelte
-    if (children) {
-      return `\n<${tag}${build}${src}>${indentString(children)}\n</${tag}>`;
-    } else if (
-      selfClosingTags.includes(tag) ||
-      settings.htmlGenerationMode === "jsx"
+    if (
+      settings.embedImages &&
+      (settings as PluginSettings).framework === "HTML"
     ) {
-      return `\n<${tag}${build}${src} />`;
+      imgUrl = (await exportNodeAsBase64PNG(node, hasChildren)) ?? "";
     } else {
-      return `\n<${tag}${build}${src}></${tag}>`;
+      imgUrl = getPlaceholderImage(
+        node.width,
+        node.height,
+        node.id,
+        settings.imagePlaceholderMode,
+      );
+    }
+
+    if (hasChildren) {
+      builder.addStyles(
+        formatWithJSX(
+          "background-image",
+          settings.htmlGenerationMode === "jsx",
+          `url(${imgUrl})`,
+        ),
+      );
+    } else {
+      tag = "img";
+      src = ` src="${imgUrl}"`;
     }
   }
 
-  return children;
+  builder.addStyles(...additionalStyles);
+  return builder.buildElement(
+    children ? `${indentString(children)}\n` : "",
+    tag,
+    src,
+  );
 };
 
 const htmlSection = async (
@@ -450,11 +385,9 @@ const htmlSection = async (
     .position()
     .applyFillsToStyle(node.fills, "background");
 
-  if (childrenStr) {
-    return `\n<div${builder.build()}>${indentString(childrenStr)}\n</div>`;
-  } else {
-    return `\n<div${builder.build()}></div>`;
-  }
+  return builder.buildElement(
+    childrenStr ? `${indentString(childrenStr)}\n` : "",
+  );
 };
 
 const htmlLine = (
@@ -463,9 +396,28 @@ const htmlLine = (
 ): string => {
   const builder = new HtmlDefaultBuilder(node, settings)
     .commonPositionStyles()
-    .commonShapeStyles();
+    .shadow();
+  builder.blur();
+  const color = htmlColorFromFills(node.strokes);
+  if (!color || typeof node.strokeWeight !== "number" || node.strokeWeight <= 0)
+    return builder.buildElement();
 
-  return `\n<div${builder.build()}></div>`;
+  // A line has zero layout height. Center one painted stroke on its local axis.
+  const jsx = builder.isJSX || builder.useStyledComponents;
+  const dash = node.dashPattern?.length ? "dashed" : "solid";
+  const stroke = formatStyleAttribute(
+    [
+      formatWithJSX("display", jsx, "block"),
+      formatWithJSX(
+        "border-top",
+        jsx,
+        `${node.strokeWeight}px ${dash} ${color}`,
+      ),
+      formatWithJSX("transform", jsx, "translateY(-50%)"),
+    ],
+    jsx,
+  );
+  return builder.buildElement(`<span${stroke}></span>`);
 };
 
 const formatTextStyles = (settings: HtmlRenderContext) => {

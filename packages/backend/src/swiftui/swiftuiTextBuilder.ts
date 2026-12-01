@@ -1,34 +1,19 @@
 import type { Paint } from "../api_types";
-import type { NormalizedNode } from "../normalizedNode";
+import type { NormalizedNode, NormalizedTextSegment } from "../normalizedNode";
 import { numberToFixedString } from "../common/numToAutoFixed";
 import {
   commonLetterSpacing,
-  commonLineHeight,
+  textRunLineHeight,
 } from "../common/commonTextHeightSpacing";
 import { SwiftuiDefaultBuilder } from "./swiftuiDefaultBuilder";
 import { swiftuiWeightMatcher } from "./builderImpl/swiftuiTextWeight";
-import { swiftuiSize } from "./builderImpl/swiftuiSize";
+
 import { SwiftUIElement } from "./builderImpl/swiftuiParser";
 import { swiftString } from "../common/stringLiterals";
 import { swiftuiSolidColorFromDirectFills } from "./builderImpl/swiftuiColor";
 
 export class SwiftuiTextBuilder extends SwiftuiDefaultBuilder {
-  node?: NormalizedNode<"TEXT">;
-  modifiers: string[] = [];
-
-  constructor(kind: string = "Text") {
-    super(kind);
-  }
-
-  reset(): void {
-    this.modifiers = [];
-  }
-
-  textAutoSize(node: NormalizedNode<"TEXT">): this {
-    this.modifiers.push(this.wrapTextAutoResize(node));
-    return this;
-  }
-
+  usesLineHeight = false;
   textDecoration(textDecoration: TextDecoration): string | null {
     switch (textDecoration) {
       case "UNDERLINE":
@@ -67,85 +52,82 @@ export class SwiftuiTextBuilder extends SwiftuiDefaultBuilder {
     return "";
   }
 
-  textStyle2 = (node: NormalizedNode<"TEXT">): this => {
-    // todo might be a good idea to calculate the width based on the font size and check if view is really multi-line
-    if (node.textAutoResize !== "WIDTH_AND_HEIGHT") {
-      // it can be confusing, but multilineTextAlignment is always set to left by default.
-      if (node.textAlignHorizontal === "CENTER") {
-        this.modifiers.push(".multilineTextAlignment(.center)");
-      } else if (node.textAlignHorizontal === "RIGHT") {
-        this.modifiers.push(".multilineTextAlignment(.trailing)");
-      }
-    }
-
-    return this;
-  };
-
   createText(node: NormalizedNode<"TEXT">): this {
-    this.node = node;
-    const segments = this.getTextSegments(node, node.characters);
-    if (segments) {
-      this.element = segments;
-    } else {
-      this.element = new SwiftUIElement('Text("")');
+    const runs = (node.styledTextSegments ?? []).map((segment) =>
+      this.textRun(segment),
+    );
+    this.element = new SwiftUIElement(
+      runs.length > 1
+        ? `Text("""\n${runs.map((run) => "\\(" + run + ")").join("")}\n""")`
+        : (runs[0] ?? 'Text("")'),
+    );
+    const first = node.styledTextSegments?.[0];
+    const target = first && textRunLineHeight(node, first);
+    if (
+      target &&
+      node.styledTextSegments?.every(
+        (run) => textRunLineHeight(node, run) === target,
+      )
+    ) {
+      const extra =
+        node.lineHeightPercent && node.lineHeightPx
+          ? Math.max(
+              0,
+              target - (node.lineHeightPx * 100) / node.lineHeightPercent,
+            )
+          : 0;
+      this.usesLineHeight = true;
+      this.pushModifier([
+        "modifier",
+        `FigmaLineHeight(points: ${numberToFixedString(target)}, extra: ${numberToFixedString(extra)})`,
+      ]);
     }
-
-    return this;
+    if (
+      node.textAlignHorizontal === "CENTER" ||
+      node.textAlignHorizontal === "RIGHT"
+    )
+      this.pushModifier([
+        "multilineTextAlignment",
+        node.textAlignHorizontal === "CENTER" ? ".center" : ".trailing",
+      ]);
+    if (node.textAutoResize !== "WIDTH_AND_HEIGHT") {
+      const fill = node.parent && node.layoutSizingHorizontal === "FILL";
+      if (fill)
+        this.pushModifier([
+          "frame",
+          "maxWidth: .infinity" + this.textAlignment(node),
+        ]);
+      const dimensions = [
+        fill ? "" : `width: ${numberToFixedString(node.width)}`,
+      ];
+      if (node.textAutoResize !== "HEIGHT")
+        dimensions.push(`height: ${numberToFixedString(node.height)}`);
+      const args = dimensions.filter(Boolean).join(", ");
+      if (args) this.pushModifier(["frame", args + this.textAlignment(node)]);
+    }
+    return this.effects(node);
   }
 
-  getTextSegments(
-    node: NormalizedNode<"TEXT">,
-    characters: string,
-  ): SwiftUIElement | null {
-    const segments = node.styledTextSegments;
-    if (!segments?.length) {
-      return null;
-    }
-
-    const segment = segments[0];
-
-    // return segments.map((segment) => {
-    const fontSize = numberToFixedString(segment.fontSize);
-    const fontFamily = segment.fontName.family;
-    const fontWeight = this.fontWeight(segment.fontWeight);
-    const lineHeight = this.lineHeight(segment.lineHeight, segment.fontSize);
-    const letterSpacing = this.letterSpacing(
-      segment.letterSpacing,
-      segment.fontSize,
-    );
-
-    let updatedText = characters;
-    if (segment.textCase === "LOWER") {
-      updatedText = characters.toLowerCase();
-    } else if (segment.textCase === "UPPER") {
-      updatedText = characters.toUpperCase();
-    }
-
-    const element = new SwiftUIElement(`Text(${swiftString(updatedText)})`)
+  private textRun(segment: NormalizedTextSegment): string {
+    const text =
+      segment.textCase === "LOWER"
+        ? segment.characters.toLowerCase()
+        : segment.textCase === "UPPER"
+          ? segment.characters.toUpperCase()
+          : segment.characters;
+    return new SwiftUIElement(`Text(${swiftString(text)})`)
       .addModifier([
         "font",
-        `Font.custom(${swiftString(fontFamily)}, size: ${fontSize})${
-          fontWeight ? `${fontWeight}` : ""
-        }`,
+        `Font.custom(${swiftString(segment.fontName.family)}, size: ${numberToFixedString(segment.fontSize)})${this.fontWeight(segment.fontWeight)}`,
       ])
-      .addModifier(["tracking", letterSpacing])
-      .addModifier(["lineSpacing", lineHeight])
+      .addModifier([
+        "tracking",
+        this.letterSpacing(segment.letterSpacing, segment.fontSize),
+      ])
       .addModifier([this.textDecoration(segment.textDecoration), ""])
       .addModifier([this.textStyle(segment.fontName.style), ""])
-      .addModifier(["foregroundColor", this.textColor(segment.fills)]);
-
-    const blurMod = this.textBlur();
-    if (blurMod !== "") {
-      element.addModifier(["blur", blurMod]);
-    }
-
-    const shadowMod = this.textShadow();
-    if (shadowMod !== "") {
-      element.addModifier(["shadow", shadowMod]);
-    }
-
-    return element;
-    // });
+      .addModifier(["foregroundColor", this.textColor(segment.fills) || null])
+      .toString();
   }
 
   letterSpacing = (
@@ -153,46 +135,10 @@ export class SwiftuiTextBuilder extends SwiftuiDefaultBuilder {
     fontSize: number,
   ): string | null => {
     const value = commonLetterSpacing(letterSpacing, fontSize);
-    if (value > 0) {
+    if (value !== 0) {
       return numberToFixedString(value);
     }
     return null;
-  };
-
-  // the difference between kerning and tracking is that tracking spaces everything, kerning keeps lignatures,
-  // Figma spaces everything, so we are going to use tracking.
-  lineHeight = (lineHeight: LineHeight, fontSize: number): string | null => {
-    const value = commonLineHeight(lineHeight, fontSize);
-    if (value > 0) {
-      return numberToFixedString(value);
-    }
-    return null;
-  };
-
-  wrapTextAutoResize = (node: NormalizedNode<"TEXT">): string => {
-    const { width, height, constraints } = swiftuiSize(node);
-
-    let comp: string[] = [];
-    switch (node.textAutoResize) {
-      case "WIDTH_AND_HEIGHT":
-        break;
-      case "HEIGHT":
-        comp.push(width);
-        break;
-      case "NONE":
-      case "TRUNCATE":
-        comp.push(width, height);
-        break;
-    }
-
-    comp.push(...constraints);
-
-    if (comp.length > 0) {
-      const align = this.textAlignment(node);
-      return `.frame(${comp.join(", ")}${align})`;
-    }
-
-    return "";
   };
 
   // SwiftUI has two alignments for Text, when it is a single line and when it is multiline. This one is for single line.
@@ -227,41 +173,19 @@ export class SwiftuiTextBuilder extends SwiftuiDefaultBuilder {
     // when they are centered
     return "";
   };
-
-  textBlur = (): string => {
-    if (this.node && this.node.effects) {
-      const blurEffect = this.node.effects.find(
-        (effect) =>
-          effect.type === "LAYER_BLUR" &&
-          effect.visible !== false &&
-          effect.radius > 0,
-      );
-      if (blurEffect && "radius" in blurEffect) {
-        return `radius: ${blurEffect.radius}`;
-      }
-    }
-    return "";
-  };
-
-  textShadow = (): string => {
-    if (this.node && this.node.effects) {
-      const dropShadow = this.node.effects.find(
-        (effect) => effect.type === "DROP_SHADOW" && effect.visible !== false,
-      );
-      if (dropShadow) {
-        const ds = dropShadow as DropShadowEffect;
-        const offsetX = Math.round(ds.offset.x);
-        const offsetY = Math.round(ds.offset.y);
-        const blurRadius = Math.round(ds.radius);
-        return `color: Color(red: ${ds.color.r.toFixed(
-          2,
-        )}, green: ${ds.color.g.toFixed(2)}, blue: ${ds.color.b.toFixed(
-          2,
-        )}, opacity: ${ds.color.a.toFixed(
-          2,
-        )}), radius: ${blurRadius}, x: ${offsetX}, y: ${offsetY}`;
-      }
-    }
-    return "";
-  };
 }
+
+export const swiftLineHeightSource = `struct FigmaLineHeight: ViewModifier {
+  let points: CGFloat, extra: CGFloat
+  func body(content: Content) -> some View {
+    #if compiler(>=6.2)
+    if #available(iOS 26, macOS 26, watchOS 26, tvOS 26, visionOS 26, *) {
+      content.lineHeight(.exact(points: points))
+    } else {
+      content.lineSpacing(extra)
+    }
+    #else
+    content.lineSpacing(extra)
+    #endif
+  }
+}`;

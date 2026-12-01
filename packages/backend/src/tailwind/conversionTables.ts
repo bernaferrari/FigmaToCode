@@ -35,7 +35,7 @@ export const exactValue = (
   for (let i = 0; i < array.length; i++) {
     const diff = Math.abs(goal - array[i]);
 
-    if (diff <= 0.05) {
+    if (diff <= 1e-9) {
       return array[i];
     }
   }
@@ -49,22 +49,25 @@ export const exactValue = (
  * Therefore, a conversion is necessary. Rem = Pixel / baseFontSize
  * Then, find in the corresponding table the closest value.
  */
-const pxToRemToTailwind = (
+const pxToRelativeUtility = (
   settings: TailwindSettings,
   value: number,
   conversionMap: Record<number, string>,
+  unitSize = settings.baseFontSize || 16,
 ): string => {
   const keys = Object.keys(conversionMap).map((d) => +d);
-  // Use the configured base font size or fall back to default 16px
-  const baseFontSize = settings.baseFontSize || 16;
-  const remValue = value / baseFontSize;
-  const convertedValue = exactValue(remValue, keys);
+  const relativeValue = value / unitSize;
+  const convertedValue = exactValue(relativeValue, keys);
 
   if (convertedValue !== null) {
     return conversionMap[convertedValue];
   } else if (settings.roundTailwindValues) {
     // Only round if the nearest value is within acceptable threshold
-    const thresholdValue = nearestValueWithThreshold(settings, remValue, keys);
+    const thresholdValue = nearestValueWithThreshold(
+      settings,
+      relativeValue,
+      keys,
+    );
 
     if (thresholdValue !== null) {
       return conversionMap[thresholdValue];
@@ -99,22 +102,23 @@ const pxToTailwind = (
 export const pxToLetterSpacing = (
   settings: TailwindSettings,
   value: number,
+  fontSize: number,
 ): string => {
-  return pxToRemToTailwind(settings, value, config.letterSpacing);
+  return pxToRelativeUtility(settings, value, config.letterSpacing, fontSize);
 };
 
 export const pxToLineHeight = (
   settings: TailwindSettings,
   value: number,
 ): string => {
-  return pxToRemToTailwind(settings, value, config.lineHeight);
+  return pxToRelativeUtility(settings, value, config.lineHeight);
 };
 
 export const pxToFontSize = (
   settings: TailwindSettings,
   value: number,
 ): string => {
-  return pxToRemToTailwind(settings, value, config.fontSize);
+  return pxToRelativeUtility(settings, value, config.fontSize);
 };
 
 export const pxToBorderRadius = (
@@ -124,7 +128,7 @@ export const pxToBorderRadius = (
   const conversionMap = settings.useTailwind4
     ? config.borderRadiusV4
     : config.borderRadius;
-  return pxToRemToTailwind(settings, value, conversionMap);
+  return pxToRelativeUtility(settings, value, conversionMap);
 };
 
 export const pxToBorderWidth = (
@@ -153,20 +157,31 @@ export const pxToLayoutSize = (
   settings: TailwindSettings,
   value: number,
 ): string => {
-  // Scale the input value according to the base font size ratio
-  const baseFontSize = settings.baseFontSize || 16;
-  // If baseFontSize is different than 16, we need to adjust the pixel value
-  // For example, with baseFontSize=14, 7px should match with the key for 8px (w-2)
-  const scaledValue = (value * 16) / baseFontSize;
-
-  // Use pxToTailwind directly with the scaled value, since the keys in config.layoutSize
-  // are likely in pixels based on a 16px base font size
-  const result = pxToTailwind(settings, scaledValue, config.layoutSize);
-  return result !== null ? result : `[${numberToFixedString(value)}px]`;
+  if (value === 1) return "px";
+  const scale = (settings.baseFontSize || 16) / 16;
+  const utility = pxToRelativeUtility(
+    settings,
+    value,
+    config.layoutSize,
+    scale,
+  );
+  // The px utility is always one physical CSS pixel, regardless of the rem size.
+  return utility === "px" && scale !== 1
+    ? `[${numberToFixedString(value)}px]`
+    : utility;
 };
 
-export const nearestOpacity = (nodeOpacity: number): number => {
-  return nearestValue(nodeOpacity * 100, config.opacity);
+export const opacityUtilityValue = (
+  settings: TailwindSettings,
+  opacity: number,
+): string => {
+  const percent = Number((opacity * 100).toFixed(4));
+  const named =
+    exactValue(percent, config.opacity) ??
+    (settings.roundTailwindValues
+      ? nearestValueWithThreshold(settings, percent, config.opacity)
+      : null);
+  return named === null ? `[${percent}%]` : String(named);
 };
 
 export const nearestColor = nearestColorFrom(Object.keys(config.color));

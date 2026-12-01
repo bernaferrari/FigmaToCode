@@ -403,7 +403,7 @@ it("chooses styled image elements from visible fills and preserves container chi
   expect(await convertToCode(invisible, settings)).not.toContain("<img");
 });
 
-it("preserves grid tracks, cell spans, gaps and placement in web output and native fallback", async () => {
+it("preserves grid tracks, cell spans, gaps and placement in web and native output", async () => {
   const tile = {
     id: "6:2",
     type: "RECTANGLE",
@@ -466,9 +466,17 @@ it("preserves grid tracks, cell spans, gaps and placement in web output and nati
   const native = { ...settings, framework: "Flutter" as const };
   const nativeNodes = await nodesToJSON(asSelection(root), native);
   const dart = await convertToCode(nativeNodes, native);
-  expect(dart).toContain("Stack(");
-  expect(dart).toContain("left: 30");
-  expect(dart).toContain("top: 35");
+  expect(dart).toContain("columnSizes: [80.px, 2.fr]");
+  expect(dart).toContain("rowSizes: [auto, 1.fr]");
+  expect(dart).toContain("columnSpan: 2");
+  expect(dart).toContain("Alignment(0, 1)");
+  const swift = await convertToCode(nativeNodes, {
+    ...settings,
+    framework: "SwiftUI",
+  });
+  expect(swift).toContain("columns: [.fixed(80), .flex(2)]");
+  expect(swift).toContain("columns: 0..<2, rows: 1..<2");
+  expect(swift).toContain("UnitPoint(x: 0.5, y: 1)");
 });
 
 it("keeps pixel leading and negative tracking in generated React text", async () => {
@@ -495,3 +503,486 @@ it("keeps pixel leading and negative tracking in generated React text", async ()
   const tw = await convertToCode(nodes, { ...settings, framework: "Tailwind" });
   expect(tw).toContain("tracking-[-0.80px]");
 });
+
+it("preserves styled runs, signed tracking and paragraph leading in native output", async () => {
+  const text = caption("quiet morning");
+  const nodes = await nodesToJSON(
+    asSelection({
+      ...text,
+      getStyledTextSegments: () => [
+        {
+          ...style,
+          start: 0,
+          end: 5,
+          characters: "quiet",
+          fontWeight: 700,
+          lineHeight: { unit: "PIXELS", value: 24 },
+        },
+        {
+          ...style,
+          start: 5,
+          end: 13,
+          characters: " morning",
+          fontName: { family: "Georgia", style: "Italic" },
+          letterSpacing: { unit: "PIXELS", value: -0.5 },
+          lineHeight: { unit: "PIXELS", value: 24 },
+        },
+      ],
+    }),
+    settings,
+  );
+  const swift = await convertToCode(nodes, {
+    ...settings,
+    framework: "SwiftUI",
+    swiftUIGenerationMode: "preview",
+  });
+  expect(swift).toContain('Text("quiet")');
+  expect(swift).toContain('Text(" morning")');
+  expect(swift).toContain(".weight(.bold)");
+  expect(swift).toContain('Font.custom("Georgia"');
+  expect(swift).toContain(".italic()");
+  expect(swift).toContain(".tracking(-0.50)");
+  expect(swift).toContain("FigmaLineHeight(points: 24,");
+  expect(swift).not.toContain(".lineSpacing(24)");
+});
+
+it("keeps floating layers out of native auto layout and flex parent data outside paint effects", async () => {
+  const row = liveLayer({
+    id: "row",
+    type: "FRAME",
+    name: "Status row",
+    layoutMode: "HORIZONTAL",
+    absoluteBoundingBox: box,
+    paddingLeft: 4,
+    paddingTop: 3,
+    itemSpacing: 8,
+    primaryAxisAlignItems: "SPACE_BETWEEN",
+    children: [
+      {
+        id: "fill",
+        type: "RECTANGLE",
+        name: "Fill",
+        absoluteBoundingBox: box,
+        layoutSizingHorizontal: "FILL",
+        layoutSizingVertical: "FILL",
+        minWidth: 12,
+        minHeight: 8,
+        opacity: 0.5,
+        fills: [solid],
+      },
+      {
+        id: "badge",
+        type: "RECTANGLE",
+        name: "Badge",
+        absoluteBoundingBox: { ...box, x: 40, y: 24 },
+        layoutPositioning: "ABSOLUTE",
+        fills: [solid],
+      },
+      {
+        id: "icon",
+        type: "RECTANGLE",
+        name: "Icon",
+        absoluteBoundingBox: box,
+        fills: [solid],
+      },
+    ],
+  });
+  const nodes = await nodesToJSON(
+    asSelection({ ...row, children: row.children.map(liveLayer) }),
+    settings,
+  );
+  const dart = await convertToCode(nodes, {
+    ...settings,
+    framework: "Flutter",
+  });
+  expect(dart).toMatch(/Row\([\s\S]*Expanded\(\s*child: Opacity\(/);
+  expect(dart).toMatch(/Positioned\(\s*left: 26,\s*top: 1,/);
+  const swift = await convertToCode(nodes, {
+    ...settings,
+    framework: "SwiftUI",
+  });
+  expect(swift.match(/Spacer\(/g)).toHaveLength(1);
+  expect(swift).toMatch(/\.overlay\(\s*ZStack\(alignment: \.topLeading\)/);
+  expect(swift).toContain(".offset(x: 30, y: 4)");
+  expect(swift).toContain(
+    "minWidth: 12, maxWidth: .infinity, minHeight: 8, maxHeight: .infinity",
+  );
+});
+
+it("compiles empty Flutter rows and keeps Wrap children free of flex parent data", async () => {
+  const tile = {
+    id: "tile",
+    name: "Tile",
+    type: "RECTANGLE",
+    absoluteBoundingBox: { ...box, width: 24 },
+    layoutSizingHorizontal: "FILL",
+    fills: [solid],
+  };
+  const frame = {
+    id: "wrap",
+    name: "Wrap",
+    type: "FRAME",
+    layoutMode: "HORIZONTAL",
+    absoluteBoundingBox: box,
+    layoutWrap: "WRAP",
+    primaryAxisSizingMode: "FIXED",
+    children: [tile],
+  };
+  for (const visible of [false, true]) {
+    const child = { ...tile, visible };
+    const nodes = await nodesToJSON(
+      asSelection({
+        ...liveLayer({ ...frame, children: [child] }),
+        children: [liveLayer(child)],
+      }),
+      settings,
+    );
+    const code = await convertToCode(nodes, {
+      ...settings,
+      framework: "Flutter",
+    });
+    expect(code).toContain("Wrap(");
+    expect(code).not.toContain("Expanded(");
+    expect(code).not.toMatch(/\[\s*,/);
+    expect(code.includes("width: 24")).toBe(visible);
+  }
+});
+
+it("preserves ellipse shape, stroke width and signed shadow offsets in native exports", async () => {
+  const shadow = {
+    type: "DROP_SHADOW",
+    visible: true,
+    color: { r: 0, g: 0, b: 0, a: 0.25 },
+    radius: 3,
+    offset: { x: -6, y: -4 },
+  };
+  const ellipse = liveLayer({
+    id: "oval",
+    type: "ELLIPSE",
+    name: "Oval",
+    absoluteBoundingBox: box,
+    fills: [solid],
+    strokeAlign: "INSIDE",
+    strokeWeight: 6,
+    strokes: [solid],
+    effects: [
+      shadow,
+      { ...shadow, offset: { x: 1, y: 2 } },
+      { type: "LAYER_BLUR", radius: 2, visible: true },
+    ],
+  });
+  const nodes = await nodesToJSON(asSelection(ellipse), settings);
+  const swift = await convertToCode(nodes, {
+    ...settings,
+    framework: "SwiftUI",
+  });
+  expect(swift).toContain(".clipShape(Ellipse())");
+  expect(swift).toContain(".inset(by: 3)");
+  expect(swift).toContain("lineWidth: 6");
+  expect(swift.match(/\.shadow\(/g)).toHaveLength(2);
+  expect(swift).toContain("x: -6, y: -4");
+  expect(swift).toContain(".blur(radius: 2)");
+  expect(swift).not.toContain(".blur(radius: 2))");
+  const dart = await convertToCode(nodes, {
+    ...settings,
+    framework: "Flutter",
+    flutterGenerationMode: "fullApp",
+  });
+  expect(dart).toContain("import 'dart:ui' show ImageFilter;");
+  expect(dart).toMatch(/\),\s*BoxShadow\(/);
+});
+
+it("emits valid native font weights between the named weights", async () => {
+  const text = caption("Medium");
+  const nodes = await nodesToJSON(
+    asSelection({
+      ...text,
+      getStyledTextSegments: () =>
+        text.getStyledTextSegments().map((s) => ({ ...s, fontWeight: 525 })),
+    }),
+    settings,
+  );
+  expect(
+    await convertToCode(nodes, { ...settings, framework: "Flutter" }),
+  ).toContain("FontWeight(525)");
+  expect(
+    await convertToCode(nodes, { ...settings, framework: "SwiftUI" }),
+  ).toContain(".weight(.medium)");
+});
+
+it("keeps bottom-aligned mixed text inline and clamps the paragraph once", async () => {
+  const layer = caption("Take  2");
+  const nodes = await nodesToJSON(
+    asSelection({
+      ...layer,
+      exportAsync: async () => {
+        const { document } = await layer.exportAsync();
+        return {
+          document: {
+            ...document,
+            style: {
+              ...style,
+              textAlignVertical: "BOTTOM",
+              textTruncation: "ENDING",
+              maxLines: 2,
+              lineHeightPx: 18.4,
+            },
+          },
+        };
+      },
+      getStyledTextSegments: () => [
+        { ...style, characters: "Take  ", start: 0, end: 6 },
+        {
+          ...style,
+          characters: "2",
+          start: 6,
+          end: 7,
+          fontWeight: 525,
+          fontSize: 12,
+          letterSpacing: { unit: "PIXELS", value: 1.4 },
+          fontName: { family: "Inter", style: "Italic" },
+          openTypeFeatures: { SUPS: true },
+        },
+      ],
+    }),
+    settings,
+  );
+  for (const htmlGenerationMode of [
+    "html",
+    "jsx",
+    "svelte",
+    "styled-components",
+  ] as const) {
+    const code = await convertToCode(nodes, {
+      ...settings,
+      htmlGenerationMode,
+    });
+    expect(code).toMatch(/align-content: end|alignContent: "end"/);
+    expect(code).toContain("pre-wrap");
+    expect(code).toMatch(/line-height: 18px|lineHeight: "18px"/);
+    expect(code.match(/-webkit-line-clamp|WebkitLineClamp/g)).toHaveLength(1);
+    expect(code).toContain(
+      htmlGenerationMode === "styled-components" ? "styled.sup" : "<sup",
+    );
+  }
+  const tailwind = await convertToCode(nodes, {
+    ...settings,
+    framework: "Tailwind",
+    roundTailwindValues: false,
+    useTailwind4: true,
+    customTailwindPrefix: "tw-",
+  });
+  for (const utility of [
+    "content-end",
+    "whitespace-pre-wrap",
+    "italic",
+    "tracking-[1.40px]",
+    "leading-[18px]",
+    "align-super",
+    "font-[number:525]",
+  ])
+    expect(tailwind).toContain("tw:" + utility);
+  expect(tailwind).toMatch(/<span className="tw:line-clamp-2"><span/);
+  expect(tailwind.match(/line-clamp/g)).toHaveLength(1);
+});
+
+it("keeps a wide ellipse and its inside stroke within the design bounds", async () => {
+  const nodes = await nodesToJSON(
+    asSelection(
+      liveLayer({
+        id: "ov",
+        type: "ELLIPSE",
+        name: "Oval",
+        absoluteBoundingBox: box,
+        strokes: [solid],
+        fills: [solid],
+        strokeWeight: 4,
+        strokeAlign: "INSIDE",
+      }),
+    ),
+    settings,
+  );
+  const html = await convertToCode(nodes, settings);
+  expect(html).toContain("border-radius: 50%");
+  expect(html).toContain("box-sizing: border-box");
+  expect(
+    await convertToCode(nodes, { ...settings, framework: "Tailwind" }),
+  ).toContain("rounded-[50%]");
+});
+
+it("reports zero preview bounds for an empty selection", async () => {
+  expect((await generateHTMLPreview([], settings)).size).toEqual({
+    width: 0,
+    height: 0,
+  });
+});
+
+it("centers one painted stroke on a zero-height line", async () => {
+  const layer = liveLayer({
+    id: "rule",
+    type: "LINE",
+    name: "Rule",
+    absoluteBoundingBox: { ...box, height: 0 },
+    strokes: [solid],
+    strokeWeight: 4,
+    strokeAlign: "CENTER",
+  });
+  const nodes = await nodesToJSON(
+    asSelection({ ...layer, dashPattern: [3, 2] }),
+    settings,
+  );
+  const html = await convertToCode(nodes, settings);
+  expect(html).toContain("border-top: 4px dashed black");
+  expect(html).toContain("translateY(-50%)");
+  expect(html).not.toContain("outline:");
+  const tw = await convertToCode(nodes, { ...settings, framework: "Tailwind" });
+  expect(tw).toContain("border-t-[4px] border-current border-dashed");
+});
+
+describe("web export precision", () => {
+  const rectangle = (properties: Record<string, unknown> = {}) =>
+    liveLayer({
+      id: "rect",
+      type: "RECTANGLE",
+      name: "Tile",
+      absoluteBoundingBox: box,
+      fills: [solid],
+      ...properties,
+    });
+  const exact = {
+    ...settings,
+    framework: "Tailwind",
+    roundTailwindValues: false,
+  } as const;
+
+  it.each([0.25, -12.75])("preserves a %s degree rotation", async (degrees) => {
+    const nodes = await nodesToJSON(
+      asSelection(rectangle({ rotation: (degrees * Math.PI) / 180 })),
+      settings,
+    );
+    expect(await convertToCode(nodes, settings)).toContain(
+      `rotate(${degrees.toFixed(2)}deg)`,
+    );
+    expect(await convertToCode(nodes, exact)).toContain(
+      `rotate-[${degrees.toFixed(2)}deg]`,
+    );
+  });
+
+  it("keeps off-scale gap and padding values in design pixels with a custom root font size", async () => {
+    const child = rectangle();
+    const frame = liveLayer({
+      id: "row",
+      name: "Row",
+      type: "FRAME",
+      layoutMode: "HORIZONTAL",
+      absoluteBoundingBox: box,
+      children: [(await child.exportAsync()).document],
+      paddingLeft: 11,
+      paddingRight: 11,
+      paddingTop: 11,
+      paddingBottom: 11,
+      itemSpacing: 13,
+    });
+    const nodes = await nodesToJSON(
+      asSelection({ ...frame, children: [child] }),
+      settings,
+    );
+    const code = await convertToCode(nodes, { ...exact, baseFontSize: 14 });
+    expect(code).toContain("p-[11px]");
+    expect(code).toContain("gap-[13px]");
+  });
+
+  it("preserves layer and paint opacity with rounding disabled", async () => {
+    const nodes = await nodesToJSON(
+      asSelection(
+        rectangle({ opacity: 0.37, fills: [{ ...solid, opacity: 0.18 }] }),
+      ),
+      settings,
+    );
+    const code = await convertToCode(nodes, exact);
+    expect(code).toContain("opacity-[37%]");
+    expect(code).toContain("/[18%]");
+  });
+
+  const shadow = {
+    type: "DROP_SHADOW",
+    visible: true,
+    offset: { x: 2, y: 3 },
+    radius: 7,
+    spread: 1,
+    color: { r: 0, g: 0, b: 0, a: 1 },
+  };
+  it("exports blur without painting an extra shadow", async () => {
+    const nodes = await nodesToJSON(
+      asSelection(
+        rectangle({
+          effects: [{ type: "LAYER_BLUR", visible: true, radius: 8 }],
+        }),
+      ),
+      settings,
+    );
+    const code = await convertToCode(nodes, settings);
+    expect(code).toContain("filter: blur(");
+    expect(code).not.toContain("box-shadow");
+  });
+  it("keeps visible shadow layers in one ordered Tailwind utility", async () => {
+    const nodes = await nodesToJSON(
+      asSelection(
+        rectangle({
+          effects: [
+            { ...shadow, type: "INNER_SHADOW" },
+            { ...shadow, visible: false, radius: 99 },
+            shadow,
+          ],
+        }),
+      ),
+      settings,
+    );
+    const code = await convertToCode(nodes, exact);
+    expect(code).not.toContain("99px");
+    expect(code.match(/shadow-\[/g)).toHaveLength(1);
+    expect(code).toMatch(/shadow-\[[^\]]*inset[^\]]*,[^\]]*2px_3px/);
+  });
+});
+
+it.each(["HORIZONTAL", "VERTICAL"])(
+  "keeps fixed children at their design size in an overflowing %s layout",
+  async (layoutMode) => {
+    const tile = {
+      id: "tile",
+      name: "Tile",
+      type: "RECTANGLE",
+      absoluteBoundingBox: box,
+      layoutSizingHorizontal: "FIXED",
+      layoutSizingVertical: "FIXED",
+    };
+    const fill = {
+      ...tile,
+      id: "fill",
+      name: "Fill",
+      layoutSizingHorizontal: "FILL",
+      layoutSizingVertical: "FILL",
+    };
+    const children = [tile, fill];
+    const frame = liveLayer({
+      id: "frame",
+      name: "Frame",
+      type: "FRAME",
+      layoutMode,
+      children,
+      absoluteBoundingBox: box,
+    });
+    const nodes = await nodesToJSON(
+      asSelection({ ...frame, children: children.map(liveLayer) }),
+      settings,
+    );
+    expect(
+      (await convertToCode(nodes, settings)).match(/flex-shrink: 0/g),
+    ).toHaveLength(1);
+    expect(
+      (
+        await convertToCode(nodes, { ...settings, framework: "Tailwind" })
+      ).match(/shrink-0/g),
+    ).toHaveLength(1);
+  },
+);

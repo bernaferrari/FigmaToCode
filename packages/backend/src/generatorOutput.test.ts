@@ -137,6 +137,26 @@ describe("generated framework syntax", () => {
     },
   );
 
+  it("keeps SwiftUI struct exports usable for framework type names and empty selections", async () => {
+    const options = {
+      ...settings,
+      framework: "SwiftUI",
+      swiftUIGenerationMode: "struct",
+    } as const;
+    const code = await convertToCode(
+      await selection("FRAME", "Rectangle"),
+      options,
+    );
+    expect(code).toContain("struct RectangleFigmaView: View");
+    expect(code).toContain("Rectangle()");
+    expect(await convertToCode([], options)).toContain("EmptyView()");
+    expect(
+      await convertToCode([], { ...options, swiftUIGenerationMode: "preview" }),
+    ).toContain("EmptyView()");
+    expect(
+      await convertToCode([], { ...options, swiftUIGenerationMode: "snippet" }),
+    ).toBe("");
+  });
   it("allocates distinct styled component declarations and references after name sanitization", async () => {
     const nodes = await selection("FRAME", "Styled Pricetag");
     const code = await convertToCode(nodes, {
@@ -152,4 +172,22 @@ describe("generated framework syntax", () => {
     for (const name of names) expect(code).toMatch(new RegExp(`<${name}\\b`));
     expect(code).toContain("export const StyledPricetag =");
   });
+});
+
+it("attaches generated section styles and layer names to the styled elements", async () => {
+  const nodes = await selection("SECTION", "Board");
+  const code = await convertToCode(nodes, {
+    ...settings,
+    htmlGenerationMode: "styled-components",
+    showLayerNames: true,
+  });
+  expect(code).toContain('<StyledBoard data-layer="Board">');
+  for (const [, name] of code.matchAll(/const (\w+) = styled\./g))
+    expect(code).toContain(`<${name} data-layer=`);
+  expect(
+    await convertToCode(
+      nodes.map((node) => ({ ...node, visible: false })),
+      { ...settings, htmlGenerationMode: "styled-components" },
+    ),
+  ).toMatch(/return \(\s*null\s*\)/);
 });

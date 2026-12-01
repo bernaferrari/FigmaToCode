@@ -86,7 +86,7 @@ export class TailwindDefaultBuilder<T extends NormalizedNode = NormalizedNode> {
     this.addAttributes(
       tailwindVisibility(this.node),
       tailwindRotation(this.node),
-      tailwindOpacity(this.node),
+      tailwindOpacity(this.settings, this.node),
       tailwindBlendMode(this.node),
     );
 
@@ -111,11 +111,7 @@ export class TailwindDefaultBuilder<T extends NormalizedNode = NormalizedNode> {
   }
 
   radius(): this {
-    if (this.node.type === "ELLIPSE") {
-      this.addAttributes("rounded-full");
-    } else {
-      this.addAttributes(tailwindBorderRadius(this.settings, this.node));
-    }
+    this.addAttributes(tailwindBorderRadius(this.settings, this.node));
     return this;
   }
 
@@ -196,7 +192,7 @@ export class TailwindDefaultBuilder<T extends NormalizedNode = NormalizedNode> {
    * example: shadow
    */
   shadow(): this {
-    this.addAttributes(...tailwindShadow(this.settings, this.node));
+    this.addAttributes(tailwindShadow(this.settings, this.node));
     return this;
   }
 

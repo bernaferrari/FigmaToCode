@@ -1,7 +1,7 @@
 import type { TailwindSettings } from "types";
 import type { NormalizedNode } from "../../normalizedNode";
 import { pxToLayoutSize } from "../conversionTables";
-import { nodeSize } from "../../common/nodeWidthHeight";
+import { hasFixedFlexMainSize, nodeSize } from "../../common/nodeWidthHeight";
 import { numberToFixedString } from "../../common/numToAutoFixed";
 
 /**
@@ -80,6 +80,7 @@ export const tailwindSizePartial = (
 
   // Handle min/max constraints in tailwind
   const constraints = [];
+  if (hasFixedFlexMainSize(node)) constraints.push("shrink-0");
 
   if (node.maxWidth !== undefined && node.maxWidth !== null) {
     constraints.push(formatTailwindSizeValue(settings, node.maxWidth, "max-w"));

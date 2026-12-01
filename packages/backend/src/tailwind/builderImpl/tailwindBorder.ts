@@ -148,7 +148,7 @@ export const tailwindBorderRadius = (
   node: NormalizedNode,
 ): string => {
   if (node.type === "ELLIPSE") {
-    return "rounded-full";
+    return "rounded-[50%]";
   }
 
   const getRadius = (radius: number) => {

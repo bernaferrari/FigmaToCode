@@ -1,3 +1,4 @@
+import { textLineLimit, webTextTag } from "../common/webText";
 import { prefixUtilities } from "types/src/tailwindPrefix";
 import { formatClassAttribute } from "../common/commonFormatAttributes";
 import type { NormalizedNode, NormalizedFrame } from "../normalizedNode";
@@ -113,7 +114,7 @@ export const tailwindText = (
   const layoutBuilder = new TailwindTextBuilder(node, settings)
     .commonPositionStyles()
     .textAlignHorizontal()
-    .textAlignVertical();
+    .textLayout();
 
   const styledHtml = layoutBuilder.getTextSegments(node);
   settings.textStyles.push(
@@ -124,39 +125,43 @@ export const tailwindText = (
   );
 
   let content = "";
-  if (styledHtml.length === 1) {
-    const segment = styledHtml[0];
-    layoutBuilder.addAttributes(segment.style);
-
-    const getFeatureTag = (features: Record<string, boolean>): string => {
-      if (features.SUBS === true) return "sub";
-      if (features.SUPS === true) return "sup";
-      return "";
-    };
-
-    const additionalTag = getFeatureTag(segment.openTypeFeatures);
-    content = additionalTag
-      ? `<${additionalTag}>${segment.text}</${additionalTag}>`
-      : segment.text;
+  if (
+    styledHtml.length === 1 &&
+    webTextTag(styledHtml[0].openTypeFeatures) === "span"
+  ) {
+    layoutBuilder.addAttributes(styledHtml[0].style);
+    content = styledHtml[0].text;
   } else {
+    const first = node.styledTextSegments?.[0];
+    if (first) layoutBuilder.paragraphFont(first);
     content = styledHtml
-      .map((style) => {
-        const tag =
-          style.openTypeFeatures.SUBS === true
-            ? "sub"
-            : style.openTypeFeatures.SUPS === true
-              ? "sup"
-              : "span";
-
+      .map((segment) => {
+        const tag = webTextTag(segment.openTypeFeatures);
+        // Restore native script alignment after Tailwind Preflight's positional reset.
+        const script =
+          tag === "sup"
+            ? " static align-super"
+            : tag === "sub"
+              ? " static align-sub"
+              : "";
         const classes = formatClassAttribute(
-          [prefixUtilities(style.style, settings)],
+          [prefixUtilities(segment.style + script, settings)],
           layoutBuilder.isJSX,
         );
-        return `<${tag}${classes}>${style.text}</${tag}>`;
+        return `<${tag}${classes}>${segment.text}</${tag}>`;
       })
       .join("");
   }
 
+  const lines = textLineLimit(node);
+  if (lines) {
+    const clamp = lines <= 6 ? `line-clamp-${lines}` : `line-clamp-[${lines}]`;
+    const classes = formatClassAttribute(
+      [prefixUtilities(clamp, settings)],
+      layoutBuilder.isJSX,
+    );
+    content = `<span${classes}>${content}</span>`;
+  }
   return `\n<div${layoutBuilder.build()}>${content}</div>`;
 };
 
@@ -301,9 +306,28 @@ export const tailwindLine = (
 ): string => {
   const builder = new TailwindDefaultBuilder(node, settings)
     .commonPositionStyles()
-    .commonShapeStyles();
-
-  return `\n<div${builder.build()}></div>`;
+    .shadow();
+  builder.blur();
+  let stroke = "";
+  if (
+    node.strokes.length &&
+    typeof node.strokeWeight === "number" &&
+    node.strokeWeight > 0
+  ) {
+    builder.customColor(node.strokes, "text");
+    const dash = node.dashPattern?.length ? "border-dashed" : "border-solid";
+    const classes = formatClassAttribute(
+      [
+        prefixUtilities(
+          `block -translate-y-1/2 border-t-[${node.strokeWeight}px] border-current ${dash}`,
+          settings,
+        ),
+      ],
+      builder.isJSX,
+    );
+    stroke = `<span${classes}></span>`;
+  }
+  return `\n<div${builder.build()}>${stroke}</div>`;
 };
 
 export const tailwindSection = async (

@@ -30,7 +30,7 @@ export const flutterContainer = (
 
   // ignore for Groups
   const propBoxDecoration = getDecoration(node, imagePlaceholderMode);
-  const { width, height, isExpanded, constraints } = flutterSize(node);
+  const { width, height, constraints } = flutterSize(node);
 
   const clipBehavior =
     "clipsContent" in node && node.clipsContent === true
@@ -93,13 +93,6 @@ export const flutterContainer = (
   if (hasConstraints) {
     result = generateWidgetCode("ConstrainedBox", {
       constraints: generateWidgetCode("BoxConstraints", constraints),
-      child: result,
-    });
-  }
-
-  // Add Expanded() when parent is a Row/Column and width is full.
-  if (isExpanded) {
-    result = generateWidgetCode("Expanded", {
       child: result,
     });
   }

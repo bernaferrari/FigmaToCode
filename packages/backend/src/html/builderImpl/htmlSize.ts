@@ -1,5 +1,5 @@
 import type { NormalizedNode } from "../../normalizedNode";
-import { nodeSize } from "../../common/nodeWidthHeight";
+import { hasFixedFlexMainSize, nodeSize } from "../../common/nodeWidthHeight";
 import { formatWithJSX } from "../../common/parseJSX";
 
 export const htmlSizePartial = (
@@ -62,6 +62,8 @@ export const htmlSizePartial = (
 
   // Handle min/max width/height constraints
   const constraints = [];
+  if (hasFixedFlexMainSize(node))
+    constraints.push(formatWithJSX("flex-shrink", isJsx, "0"));
 
   if (node.maxWidth !== undefined && node.maxWidth !== null) {
     constraints.push(formatWithJSX("max-width", isJsx, node.maxWidth));

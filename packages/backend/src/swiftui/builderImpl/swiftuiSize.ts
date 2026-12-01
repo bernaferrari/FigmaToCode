@@ -1,11 +1,11 @@
 import type { NormalizedNode } from "../../normalizedNode";
-import { nodeSize } from "../../common/nodeWidthHeight";
+import { nativeNodeSize } from "../../common/nodeWidthHeight";
 import { numberToFixedString } from "../../common/numToAutoFixed";
 
 export const swiftuiSize = (
   node: NormalizedNode,
 ): { width: string; height: string; constraints: string[] } => {
-  const size = nodeSize(node);
+  const size = nativeNodeSize(node);
 
   const constraintProps: string[] = [];
   let width = "";
@@ -19,19 +19,17 @@ export const swiftuiSize = (
     height = `height: ${numberToFixedString(size.height)}`;
   }
 
-  // Handle min/max constraints
-  if (node.minWidth !== undefined && node.minWidth !== null) {
+  // Swift requires the frame labels in this order, including when an axis fills.
+  if (node.minWidth != null)
     constraintProps.push(`minWidth: ${numberToFixedString(node.minWidth)}`);
-  }
-  if (node.maxWidth !== undefined && node.maxWidth !== null) {
+  if (node.maxWidth != null)
     constraintProps.push(`maxWidth: ${numberToFixedString(node.maxWidth)}`);
-  }
-  if (node.minHeight !== undefined && node.minHeight !== null) {
+  else if (size.width === "fill") constraintProps.push("maxWidth: .infinity");
+  if (node.minHeight != null)
     constraintProps.push(`minHeight: ${numberToFixedString(node.minHeight)}`);
-  }
-  if (node.maxHeight !== undefined && node.maxHeight !== null) {
+  if (node.maxHeight != null)
     constraintProps.push(`maxHeight: ${numberToFixedString(node.maxHeight)}`);
-  }
+  else if (size.height === "fill") constraintProps.push("maxHeight: .infinity");
 
   return {
     width,

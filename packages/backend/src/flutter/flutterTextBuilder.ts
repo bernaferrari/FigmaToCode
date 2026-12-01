@@ -7,7 +7,10 @@ import {
 import { dartString } from "../common/stringLiterals";
 import { FlutterDefaultBuilder } from "./flutterDefaultBuilder";
 import { flutterColorFromDirectFills } from "./builderImpl/flutterColor";
-import { commonLetterSpacing } from "../common/commonTextHeightSpacing";
+import {
+  commonLetterSpacing,
+  textRunLineHeight,
+} from "../common/commonTextHeightSpacing";
 
 export class FlutterTextBuilder extends FlutterDefaultBuilder {
   node?: NormalizedNode<"TEXT">;
@@ -74,8 +77,15 @@ export class FlutterTextBuilder extends FlutterDefaultBuilder {
       const fontSize = `${numberToFixedString(segment.fontSize)}`;
       const fontStyle = this.fontStyle(segment.fontName);
       const fontFamily = dartString(segment.fontName.family);
-      const fontWeight = `FontWeight.w${segment.fontWeight}`;
-      const lineHeight = this.lineHeight(segment.lineHeight, segment.fontSize);
+      const weight = Math.max(
+        1,
+        Math.min(1000, Math.round(segment.fontWeight)),
+      );
+      const fontWeight =
+        weight <= 900 && weight % 100 === 0
+          ? `FontWeight.w${weight}`
+          : `FontWeight(${weight})`;
+      const lineHeight = textRunLineHeight(node, segment);
       const letterSpacing = this.letterSpacing(
         segment.letterSpacing,
         segment.fontSize,
@@ -92,8 +102,11 @@ export class FlutterTextBuilder extends FlutterDefaultBuilder {
           "TextDecoration.none",
         ),
         // textTransform: textTransform,
-        height: lineHeight,
-        letterSpacing: letterSpacing,
+        height:
+          lineHeight && segment.fontSize
+            ? String(Number((lineHeight / segment.fontSize).toFixed(5)))
+            : "",
+        letterSpacing: letterSpacing || "0",
       };
 
       if (
@@ -140,17 +153,6 @@ export class FlutterTextBuilder extends FlutterDefaultBuilder {
     }
   }
 
-  lineHeight(lineHeight: LineHeight, fontSize: number): string {
-    switch (lineHeight.unit) {
-      case "AUTO":
-        return "";
-      case "PIXELS":
-        return numberToFixedString(lineHeight.value / fontSize);
-      case "PERCENT":
-        return numberToFixedString(lineHeight.value / 100);
-    }
-  }
-
   letterSpacing(letterSpacing: LetterSpacing, fontSize: number): string {
     const value = commonLetterSpacing(letterSpacing, fontSize);
     if (value) {
@@ -189,26 +191,25 @@ export class FlutterTextBuilder extends FlutterDefaultBuilder {
       });
     }
 
-    switch (node.textAutoResize) {
-      case "WIDTH_AND_HEIGHT":
-        break;
-      case "HEIGHT":
-        result = generateWidgetCode("SizedBox", {
-          width: node.width,
-          child: result,
-        });
-        break;
-      case "NONE":
-      case "TRUNCATE":
-        result = generateWidgetCode("SizedBox", {
-          width: node.width,
-          height: node.height,
-          child: result,
-        });
-        break;
+    if (node.textAutoResize !== "WIDTH_AND_HEIGHT") {
+      const fillWidth =
+        node.layoutSizingHorizontal === "FILL" &&
+        (node.parent?.layoutMode === "GRID" ||
+          node.parent?.layoutMode === "VERTICAL");
+      const fillHeight =
+        node.layoutSizingVertical === "FILL" &&
+        node.parent?.layoutMode === "GRID";
+      result = generateWidgetCode("SizedBox", {
+        width: fillWidth ? "double.infinity" : node.width,
+        height: fillHeight
+          ? "double.infinity"
+          : node.textAutoResize === "HEIGHT"
+            ? ""
+            : node.height,
+        child: result,
+      });
     }
 
-    result = wrapTextWithLayerBlur(node, result);
     this.child = result;
     return this;
   }
@@ -252,24 +253,3 @@ export class FlutterTextBuilder extends FlutterDefaultBuilder {
     return "";
   }
 }
-
-export const wrapTextWithLayerBlur = (
-  node: NormalizedNode<"TEXT">,
-  child: string,
-): string => {
-  if (node.effects) {
-    const blurEffect = node.effects.find(
-      (effect) =>
-        effect.type === "LAYER_BLUR" &&
-        effect.visible !== false &&
-        effect.radius > 0,
-    );
-    if (blurEffect && "radius" in blurEffect) {
-      return generateWidgetCode("ImageFiltered", {
-        imageFilter: `ImageFilter.blur(sigmaX: ${blurEffect.radius}, sigmaY: ${blurEffect.radius})`,
-        child: child,
-      });
-    }
-  }
-  return child;
-};

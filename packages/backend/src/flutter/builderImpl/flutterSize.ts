@@ -1,5 +1,6 @@
 import type { NormalizedNode } from "../../normalizedNode";
-import { nodeSize } from "../../common/nodeWidthHeight";
+import { usesFlutterWrap } from "./flutterAutoLayout";
+import { nativeNodeSize } from "../../common/nodeWidthHeight";
 import { numberToFixedString } from "../../common/numToAutoFixed";
 
 // Used in tests.
@@ -17,43 +18,26 @@ export const flutterSize = (
   isExpanded: boolean;
   constraints: Record<string, string>;
 } => {
-  const size = nodeSize(node);
-  let isExpanded: boolean = false;
-
-  const nodeParent = node.parent;
-
-  // this cast will always be true, since nodeWidthHeight was called with false to relative.
-  let propWidth = "";
-  if (typeof size.width === "number") {
-    propWidth = numberToFixedString(size.width);
-  } else if (size.width === "fill") {
-    // When parent is a Row, child must be Expanded.
-    if (
-      nodeParent &&
-      "layoutMode" in nodeParent &&
-      nodeParent.layoutMode === "HORIZONTAL"
-    ) {
-      isExpanded = true;
-    } else {
-      propWidth = `double.infinity`;
-    }
+  const size = nativeNodeSize(node);
+  const parent = node.parent;
+  const wraps = parent && "layoutWrap" in parent && usesFlutterWrap(parent);
+  const inRow = parent?.layoutMode === "HORIZONTAL";
+  const inColumn = parent?.layoutMode === "VERTICAL";
+  const isExpanded =
+    !wraps &&
+    ((inRow && size.width === "fill") || (inColumn && size.height === "fill"));
+  function dimension(
+    value: typeof size.width,
+    mainAxis: boolean,
+    measured: number,
+  ) {
+    if (typeof value === "number") return numberToFixedString(value);
+    if (value !== "fill") return "";
+    if (!mainAxis) return "double.infinity";
+    return wraps ? numberToFixedString(measured) : "";
   }
-
-  let propHeight = "";
-  if (typeof size.height === "number") {
-    propHeight = numberToFixedString(size.height);
-  } else if (size.height === "fill") {
-    // When parent is a Column, child must be Expanded.
-    if (
-      nodeParent &&
-      "layoutMode" in nodeParent &&
-      nodeParent.layoutMode === "VERTICAL"
-    ) {
-      isExpanded = true;
-    } else {
-      propHeight = `double.infinity`;
-    }
-  }
+  const propWidth = dimension(size.width, inRow, node.width);
+  const propHeight = dimension(size.height, inColumn, node.height);
 
   // Handle min/max constraints
   const constraints: Record<string, string> = {};

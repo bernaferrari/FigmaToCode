@@ -11,7 +11,7 @@ const swiftUIStroke = (node: NormalizedNode): number => {
     return 0;
   }
 
-  const stroke = commonStroke(node, 2);
+  const stroke = commonStroke(node);
 
   if (!stroke) {
     return 0;
@@ -85,9 +85,9 @@ const strokeInset = (
 ): [string, string | null] => {
   switch (node.strokeAlign) {
     case "INSIDE":
-      return ["inset", `by: ${numberToFixedString(width)}`];
+      return ["inset", `by: ${numberToFixedString(width / 2)}`];
     case "OUTSIDE":
-      return ["inset", `by: -${numberToFixedString(width)}`];
+      return ["inset", `by: -${numberToFixedString(width / 2)}`];
     default:
       return ["inset", null];
   }

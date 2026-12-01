@@ -121,9 +121,9 @@ export const swiftuiColor = (color: RGB, opacity: number): string => {
     return ".white";
   }
 
-  const r = `red: ${numberToFixedString(color.r)}`;
-  const g = `green: ${numberToFixedString(color.g)}`;
-  const b = `blue: ${numberToFixedString(color.b)}`;
+  const r = `red: ${Number(color.r.toFixed(5))}`;
+  const g = `green: ${Number(color.g.toFixed(5))}`;
+  const b = `blue: ${Number(color.b.toFixed(5))}`;
 
   const opacityAttr =
     opacity !== 1.0 ? `.opacity(${numberToFixedString(opacity)})` : "";

@@ -106,6 +106,8 @@ type DataOf<T extends SceneNode> = {
   uniqueName: string;
   fills: Paint[];
   strokes: Paint[];
+  lineHeightPx?: number;
+  lineHeightPercent?: number;
   grid?: Pick<
     GridLayoutMixin,
     "gridRowSizes" | "gridColumnSizes" | "gridRowGap" | "gridColumnGap"

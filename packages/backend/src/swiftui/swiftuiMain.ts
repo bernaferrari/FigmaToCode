@@ -5,14 +5,24 @@ import {
   stringToClassName,
   numberToFixedString,
 } from "../common/numToAutoFixed";
-import { SwiftuiTextBuilder } from "./swiftuiTextBuilder";
+import {
+  SwiftuiTextBuilder,
+  swiftLineHeightSource,
+} from "./swiftuiTextBuilder";
 import { SwiftuiDefaultBuilder } from "./swiftuiDefaultBuilder";
 import { PluginSettings } from "types";
 import { addWarning } from "../common/commonConversionWarnings";
 import { getVisibleNodes } from "../common/nodeVisibility";
 import { getPlaceholderImage } from "../common/images";
 
-type RenderContext = { settings: PluginSettings; textStyles: string[] };
+import { swiftuiGrid, swiftGridLayoutSource } from "./swiftuiGrid";
+
+type RenderContext = {
+  settings: PluginSettings;
+  textStyles: string[];
+  usesGrid: boolean;
+  usesLineHeight: boolean;
+};
 
 const getStructTemplate = (name: string, injectCode: string): string =>
   `struct ${name}: View {
@@ -21,7 +31,7 @@ const getStructTemplate = (name: string, injectCode: string): string =>
   }
 }`;
 
-const getPreviewTemplate = (name: string, injectCode: string): string =>
+const getPreviewTemplate = (injectCode: string): string =>
   `import SwiftUI
 
 struct ContentView: View {
@@ -41,25 +51,44 @@ export const swiftuiMain = (
   settings: PluginSettings,
   textStyles: string[] = [],
 ): string => {
-  const context = { settings, textStyles };
-  let result = swiftuiWidgetGenerator(context, sceneNode, 0);
+  const context = {
+    settings,
+    textStyles,
+    usesGrid: false,
+    usesLineHeight: false,
+  };
+  const result = swiftuiWidgetGenerator(context, sceneNode, 0);
 
+  if (context.usesLineHeight) textStyles.push(swiftLineHeightSource);
+  const helpers = [
+    context.usesGrid && swiftGridLayoutSource,
+    context.usesLineHeight && swiftLineHeightSource,
+  ].filter((source): source is string => typeof source === "string");
+  const helper = helpers.map((source) => "\n\nprivate " + source).join("");
   switch (context.settings.swiftUIGenerationMode) {
     case "snippet":
-      return result;
-    case "struct":
-      // result = generateWidgetCode("Column", { children: [result] });
-      return getStructTemplate(stringToClassName(sceneNode[0].name), result);
+      return helpers.length
+        ? `{ () -> AnyView in\n${indentString(helpers.join("\n\n"))}\n  return AnyView(Group {\n${indentString(result, 4)}\n  })\n}()`
+        : result;
+    case "struct": {
+      const body = result || "EmptyView()";
+      const name = stringToClassName(sceneNode[0]?.name ?? "Layer");
+      // A layer named Rectangle must not resolve Rectangle() to its own body.
+      const references = new RegExp(`\\b${name}\\b`);
+      const reserved = ["Any", "Self", "Type", "Protocol", "View"];
+      const typeReferences = (body + helper).replace(
+        /"(?:\\.|[^"\\\n])*"/g,
+        "",
+      );
+      const collision =
+        reserved.includes(name) || references.test(typeReferences);
+      return (
+        getStructTemplate(collision ? name + "FigmaView" : name, body) + helper
+      );
+    }
     case "preview":
-      // result = generateWidgetCode("Column", { children: [result] });
-      return getPreviewTemplate(stringToClassName(sceneNode[0].name), result);
+      return getPreviewTemplate(result || "EmptyView()") + helper;
   }
-
-  // remove the initial \n that is made in Container.
-  if (result.length > 0 && result.startsWith("\n")) {
-    result = result.slice(1, result.length);
-  }
-
   return result;
 };
 
@@ -111,6 +140,7 @@ export const swiftuiContainer = (
   context: RenderContext,
   node: NormalizedNode,
   stack: string = "",
+  floating: string = "",
 ): string => {
   // ignore the view when size is zero or less
   // while technically it shouldn't get less than 0, due to rounding errors,
@@ -140,11 +170,16 @@ export const swiftuiContainer = (
 
   builder.autoLayoutPadding(node).size(node);
 
-  if (image) {
+  const reverse = "itemReverseZIndex" in node && node.itemReverseZIndex;
+  // Background layers paint in reverse modifier order.
+  if (floating && reverse)
+    builder.pushModifier(["background", floating + ", alignment: .topLeading"]);
+  if (!image) builder.shapeBackground(node);
+  if (floating && !reverse)
+    builder.pushModifier(["overlay", floating + ", alignment: .topLeading"]);
+  if (node.type === "ELLIPSE") builder.pushModifier(["clipShape", "Ellipse()"]);
+  else if (image || ("clipsContent" in node && node.clipsContent))
     builder.clipContent();
-  } else {
-    builder.shapeBackground(node);
-  }
 
   const result = builder
     .cornerRadius(node)
@@ -209,6 +244,7 @@ const swiftuiText = (
   node: NormalizedNode<"TEXT">,
 ): string => {
   const result = new SwiftuiTextBuilder().createText(node);
+  if (result.usesLineHeight) context.usesLineHeight = true;
   context.textStyles.push(result.build());
 
   return result.commonPositionStyles(node).build();
@@ -219,14 +255,61 @@ const swiftuiFrame = (
   node: NormalizedFrame,
   indentLevel: number,
 ): string => {
-  const children = widgetGeneratorWithLimits(
+  if (node.layoutMode === "GRID" && node.grid) {
+    context.usesGrid = true;
+    return swiftuiContainer(
+      context,
+      node,
+      swiftuiGrid(node, node.grid, (child) =>
+        swiftuiWidgetGenerator(context, [child], indentLevel + 1),
+      ),
+    );
+  }
+  if (node.layoutMode === "HORIZONTAL" || node.layoutMode === "VERTICAL") {
+    const flow: string[] = [],
+      overlays: string[] = [];
+    for (const child of getVisibleNodes(node.children)) {
+      if (
+        "layoutPositioning" in child &&
+        child.layoutPositioning === "ABSOLUTE"
+      ) {
+        const view = swiftuiWidgetGenerator(
+          context,
+          [{ ...child, layoutPositioning: "AUTO" }],
+          indentLevel + 1,
+        );
+        if (view)
+          overlays.push(
+            view +
+              `\n  .offset(x: ${numberToFixedString(child.x)}, y: ${numberToFixedString(child.y)})`,
+          );
+      } else {
+        const view = swiftuiWidgetGenerator(context, [child], indentLevel + 1);
+        if (view) flow.push(view);
+      }
+    }
+    const separator =
+      node.primaryAxisAlignItems === "SPACE_BETWEEN"
+        ? "\nSpacer(minLength: 0)\n"
+        : "\n";
+    const stack = createDirectionalStack(flow.join(separator), node);
+    const floating = overlays.length
+      ? generateSwiftViewCode(
+          "ZStack",
+          { alignment: ".topLeading" },
+          overlays.join("\n"),
+        )
+      : "";
+    return swiftuiContainer(context, node, stack, floating);
+  }
+  return swiftuiContainer(
     context,
     node,
-    node.children.length > 1 ? indentLevel + 1 : indentLevel,
+    createDirectionalStack(
+      widgetGeneratorWithLimits(context, node, indentLevel),
+      node,
+    ),
   );
-
-  const anyStack = createDirectionalStack(children, node);
-  return swiftuiContainer(context, node, anyStack);
 };
 
 const createDirectionalStack = (
@@ -238,7 +321,10 @@ const createDirectionalStack = (
       inferredAutoLayout.layoutMode === "HORIZONTAL" ? "HStack" : "VStack",
       {
         alignment: getLayoutAlignment(inferredAutoLayout),
-        spacing: getSpacing(inferredAutoLayout),
+        spacing:
+          inferredAutoLayout.primaryAxisAlignItems === "SPACE_BETWEEN"
+            ? 0
+            : getSpacing(inferredAutoLayout),
       },
       children,
     );
@@ -265,10 +351,7 @@ const getLayoutAlignment = (
 };
 
 const getSpacing = (inferredAutoLayout: NormalizedAutoLayout): number => {
-  const defaultSpacing = 10;
-  return Math.round(inferredAutoLayout.itemSpacing) !== defaultSpacing
-    ? inferredAutoLayout.itemSpacing
-    : defaultSpacing;
+  return inferredAutoLayout.itemSpacing ?? 0;
 };
 
 export const generateSwiftViewCode = (

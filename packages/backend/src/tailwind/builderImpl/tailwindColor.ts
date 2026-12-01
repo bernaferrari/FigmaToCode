@@ -2,7 +2,7 @@ import type { TailwindSettings } from "types";
 import { gradientAngle } from "../../common/color";
 import {
   getColorInfo,
-  nearestOpacity,
+  opacityUtilityValue,
   nearestValue,
 } from "../conversionTables";
 import { TailwindColorType } from "types";
@@ -97,7 +97,9 @@ export const tailwindSolidColor = (
 
   const effectiveOpacity = calculateEffectiveOpacity(fill);
   const opacity =
-    effectiveOpacity !== 1.0 ? `/${nearestOpacity(effectiveOpacity)}` : "";
+    effectiveOpacity !== 1.0
+      ? `/${opacityUtilityValue(settings, effectiveOpacity)}`
+      : "";
 
   return `${kind}-${colorName}${opacity}`;
 };
@@ -125,7 +127,9 @@ export const tailwindGradientStop = (
 
   const effectiveOpacity = calculateEffectiveOpacity(stop, parentOpacity);
   const opacity =
-    effectiveOpacity !== 1.0 ? `/${nearestOpacity(effectiveOpacity)}` : "";
+    effectiveOpacity !== 1.0
+      ? `/${opacityUtilityValue(settings, effectiveOpacity)}`
+      : "";
 
   return `${colorName}${opacity}`;
 };

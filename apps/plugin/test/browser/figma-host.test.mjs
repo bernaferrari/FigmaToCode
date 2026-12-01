@@ -122,5 +122,32 @@ test(
     const { unzipSync, strFromU8 } = await import("fflate");
     const files = unzipSync(await readFile(await archive.path()));
     assert.match(strFromU8(files["accent/index.html"]), /bg-(?:red|\[)/);
+    const ellipse = {
+      ...rect,
+      id: "1:2",
+      name: "Oval",
+      type: "ELLIPSE",
+      height: 12,
+      absoluteBoundingBox: { ...rect.absoluteBoundingBox, height: 12 },
+      strokeAlign: "INSIDE",
+      strokeWeight: 2,
+      strokes: rect.fills,
+    };
+    figma.currentPage.selection = [
+      { ...ellipse, exportAsync: async () => ({ document: ellipse }) },
+    ];
+    events.get("selectionchange")();
+    await plugin.getByText("32×12px").waitFor();
+    const oval = plugin
+      .frameLocator('iframe[title="Generated design preview"]')
+      .locator('body > div[style*="border-radius"]');
+    assert.deepEqual(
+      await oval.evaluate((el) => [
+        el.offsetWidth,
+        el.offsetHeight,
+        getComputedStyle(el).borderRadius,
+      ]),
+      [32, 12, "50%"],
+    );
   },
 );

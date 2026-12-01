@@ -98,17 +98,11 @@ export const htmlVisibility = (
   return "";
 };
 
-/**
- * https://tailwindcss.com/docs/rotate/
- * default is [-180, -90, -45, 0, 45, 90, 180], but '0' will be ignored:
- * if rotation was changed, let it be perceived. Therefore, 1 => 45
- */
 export const htmlRotation = (
   node: NormalizedNode,
   isJsx: boolean,
 ): string[] => {
-  const rotation =
-    -Math.round((node.rotation || 0) + (node.cumulativeRotation || 0)) || 0;
+  const rotation = -((node.rotation ?? 0) + (node.cumulativeRotation ?? 0));
 
   if (rotation !== 0) {
     return [

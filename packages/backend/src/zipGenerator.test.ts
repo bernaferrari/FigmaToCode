@@ -65,6 +65,16 @@ describe("project image references", () => {
 });
 
 describe("generated project archives", () => {
+  it("adds the layout engine only to Flutter projects that import it", () => {
+    const grid =
+      "import 'package:flutter_layout_grid/flutter_layout_grid.dart';";
+    const manifest = (code: string) =>
+      unzipProject(
+        generateProjectZip(code, "Flutter", [], "flutter", "sample"),
+      ).text("pubspec.yaml");
+    expect(manifest(grid)).toContain("  flutter_layout_grid: ^2.0.8");
+    expect(manifest("void main() {}")).not.toContain("flutter_layout_grid");
+  });
   it("creates a self-contained HTML project", () => {
     const project = unzipProject(
       generateProjectZip(
@@ -244,3 +254,37 @@ describe("generated project archives", () => {
     );
   });
 });
+
+it("starts plain React at the same origin as standalone HTML and respects Tailwind image dimensions", () => {
+  const vite = unzipProject(generateProjectZip("", "HTML", [], "vite"));
+  expect(vite.text("src/main.tsx")).toContain('import "./index.css"');
+  expect(vite.text("src/index.css")).toContain("margin: 0");
+  for (const [format, file] of [
+    ["vite", "src/index.css"],
+    ["nextjs", "app/globals.css"],
+    ["html", "sample/index.html"],
+  ] as const) {
+    expect(
+      unzipProject(
+        generateProjectZip("", "Tailwind", [], format, "sample"),
+      ).text(file),
+    ).not.toMatch(/img\s*\{[^}]*height:\s*auto/);
+  }
+});
+
+it.each([
+  ["vite", "src/index.css"],
+  ["nextjs", "app/globals.css"],
+  ["html", "sample/index.html"],
+] as const)(
+  "applies the chosen Tailwind root font size in %s downloads",
+  (format, file) => {
+    const project = unzipProject(
+      generateProjectZip("", "Tailwind", [], format, "sample", {
+        useTailwind4: true,
+        baseFontSize: 14,
+      }),
+    );
+    expect(project.text(file)).toContain("html { font-size: 14px; }");
+  },
+);
