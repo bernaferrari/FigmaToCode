@@ -1,3 +1,4 @@
+import { splitAutoLayoutLayers } from "../common/autoLayoutLayers";
 import type { NormalizedAutoLayout } from "../normalizedNode";
 import type { NormalizedNode, NormalizedFrame } from "../normalizedNode";
 import {
@@ -213,32 +214,35 @@ const flutterFrame = (
     return flutterContainer(context, node, child);
   }
   if (node.layoutMode === "HORIZONTAL" || node.layoutMode === "VERTICAL") {
-    const flow: string[] = [];
-    const overlays: string[] = [];
-    for (const child of getVisibleNodes(node.children)) {
-      const absolute =
-        "layoutPositioning" in child && child.layoutPositioning === "ABSOLUTE";
-      const widget = flutterWidgetGenerator(context, [
-        absolute
-          ? {
-              ...child,
-              x: child.x - (node.paddingLeft ?? 0),
-              y: child.y - (node.paddingTop ?? 0),
-            }
-          : child,
-      ]);
-      if (widget) (absolute ? overlays : flow).push(widget);
-    }
-    const layout = makeRowColumnWrap(node, flow.join(",\n"));
-    const content = overlays.length
-      ? generateWidgetCode("Stack", {
-          fit: "StackFit.passthrough",
-          clipBehavior: "Clip.none",
-          children: node.itemReverseZIndex
-            ? [...overlays, layout]
-            : [layout, ...overlays],
-        })
-      : layout;
+    const { flow, behind, above, interleaved } = splitAutoLayoutLayers(
+      getVisibleNodes(node.children),
+      node.itemReverseZIndex,
+    );
+    const layout = makeRowColumnWrap(
+      node,
+      flutterWidgetGenerator(context, flow),
+    );
+    if (interleaved)
+      addWarning(
+        `Frame "${node.name}" draws interleaved absolute layers above the auto-layout content in Flutter.`,
+      );
+    const overlay = (layers: NormalizedNode[]) =>
+      flutterWidgetGenerator(
+        context,
+        layers.map((child) => ({
+          ...child,
+          x: child.x - (node.paddingLeft ?? 0),
+          y: child.y - (node.paddingTop ?? 0),
+        })),
+      );
+    const content =
+      behind.length || above.length
+        ? generateWidgetCode("Stack", {
+            fit: "StackFit.passthrough",
+            clipBehavior: "Clip.none",
+            children: [overlay(behind), layout, overlay(above)].filter(Boolean),
+          })
+        : layout;
     return flutterContainer(context, node, content);
   }
   const inferred = node.inferredAutoLayout;

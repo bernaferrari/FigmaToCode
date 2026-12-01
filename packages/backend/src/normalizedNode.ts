@@ -121,6 +121,8 @@ type DataOf<T extends SceneNode> = {
     | "gridChildHorizontalAlign"
     | "gridChildVerticalAlign"
   >;
+  stackingIndex?: number;
+  negativeSpacingBefore?: number;
   cumulativeRotation?: number;
   rotation?: number;
   opacity?: number;

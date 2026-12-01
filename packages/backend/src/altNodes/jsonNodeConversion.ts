@@ -1,3 +1,4 @@
+import { isAbsoluteChild } from "../common/autoLayoutLayers";
 import { addWarning } from "../common/commonConversionWarnings";
 import { PluginSettings } from "types";
 import { variableToColorName } from "../tailwind/conversionTables";
@@ -202,29 +203,6 @@ const getColorVariables = async (
     }
   }
 };
-
-function adjustChildrenOrder(node: any) {
-  if (!node.itemReverseZIndex || !node.children || node.layoutMode === "NONE") {
-    return;
-  }
-
-  const children = node.children;
-  const absoluteChildren = [];
-  const fixedChildren = [];
-
-  // Single pass to separate absolute and fixed children
-  for (let i = children.length - 1; i >= 0; i--) {
-    const child = children[i];
-    if (child.layoutPositioning === "ABSOLUTE") {
-      absoluteChildren.push(child);
-    } else {
-      fixedChildren.unshift(child); // Add to beginning to maintain original order
-    }
-  }
-
-  // Combine the arrays (reversed absolute children + original order fixed children)
-  node.children = [...absoluteChildren, ...fixedChildren];
-}
 
 type ExportedLayer = Partial<
   Pick<
@@ -496,16 +474,33 @@ async function processNodePair(
           : figmaNode.absoluteTransform,
       },
     );
-    if (
-      jsonNode.layoutMode === "NONE" ||
-      jsonNode.children.some(
-        (d) => "layoutPositioning" in d && d.layoutPositioning === "ABSOLUTE",
-      )
-    ) {
+    const hasAbsolute = jsonNode.children.some(isAbsoluteChild);
+    if (jsonNode.layoutMode === "NONE" || hasAbsolute)
       jsonNode.isRelative = true;
+    const reverse =
+      "itemReverseZIndex" in jsonNode && jsonNode.itemReverseZIndex;
+    const ranked = jsonNode.layoutMode !== "NONE" && (hasAbsolute || reverse);
+    const overlap =
+      (jsonNode.layoutMode === "HORIZONTAL" ||
+        jsonNode.layoutMode === "VERTICAL") &&
+      "itemSpacing" in jsonNode &&
+      jsonNode.itemSpacing < 0 &&
+      jsonNode.layoutWrap !== "WRAP" &&
+      !jsonNode.primaryAxisAlignItems?.startsWith("SPACE_")
+        ? jsonNode.itemSpacing
+        : 0;
+    if (ranked || overlap) {
+      let hasFlowSibling = false;
+      const siblings = jsonNode.children;
+      siblings.forEach((child, index) => {
+        if (ranked)
+          child.stackingIndex = reverse ? siblings.length - 1 - index : index;
+        if (overlap && !isAbsoluteChild(child)) {
+          if (hasFlowSibling) child.negativeSpacingBefore = overlap;
+          hasFlowSibling = true;
+        }
+      });
     }
-
-    adjustChildrenOrder(jsonNode);
   }
 
   // Collect color variables for SVG nodes after all processing is done

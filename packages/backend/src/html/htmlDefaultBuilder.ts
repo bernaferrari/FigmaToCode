@@ -264,6 +264,26 @@ export class HtmlDefaultBuilder<T extends NormalizedNode = NormalizedNode> {
 
   position(): this {
     const { node, isJSX } = this;
+    if ("children" in node && node.children[0]?.stackingIndex != null)
+      this.addStyles(formatWithJSX("isolation", isJSX, "isolate"));
+    if (node.stackingIndex != null)
+      this.addStyles(
+        formatWithJSX(
+          "z-index",
+          isJSX,
+          isJSX ? node.stackingIndex : String(node.stackingIndex),
+        ),
+      );
+    if (node.negativeSpacingBefore != null)
+      this.addStyles(
+        formatWithJSX(
+          node.parent?.layoutMode === "HORIZONTAL"
+            ? "margin-inline-start"
+            : "margin-top",
+          isJSX,
+          node.negativeSpacingBefore,
+        ),
+      );
     for (const [property, value] of Object.entries(webGridStyles(node)))
       this.addStyles(formatWithJSX(property, isJSX, value));
     const isAbsolutePosition = commonIsAbsolutePosition(node);

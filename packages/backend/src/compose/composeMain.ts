@@ -1,3 +1,7 @@
+import {
+  isAbsoluteChild,
+  splitAutoLayoutLayers,
+} from "../common/autoLayoutLayers";
 import type { NormalizedAutoLayout } from "../normalizedNode";
 import type { NormalizedNode, NormalizedFrame } from "../normalizedNode";
 import { stringToClassName } from "../common/numToAutoFixed";
@@ -28,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -138,6 +143,14 @@ const composeWidgetGenerator = (
           node.layoutSizingVertical === "FILL");
       const modifiers = weighted ? ["weight(1f)"] : [];
       if (
+        flow &&
+        node.stackingIndex != null &&
+        node.parent &&
+        "itemReverseZIndex" in node.parent &&
+        node.parent.itemReverseZIndex
+      )
+        modifiers.push(`zIndex(${node.stackingIndex}f)`);
+      if (
         flow?.layoutMode === "HORIZONTAL" &&
         flow.counterAxisAlignItems === "BASELINE" &&
         node.type === "TEXT"
@@ -241,9 +254,7 @@ function composeFrame(context: RenderContext, node: NormalizedFrame): string {
       ? node
       : node.inferredAutoLayout;
   const children = getVisibleNodes(node.children);
-  const isAbsolute = (child: NormalizedNode) =>
-    "layoutPositioning" in child && child.layoutPositioning === "ABSOLUTE";
-  const hasOverlays = children.some(isAbsolute);
+  const hasOverlays = children.some(isAbsoluteChild);
   if (!flow) {
     return composeContainer(
       node,
@@ -261,18 +272,12 @@ function composeFrame(context: RenderContext, node: NormalizedFrame): string {
       modifier,
     );
 
-  const inFlow: NormalizedNode[] = [];
-  const back: NormalizedNode[] = [];
-  const front: NormalizedNode[] = [];
-  let interleaved = false;
-  for (const child of children) {
-    if (isAbsolute(child)) {
-      (inFlow.length ? front : back).push(child);
-    } else {
-      if (front.length) interleaved = true;
-      inFlow.push(child);
-    }
-  }
+  const {
+    flow: inFlow,
+    behind,
+    above,
+    interleaved,
+  } = splitAutoLayoutLayers(children, node.itemReverseZIndex);
   if (interleaved)
     addWarning(
       `Frame "${node.name}" draws interleaved absolute layers above the auto-layout content in Compose.`,
@@ -287,9 +292,9 @@ function composeFrame(context: RenderContext, node: NormalizedFrame): string {
         })
       : "";
   const content = [
-    overlay(back),
+    overlay(behind),
     composeFlow(flow, composeWidgetGenerator(context, inFlow, flow)),
-    overlay(front),
+    overlay(above),
   ]
     .filter(Boolean)
     .join("\n");

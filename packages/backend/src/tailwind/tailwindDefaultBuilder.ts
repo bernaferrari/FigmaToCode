@@ -130,6 +130,16 @@ export class TailwindDefaultBuilder<T extends NormalizedNode = NormalizedNode> {
 
   position(): this {
     const { node } = this;
+    if ("children" in node && node.children[0]?.stackingIndex != null)
+      this.addAttributes("isolate");
+    if (node.stackingIndex != null)
+      this.addAttributes(`z-[${node.stackingIndex}]`);
+    if (node.negativeSpacingBefore != null) {
+      const margin = node.parent?.layoutMode === "HORIZONTAL" ? "ms" : "mt";
+      this.addAttributes(
+        `${margin}-[${numberToFixedString(node.negativeSpacingBefore)}px]`,
+      );
+    }
     for (const [property, value] of Object.entries(webGridStyles(node))) {
       this.addAttributes(
         property === "display"

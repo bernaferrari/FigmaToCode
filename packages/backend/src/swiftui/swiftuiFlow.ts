@@ -1,3 +1,4 @@
+import { isAbsoluteChild } from "../common/autoLayoutLayers";
 import type { NormalizedFrame, NormalizedNode } from "../normalizedNode";
 import { numberToFixedString as num } from "../common/numToAutoFixed";
 import { indentString } from "../common/indentString";
@@ -5,26 +6,32 @@ import { indentString } from "../common/indentString";
 export function needsSwiftFlow(node: NormalizedFrame): boolean {
   return (
     node.layoutWrap === "WRAP" ||
-    (node.primaryAxisAlignItems?.startsWith("SPACE_") &&
-      node.children.some(
-        (child) =>
-          child.visible !== false &&
-          !(
-            "layoutPositioning" in child &&
-            child.layoutPositioning === "ABSOLUTE"
-          ) &&
+    node.children.some(
+      (child) =>
+        child.visible !== false &&
+        (isAbsoluteChild(child) ||
           (node.layoutMode === "HORIZONTAL"
             ? child.layoutSizingHorizontal
-            : child.layoutSizingVertical) === "FILL",
-      ))
+            : child.layoutSizingVertical) === "FILL"),
+    )
   );
 }
 
 export function swiftFlowChild(
   node: NormalizedNode,
-  horizontal: boolean,
+  parent: NormalizedFrame,
   view: string,
 ): string {
+  if (isAbsoluteChild(node)) {
+    // The layout's bounds start inside the frame padding. Figma offsets start at its outer edge.
+    const x = num(node.x - (parent.paddingLeft ?? 0)),
+      y = num(node.y - (parent.paddingTop ?? 0));
+    return (
+      view +
+      `\n  .layoutValue(key: FigmaFlowLayout.Origin.self, value: CGPoint(x: ${x}, y: ${y}))`
+    );
+  }
+  const horizontal = parent.layoutMode === "HORIZONTAL";
   const fillMain =
     (horizontal ? node.layoutSizingHorizontal : node.layoutSizingVertical) ===
     "FILL";
@@ -110,6 +117,7 @@ export const swiftFlowLayoutSource = `struct FigmaFlowLayout: Layout {
     }
   }
   enum ItemAlignment { case start, center, end, baseline }
+  struct Origin: LayoutValueKey { static let defaultValue: CGPoint? = nil }
   struct Sizing: LayoutValueKey {
     static var defaultValue: Self { Self() }
     var minimum: CGFloat? = nil
@@ -138,7 +146,7 @@ export const swiftFlowLayoutSource = `struct FigmaFlowLayout: Layout {
 
   private func measure(_ views: Subviews, limit: CGFloat?) -> [Run] {
     var runs: [Run] = [], run = Run()
-    for index in views.indices {
+    for index in views.indices where views[index][Origin.self] == nil {
       let view = views[index], sizing = view[Sizing.self]
       let ideal = view.sizeThatFits(proposal(main: limit))
       let natural = axis == .horizontal ? ideal.width : ideal.height
@@ -214,6 +222,11 @@ export const swiftFlowLayoutSource = `struct FigmaFlowLayout: Layout {
   }
 
   func placeSubviews(in bounds: CGRect, proposal p: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    for child in subviews {
+      if let origin = child[Origin.self] {
+        child.place(at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y), anchor: .topLeading, proposal: .unspecified)
+      }
+    }
     let runs = measure(subviews, limit: mainLimit(p))
     let main = axis == .horizontal ? bounds.width : bounds.height
     let cross = axis == .horizontal ? bounds.height : bounds.width

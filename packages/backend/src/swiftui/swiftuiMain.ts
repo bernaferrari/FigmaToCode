@@ -1,3 +1,4 @@
+import { isAbsoluteChild } from "../common/autoLayoutLayers";
 import type { NormalizedAutoLayout } from "../normalizedNode";
 import type { NormalizedNode, NormalizedFrame } from "../normalizedNode";
 import { indentString } from "../common/indentString";
@@ -152,7 +153,6 @@ export const swiftuiContainer = (
   context: RenderContext,
   node: NormalizedNode,
   stack: string = "",
-  floating: string = "",
 ): string => {
   // ignore the view when size is zero or less
   // while technically it shouldn't get less than 0, due to rounding errors,
@@ -182,13 +182,7 @@ export const swiftuiContainer = (
 
   builder.autoLayoutPadding(node).size(node);
 
-  const reverse = "itemReverseZIndex" in node && node.itemReverseZIndex;
-  // Background layers paint in reverse modifier order.
-  if (floating && reverse)
-    builder.pushModifier(["background", floating + ", alignment: .topLeading"]);
   if (!image) builder.shapeBackground(node);
-  if (floating && !reverse)
-    builder.pushModifier(["overlay", floating + ", alignment: .topLeading"]);
   if (node.type === "ELLIPSE") builder.pushModifier(["clipShape", "Ellipse()"]);
   else if (image || ("clipsContent" in node && node.clipsContent))
     builder.clipContent();
@@ -280,44 +274,21 @@ const swiftuiFrame = (
   if (node.layoutMode === "HORIZONTAL" || node.layoutMode === "VERTICAL") {
     const customFlow = needsSwiftFlow(node);
     context.usesFlow ||= customFlow;
-    const flow: string[] = [],
-      overlays: string[] = [];
+    const children: string[] = [];
     for (const child of getVisibleNodes(node.children)) {
-      if (
-        "layoutPositioning" in child &&
-        child.layoutPositioning === "ABSOLUTE"
-      ) {
-        const view = swiftuiWidgetGenerator(
-          context,
-          [{ ...child, layoutPositioning: "AUTO" }],
-          indentLevel + 1,
-        );
-        if (view)
-          overlays.push(
-            view +
-              `\n  .offset(x: ${numberToFixedString(child.x)}, y: ${numberToFixedString(child.y)})`,
-          );
-      } else {
-        const view = swiftuiWidgetGenerator(context, [child], indentLevel + 1);
-        if (view)
-          flow.push(
-            customFlow
-              ? swiftFlowChild(child, node.layoutMode === "HORIZONTAL", view)
-              : view,
-          );
-      }
+      const absolute = isAbsoluteChild(child);
+      const view = swiftuiWidgetGenerator(
+        context,
+        [absolute ? { ...child, layoutPositioning: "AUTO" } : child],
+        indentLevel + 1,
+      );
+      if (view)
+        children.push(customFlow ? swiftFlowChild(child, node, view) : view);
     }
     const stack = customFlow
-      ? swiftuiFlow(node, flow)
-      : createDirectionalStack(stackChildren(flow, node), node);
-    const floating = overlays.length
-      ? generateSwiftViewCode(
-          "ZStack",
-          { alignment: ".topLeading" },
-          overlays.join("\n"),
-        )
-      : "";
-    return swiftuiContainer(context, node, stack, floating);
+      ? swiftuiFlow(node, children)
+      : createDirectionalStack(stackChildren(children, node), node);
+    return swiftuiContainer(context, node, stack);
   }
   return swiftuiContainer(
     context,

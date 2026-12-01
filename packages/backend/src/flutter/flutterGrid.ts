@@ -1,3 +1,5 @@
+import { splitAutoLayoutLayers } from "../common/autoLayoutLayers";
+import { addWarning } from "../common/commonConversionWarnings";
 import type { NormalizedFrame, NormalizedNode } from "../normalizedNode";
 import {
   generateWidgetCode,
@@ -29,18 +31,17 @@ export function flutterGrid(
   render: (child: NormalizedNode) => string,
 ) {
   const placements: string[] = [];
-  const overlays: string[] = [];
-  for (const child of node.children) {
-    const cell = child.gridCell;
-    if (!cell) {
-      const widget = render({
-        ...child,
-        x: child.x - (node.paddingLeft ?? 0),
-        y: child.y - (node.paddingTop ?? 0),
-      });
-      if (widget) overlays.push(widget);
-      continue;
-    }
+  const { flow, behind, above, interleaved } = splitAutoLayoutLayers(
+    node.children,
+    node.itemReverseZIndex,
+    (child) => !child.gridCell,
+  );
+  if (interleaved)
+    addWarning(
+      `Grid "${node.name}" draws interleaved absolute layers above its grid cells in Flutter.`,
+    );
+  for (const child of flow) {
+    const cell = child.gridCell!;
     const widget = render(child);
     if (!widget) continue;
     const axis = { AUTO: -1, MIN: -1, CENTER: 0, MAX: 1 };
@@ -63,9 +64,22 @@ export function flutterGrid(
     rowSizes: tracks(grid.gridRowSizes),
     columnGap: grid.gridColumnGap,
     rowGap: grid.gridRowGap,
-    children: placements,
+    children: node.itemReverseZIndex ? placements.reverse() : placements,
   });
-  return overlays.length
-    ? generateWidgetCode("Stack", { children: [layout, ...overlays] })
-    : layout;
+  if (!behind.length && !above.length) return layout;
+  const renderOverlay = (child: NormalizedNode) =>
+    render({
+      ...child,
+      x: child.x - (node.paddingLeft ?? 0),
+      y: child.y - (node.paddingTop ?? 0),
+    });
+  return generateWidgetCode("Stack", {
+    fit: "StackFit.passthrough",
+    clipBehavior: "Clip.none",
+    children: [
+      ...behind.map(renderOverlay),
+      layout,
+      ...above.map(renderOverlay),
+    ].filter(Boolean),
+  });
 }

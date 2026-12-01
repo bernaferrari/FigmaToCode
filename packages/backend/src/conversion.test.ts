@@ -613,8 +613,9 @@ it("keeps floating layers out of native auto layout and flex parent data outside
   expect(swift).not.toContain("Spacer(");
   expect(swift).toContain("distribution: .between");
   expect(swift).toContain("minimum: 12, fillCross: true");
-  expect(swift).toMatch(/\.overlay\(\s*ZStack\(alignment: \.topLeading\)/);
-  expect(swift).toContain(".offset(x: 30, y: 4)");
+  expect(swift).toContain(
+    "FigmaFlowLayout.Origin.self, value: CGPoint(x: 26, y: 1)",
+  );
   expect(swift).toContain(
     "minWidth: 12, maxWidth: .infinity, minHeight: 8, maxHeight: .infinity",
   );
@@ -1517,8 +1518,8 @@ it.each([
       expect(code).toContain("runDistribution: ." + runDistribution);
       expect(code).toContain("wraps: " + (layoutWrap === "WRAP"));
       expect(code).toContain("minimum: 20, maximum: 80");
-      expect(code.match(/\.layoutValue\(/g)).toHaveLength(1);
-      expect(code).toContain(".overlay(");
+      expect(code.match(/\.layoutValue\(/g)).toHaveLength(2);
+      expect(code).toContain("FigmaFlowLayout.Origin.self");
       expect(code).not.toContain("Spacer(");
     }
   },
@@ -1563,3 +1564,124 @@ it.each([
     expect(swift).not.toContain("FigmaFlowLayout");
   },
 );
+
+it.each([
+  ["HORIZONTAL", false],
+  ["HORIZONTAL", true],
+  ["VERTICAL", false],
+  ["VERTICAL", true],
+] as const)(
+  "retains reading order and paints interleaved layers in a %s frame (reverse=%s)",
+  async (layoutMode, itemReverseZIndex) => {
+    const children = [0, 1, 2, 3].map((i) => ({
+      id: String(i),
+      name: "Tile" + i,
+      type: "RECTANGLE",
+      absoluteBoundingBox: { ...box, width: 20 + i },
+      fills: [solid],
+      layoutPositioning: i % 2 === 0 ? "AUTO" : "ABSOLUTE",
+    }));
+    const frame = liveLayer({
+      id: "row",
+      name: "Mixed",
+      type: "FRAME",
+      absoluteBoundingBox: box,
+      layoutMode,
+      itemReverseZIndex,
+      itemSpacing: -6,
+      children,
+    });
+    const nodes = await nodesToJSON(
+      asSelection({ ...frame, children: children.map(liveLayer) }),
+      settings,
+    );
+    const ranks = itemReverseZIndex ? [3, 2, 1, 0] : [0, 1, 2, 3];
+    const html = await convertToCode(nodes, settings);
+    const horizontal = layoutMode === "HORIZONTAL";
+    expect(
+      html.split(horizontal ? "margin-inline-start: -6px" : "margin-top: -6px"),
+    ).toHaveLength(2);
+    expect(html).toContain("isolation: isolate");
+    expect(
+      Array.from(html.matchAll(/z-index: (\d+)/g), (match) => Number(match[1])),
+    ).toEqual(ranks);
+    expect(
+      Array.from(html.matchAll(/width: (2[0-3])px/g), (match) =>
+        Number(match[1]),
+      ),
+    ).toEqual([20, 21, 22, 23]);
+    const tailwind = await convertToCode(nodes, {
+      ...settings,
+      framework: "Tailwind",
+    });
+    expect(tailwind.split(horizontal ? "ms-[-6px]" : "mt-[-6px]")).toHaveLength(
+      2,
+    );
+    expect(tailwind).toContain("isolate");
+    expect(
+      Array.from(tailwind.matchAll(/z-\[(\d+)\]/g), (match) =>
+        Number(match[1]),
+      ),
+    ).toEqual(ranks);
+    const compose = await convertToCode(nodes, {
+      ...settings,
+      framework: "Compose",
+    });
+    expect(
+      Array.from(compose.matchAll(/\.zIndex\((\d+)f\)/g), (match) =>
+        Number(match[1]),
+      ),
+    ).toEqual(itemReverseZIndex ? [3, 1] : []);
+    const swift = await convertToCode(nodes, {
+      ...settings,
+      framework: "SwiftUI",
+      swiftUIGenerationMode: "struct",
+    });
+    expect(
+      Array.from(swift.matchAll(/\.frame\(width: (2[0-3]),/g), (match) =>
+        Number(match[1]),
+      ),
+    ).toEqual([20, 21, 22, 23]);
+    expect(
+      swift.match(/layoutValue\(key: FigmaFlowLayout.Origin/g),
+    ).toHaveLength(2);
+    expect(
+      Array.from(swift.matchAll(/\.zIndex\((\d+)\)/g), (match) =>
+        Number(match[1]),
+      ),
+    ).toEqual(itemReverseZIndex ? ranks : []);
+  },
+);
+
+it("allocates ordinary SwiftUI stack space to fill layers after its fixed siblings", async () => {
+  const tile = {
+    id: "tile",
+    name: "Tile",
+    type: "RECTANGLE",
+    absoluteBoundingBox: box,
+  };
+  const children = [
+    tile,
+    { ...tile, id: "fill", layoutSizingHorizontal: "FILL", maxWidth: 35 },
+  ];
+  const frame = liveLayer({
+    id: "row",
+    name: "Row",
+    type: "FRAME",
+    absoluteBoundingBox: box,
+    children,
+    layoutMode: "HORIZONTAL",
+    primaryAxisAlignItems: "MIN",
+  });
+  const nodes = await nodesToJSON(
+    asSelection({ ...frame, children: children.map(liveLayer) }),
+    settings,
+  );
+  const swift = await convertToCode(nodes, {
+    ...settings,
+    framework: "SwiftUI",
+  });
+  expect(swift).toContain("wraps: false");
+  expect(swift).toContain("distribution: .start");
+  expect(swift).toContain("minimum: 0, maximum: 35");
+});

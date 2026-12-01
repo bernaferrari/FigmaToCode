@@ -40,6 +40,13 @@ export class SwiftuiDefaultBuilder {
   commonPositionStyles(node: NormalizedNode): this {
     this.blend(node);
     this.position(node);
+    if (
+      node.stackingIndex != null &&
+      node.parent &&
+      "itemReverseZIndex" in node.parent &&
+      node.parent.itemReverseZIndex
+    )
+      this.pushModifier(["zIndex", String(node.stackingIndex)]);
     return this;
   }
 
