@@ -33,9 +33,11 @@ export const swiftuiVisibility = (
 export const swiftuiRotation = (
   node: NormalizedNode,
 ): SwiftUIModifier | null => {
-  const rotation = (node.rotation || 0) + (node.cumulativeRotation || 0);
-  if (Math.round(rotation) !== 0) {
-    return ["rotationEffect", `.degrees(${numberToFixedString(rotation)})`];
+  const degrees = numberToFixedString(
+    -((node.rotation ?? 0) + (node.cumulativeRotation ?? 0)),
+  );
+  if (Number(degrees) !== 0) {
+    return ["rotationEffect", `.degrees(${degrees}), anchor: .topLeading`];
   }
   return null;
 };

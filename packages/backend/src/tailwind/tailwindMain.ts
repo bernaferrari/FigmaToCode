@@ -1,4 +1,5 @@
-import { textLineLimit, webTextTag } from "../common/webText";
+import { textLineLimit } from "../common/commonTextHeightSpacing";
+import { webTextTag } from "../common/webText";
 import { prefixUtilities } from "types/src/tailwindPrefix";
 import { formatClassAttribute } from "../common/commonFormatAttributes";
 import type { NormalizedNode, NormalizedFrame } from "../normalizedNode";

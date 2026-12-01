@@ -4,6 +4,7 @@ import { numberToFixedString } from "../common/numToAutoFixed";
 import {
   commonLetterSpacing,
   textRunLineHeight,
+  textLineLimit,
 } from "../common/commonTextHeightSpacing";
 import { SwiftuiDefaultBuilder } from "./swiftuiDefaultBuilder";
 import { swiftuiWeightMatcher } from "./builderImpl/swiftuiTextWeight";
@@ -82,6 +83,12 @@ export class SwiftuiTextBuilder extends SwiftuiDefaultBuilder {
         `FigmaLineHeight(points: ${numberToFixedString(target)}, extra: ${numberToFixedString(extra)})`,
       ]);
     }
+    const limit = textLineLimit(node);
+    if (limit)
+      this.pushModifier(
+        ["lineLimit", String(limit)],
+        ["truncationMode", ".tail"],
+      );
     if (
       node.textAlignHorizontal === "CENTER" ||
       node.textAlignHorizontal === "RIGHT"
@@ -90,22 +97,7 @@ export class SwiftuiTextBuilder extends SwiftuiDefaultBuilder {
         "multilineTextAlignment",
         node.textAlignHorizontal === "CENTER" ? ".center" : ".trailing",
       ]);
-    if (node.textAutoResize !== "WIDTH_AND_HEIGHT") {
-      const fill = node.parent && node.layoutSizingHorizontal === "FILL";
-      if (fill)
-        this.pushModifier([
-          "frame",
-          "maxWidth: .infinity" + this.textAlignment(node),
-        ]);
-      const dimensions = [
-        fill ? "" : `width: ${numberToFixedString(node.width)}`,
-      ];
-      if (node.textAutoResize !== "HEIGHT")
-        dimensions.push(`height: ${numberToFixedString(node.height)}`);
-      const args = dimensions.filter(Boolean).join(", ");
-      if (args) this.pushModifier(["frame", args + this.textAlignment(node)]);
-    }
-    return this.effects(node);
+    return this.size(node, this.textAlignment(node)).effects(node);
   }
 
   private textRun(segment: NormalizedTextSegment): string {
@@ -159,15 +151,15 @@ export class SwiftuiTextBuilder extends SwiftuiDefaultBuilder {
 
     if (hAlign && !vAlign) {
       // result should be leading or trailing
-      return `, alignment: .${hAlign}`;
+      return `alignment: .${hAlign}`;
     } else if (!hAlign && vAlign) {
       // result should be top or bottom
-      return `, alignment: .${vAlign}`;
+      return `alignment: .${vAlign}`;
     } else if (hAlign && vAlign) {
       // make the first char from hAlign uppercase
       const hAlignUpper = hAlign.charAt(0).toUpperCase() + hAlign.slice(1);
       // result should be topLeading, topTrailing, bottomLeading or bottomTrailing
-      return `, alignment: .${vAlign}${hAlignUpper}`;
+      return `alignment: .${vAlign}${hAlignUpper}`;
     }
 
     // when they are centered

@@ -38,8 +38,8 @@ export class SwiftuiDefaultBuilder {
   }
 
   commonPositionStyles(node: NormalizedNode): this {
-    this.position(node);
     this.blend(node);
+    this.position(node);
     return this;
   }
 
@@ -137,9 +137,8 @@ export class SwiftuiDefaultBuilder {
     return this;
   }
 
-  size(node: NormalizedNode): this {
-    const { width, height, constraints } = swiftuiSize(node);
-    let alignment = "";
+  size(node: NormalizedNode, alignment = ""): this {
+    const { fixed, flexible } = swiftuiSize(node);
     if (node.layoutMode === "HORIZONTAL" || node.layoutMode === "VERTICAL") {
       const horizontal =
         node.layoutMode === "HORIZONTAL"
@@ -164,16 +163,13 @@ export class SwiftuiDefaultBuilder {
       if (x !== "center" || y !== "center")
         alignment = `alignment: Alignment(horizontal: .${x}, vertical: .${y})`;
     }
-    if (width || height)
-      this.pushModifier([
-        "frame",
-        [width, height, alignment].filter(Boolean).join(", "),
-      ]);
-    if (constraints.length)
-      this.pushModifier([
-        "frame",
-        [...constraints, alignment].filter(Boolean).join(", "),
-      ]);
+    for (const args of [fixed, flexible]) {
+      if (args.length)
+        this.pushModifier([
+          "frame",
+          [...args, alignment].filter(Boolean).join(", "),
+        ]);
+    }
     return this;
   }
 

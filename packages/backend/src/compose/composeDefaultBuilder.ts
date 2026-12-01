@@ -5,7 +5,6 @@ import {
   composeRotation,
 } from "./builderImpl/composeBlend";
 
-import { composeContainer } from "./composeContainer";
 import {
   commonIsAbsolutePosition,
   getCommonPositionValue,
@@ -16,12 +15,6 @@ export class ComposeDefaultBuilder {
 
   constructor(optChild: string) {
     this.child = optChild;
-  }
-
-  createContainer(node: NormalizedNode): this {
-    this.child = composeContainer(node, this.child);
-
-    return this;
   }
 
   blendAttr(node: NormalizedNode): this {
@@ -41,10 +34,8 @@ export class ComposeDefaultBuilder {
   position(node: NormalizedNode): this {
     if (commonIsAbsolutePosition(node)) {
       const { x, y } = getCommonPositionValue(node);
-      // In Compose, absolute positioning is handled differently
-      // We use offset modifier instead of a positioned wrapper
       this.child = `Box(
-    modifier = Modifier.offset(x = ${x}.dp, y = ${y}.dp)
+    modifier = Modifier.absoluteOffset(x = ${x}.dp, y = ${y}.dp)
 ) {
     ${this.child}
 }`;

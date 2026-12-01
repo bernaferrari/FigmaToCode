@@ -30,8 +30,42 @@ export function hasFixedFlexMainSize(node: NormalizedNode): boolean {
   );
 }
 
+// A flex item defaults to a content-based minimum on its main axis. Figma FILL
+// layers may shrink below their content size unless the designer set a minimum.
+export function webFlexMinimums(node: NormalizedNode) {
+  const inFlow = !(
+    "layoutPositioning" in node && node.layoutPositioning === "ABSOLUTE"
+  );
+  return {
+    minWidth:
+      node.minWidth ??
+      (inFlow &&
+      node.parent?.layoutMode === "HORIZONTAL" &&
+      node.layoutSizingHorizontal === "FILL"
+        ? 0
+        : undefined),
+    minHeight:
+      node.minHeight ??
+      (inFlow &&
+      node.parent?.layoutMode === "VERTICAL" &&
+      node.layoutSizingVertical === "FILL"
+        ? 0
+        : undefined),
+  };
+}
+
 export function nativeNodeSize(node: NormalizedNode): Size {
   const size = nodeSize(node);
+  if (node.type === "TEXT") {
+    const hugWidth = node.textAutoResize === "WIDTH_AND_HEIGHT";
+    const hugHeight = hugWidth || node.textAutoResize === "HEIGHT";
+    return {
+      width:
+        hugWidth && node.layoutSizingHorizontal !== "FILL" ? null : size.width,
+      height:
+        hugHeight && node.layoutSizingVertical !== "FILL" ? null : size.height,
+    };
+  }
   // A selected grid with flexible columns takes its width from the host.
   return !node.parent &&
     node.layoutMode === "GRID" &&

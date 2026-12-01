@@ -5,11 +5,13 @@ import {
   numberToFixedString,
 } from "./../common/numToAutoFixed";
 import { dartString } from "../common/stringLiterals";
+import { flutterSize } from "./builderImpl/flutterSize";
 import { FlutterDefaultBuilder } from "./flutterDefaultBuilder";
 import { flutterColorFromDirectFills } from "./builderImpl/flutterColor";
 import {
   commonLetterSpacing,
   textRunLineHeight,
+  textLineLimit,
 } from "../common/commonTextHeightSpacing";
 
 export class FlutterTextBuilder extends FlutterDefaultBuilder {
@@ -30,7 +32,10 @@ export class FlutterTextBuilder extends FlutterDefaultBuilder {
     alignHorizontal =
       alignHorizontal === "justified" ? "justify" : alignHorizontal;
 
+    const limit = textLineLimit(node);
     const basicTextStyle = {
+      maxLines: limit ?? "",
+      overflow: limit ? "TextOverflow.ellipsis" : "",
       textAlign:
         alignHorizontal !== "left" ? `TextAlign.${alignHorizontal}` : "",
     };
@@ -164,48 +169,36 @@ export class FlutterTextBuilder extends FlutterDefaultBuilder {
   textAutoSize(node: NormalizedNode<"TEXT">): this {
     let result = this.child;
 
-    // Get constraints for the node
-    const constraints: Record<string, string> = {};
+    const { width, height, constraints } = flutterSize(node);
 
-    if (node.minWidth !== undefined && node.minWidth !== null) {
-      constraints.minWidth = numberToFixedString(node.minWidth);
-    }
-
-    if (node.maxWidth !== undefined && node.maxWidth !== null) {
-      constraints.maxWidth = numberToFixedString(node.maxWidth);
-    }
-
-    if (node.minHeight !== undefined && node.minHeight !== null) {
-      constraints.minHeight = numberToFixedString(node.minHeight);
-    }
-
-    if (node.maxHeight !== undefined && node.maxHeight !== null) {
-      constraints.maxHeight = numberToFixedString(node.maxHeight);
-    }
-
-    const hasConstraints = Object.keys(constraints).length > 0;
-    if (hasConstraints) {
-      result = generateWidgetCode("ConstrainedBox", {
-        constraints: generateWidgetCode("BoxConstraints", constraints),
+    if (
+      (height || node.layoutSizingVertical === "FILL") &&
+      (node.textAlignVertical === "CENTER" ||
+        node.textAlignVertical === "BOTTOM")
+    ) {
+      const vertical =
+        node.textAlignVertical === "BOTTOM" ? "bottom" : "center";
+      const horizontal =
+        { RIGHT: "Right", CENTER: "Center", LEFT: "Left", JUSTIFIED: "Left" }[
+          node.textAlignHorizontal
+        ] ?? "Left";
+      const alignment =
+        vertical === "center" && horizontal === "Center"
+          ? "center"
+          : vertical + horizontal;
+      result = generateWidgetCode("Align", {
+        alignment: `Alignment.${alignment}`,
+        widthFactor: 1,
+        heightFactor: 1,
         child: result,
       });
     }
-
-    if (node.textAutoResize !== "WIDTH_AND_HEIGHT") {
-      const fillWidth =
-        node.layoutSizingHorizontal === "FILL" &&
-        (node.parent?.layoutMode === "GRID" ||
-          node.parent?.layoutMode === "VERTICAL");
-      const fillHeight =
-        node.layoutSizingVertical === "FILL" &&
-        node.parent?.layoutMode === "GRID";
-      result = generateWidgetCode("SizedBox", {
-        width: fillWidth ? "double.infinity" : node.width,
-        height: fillHeight
-          ? "double.infinity"
-          : node.textAutoResize === "HEIGHT"
-            ? ""
-            : node.height,
+    if (width || height) {
+      result = generateWidgetCode("SizedBox", { width, height, child: result });
+    }
+    if (Object.keys(constraints).length) {
+      result = generateWidgetCode("ConstrainedBox", {
+        constraints: generateWidgetCode("BoxConstraints", constraints),
         child: result,
       });
     }

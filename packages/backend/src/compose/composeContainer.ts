@@ -5,25 +5,15 @@ import { composeSize } from "./builderImpl/composeSize";
 import { composeBorder } from "./builderImpl/composeBorder";
 import { composeColor } from "./builderImpl/composeColor";
 import { composeShadow } from "./builderImpl/composeShadow";
-import { composePadding } from "./builderImpl/composePadding";
+import { addWarning } from "../common/commonConversionWarnings";
 
-export const composeContainer = (
-  node: NormalizedNode,
-  child: string,
-): string => {
-  // Safety check for node dimensions
-  if ("width" in node && "height" in node) {
-    if ((node.width <= 0 || node.height <= 0) && !child) {
-      return "// Invalid node dimensions";
-    }
-  }
-
+export const composeContainerModifier = (node: NormalizedNode): string => {
   const modifiers: string[] = [];
-  let containerType = "Box";
-
   // Determine if we need a specific container type
   if ("fills" in node) {
     const topFill = retrieveTopFill(node.fills);
+    if (topFill?.type === "IMAGE")
+      addWarning("Image fills are replaced with placeholders in Compose");
     if (topFill) {
       // Background color or gradient
       const backgroundModifier = composeColor(topFill);
@@ -73,39 +63,5 @@ export const composeContainer = (
     }
   }
 
-  // Padding (if this is a container with children)
-  if ("paddingLeft" in node) {
-    const paddingModifier = composePadding(node);
-    if (paddingModifier) {
-      modifiers.push(paddingModifier);
-    }
-  }
-
-  // Build modifier chain
-  const modifierChain =
-    modifiers.length > 0
-      ? `modifier = Modifier${modifiers.map((m) => `.${m}`).join("")}`
-      : "";
-
-  // Generate container
-  if (child) {
-    if (modifierChain) {
-      return `${containerType}(
-    ${modifierChain}
-) {
-    ${child}
-}`;
-    } else {
-      return `${containerType} {
-    ${child}
-}`;
-    }
-  } else {
-    // Empty container
-    if (modifierChain) {
-      return `Spacer(${modifierChain})`;
-    } else {
-      return `Spacer(modifier = Modifier.size(0.dp))`;
-    }
-  }
+  return modifiers.length ? `Modifier.${modifiers.join(".")}` : "";
 };

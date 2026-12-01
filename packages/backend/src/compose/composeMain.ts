@@ -1,20 +1,22 @@
 import type { NormalizedAutoLayout } from "../normalizedNode";
 import type { NormalizedNode, NormalizedFrame } from "../normalizedNode";
 import { stringToClassName } from "../common/numToAutoFixed";
-import { retrieveTopFill } from "../common/retrieveFill";
+import { composePadding } from "./builderImpl/composePadding";
+import { composeContainerModifier } from "./composeContainer";
 import { ComposeDefaultBuilder } from "./composeDefaultBuilder";
-import { ComposeTextBuilder } from "./composeTextBuilder";
+import { composeText } from "./composeTextBuilder";
 import { indentString } from "../common/indentString";
 
 import {
   getCrossAxisAlignment,
   getMainAxisAlignment,
+  getWrapRunAlignment,
 } from "./builderImpl/composeAutoLayout";
 import { PluginSettings } from "types";
 import { addWarning } from "../common/commonConversionWarnings";
 import { getVisibleNodes } from "../common/nodeVisibility";
 
-type RenderContext = { settings: PluginSettings; textStyles: string[] };
+type RenderContext = { textStyles: string[] };
 
 // Pre-compute static imports for performance
 const COMPOSE_IMPORTS = `import androidx.compose.foundation.background
@@ -23,14 +25,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -77,7 +83,7 @@ export const composeMain = (
   settings: PluginSettings,
   textStyles: string[] = [],
 ): string => {
-  const context = { settings, textStyles };
+  const context = { textStyles };
 
   // Handle empty input
   if (!sceneNode || sceneNode.length === 0) {
@@ -117,134 +123,178 @@ const layout = (
 const composeWidgetGenerator = (
   context: RenderContext,
   sceneNode: ReadonlyArray<NormalizedNode>,
+  flow?: NormalizedAutoLayout,
 ): string => {
-  let comp: string[] = [];
+  return getVisibleNodes(sceneNode)
+    .map((node) => {
+      const content = composeNode(context, node);
+      if (!content) return "";
+      const builder = new ComposeDefaultBuilder(content).blendAttr(node);
+      if (!flow) builder.position(node);
+      const weighted =
+        (flow?.layoutMode === "HORIZONTAL" &&
+          node.layoutSizingHorizontal === "FILL") ||
+        (flow?.layoutMode === "VERTICAL" &&
+          node.layoutSizingVertical === "FILL");
+      const modifiers = weighted ? ["weight(1f)"] : [];
+      if (
+        flow?.layoutMode === "HORIZONTAL" &&
+        flow.counterAxisAlignItems === "BASELINE" &&
+        node.type === "TEXT"
+      ) {
+        modifiers.push("alignByBaseline()");
+      } else if (
+        flow?.layoutWrap === "WRAP" &&
+        (flow.counterAxisAlignItems === "CENTER" ||
+          flow.counterAxisAlignItems === "MAX")
+      ) {
+        modifiers.push(`align(${getCrossAxisAlignment(flow)})`);
+      }
+      return modifiers.length
+        ? layout("Box", builder.child, {
+            modifier: `Modifier.${modifiers.join(".")}`,
+            propagateMinConstraints: "true",
+          })
+        : builder.child;
+    })
+    .filter(Boolean)
+    .join("\n");
+};
 
-  const visibleSceneNode = getVisibleNodes(sceneNode);
-
-  visibleSceneNode.forEach((node) => {
-    switch (node.type) {
-      case "RECTANGLE":
-      case "ELLIPSE":
-      case "STAR":
-      case "POLYGON":
-      case "LINE":
-        comp.push(composeContainer(node, ""));
-        break;
-      case "GROUP":
-      case "SECTION":
-        comp.push(composeGroup(context, node));
-        break;
-      case "FRAME":
-      case "INSTANCE":
-      case "COMPONENT":
-      case "COMPONENT_SET":
-      case "SLOT":
-        comp.push(composeFrame(context, node));
-        break;
-      case "TEXT":
-        comp.push(composeText(context, node));
-        break;
-      case "VECTOR":
-        addWarning("VectorNodes are not fully supported in Compose");
-        break;
-      case "SLICE":
-      default:
-      // do nothing
+function composeNode(context: RenderContext, node: NormalizedNode): string {
+  switch (node.type) {
+    case "RECTANGLE":
+    case "ELLIPSE":
+    case "STAR":
+    case "POLYGON":
+    case "LINE":
+      return composeContainer(node, "");
+    case "GROUP":
+    case "SECTION":
+      return composeContainer(
+        node,
+        composeWidgetGenerator(context, node.children),
+      );
+    case "FRAME":
+    case "INSTANCE":
+    case "COMPONENT":
+    case "COMPONENT_SET":
+    case "SLOT":
+      return composeFrame(context, node);
+    case "TEXT": {
+      const text = composeText(node);
+      context.textStyles.push(text);
+      return text;
     }
-  });
-
-  return comp.join("\n");
-};
-
-const composeGroup = (
-  context: RenderContext,
-  node: NormalizedNode<"GROUP" | "SECTION">,
-): string => {
-  const widget = composeWidgetGenerator(context, node.children);
-  return composeContainer(node, widget);
-};
-
-const composeContainer = (node: NormalizedNode, child: string): string => {
-  if (retrieveTopFill(node.fills)?.type === "IMAGE") {
-    addWarning("Image fills are replaced with placeholders in Compose");
+    case "VECTOR":
+      addWarning("VectorNodes are not fully supported in Compose");
+      return "";
+    default:
+      return "";
   }
+}
 
-  const builder = new ComposeDefaultBuilder(child)
-    .createContainer(node)
-    .blendAttr(node)
-    .position(node);
+function composeContainer(node: NormalizedNode, children: string): string {
+  if ((node.width <= 0 || node.height <= 0) && !children)
+    return "// Invalid node dimensions";
+  let modifier = composeContainerModifier(node);
+  // Empty auto-layout frames are normalized as rectangles and can still hug their padding.
+  const padding = "paddingLeft" in node ? composePadding(node) : "";
+  if (padding) modifier = `${modifier || "Modifier"}.${padding}`;
+  return children
+    ? layout("Box", children, {
+        ...(modifier && { modifier }),
+        contentAlignment: "AbsoluteAlignment.TopLeft",
+      })
+    : `Spacer(modifier = ${modifier || "Modifier.size(0.dp)"})`;
+}
 
-  return builder.child;
-};
+function composeFlow(
+  flow: NormalizedAutoLayout,
+  children: string,
+  modifier = "",
+): string {
+  const row = flow.layoutMode === "HORIZONTAL";
+  const wrap = flow.layoutWrap === "WRAP";
+  const args: Record<string, string> = {};
+  const padding = composePadding(flow);
+  if (padding) modifier = `${modifier || "Modifier"}.${padding}`;
+  if (modifier) args.modifier = modifier;
+  args[row ? "horizontalArrangement" : "verticalArrangement"] =
+    getMainAxisAlignment(flow);
+  if (wrap) {
+    args[row ? "verticalArrangement" : "horizontalArrangement"] =
+      getWrapRunAlignment(flow);
+    return (
+      "@OptIn(ExperimentalLayoutApi::class)\n" +
+      layout(row ? "FlowRow" : "FlowColumn", children, args)
+    );
+  }
+  args[row ? "verticalAlignment" : "horizontalAlignment"] =
+    getCrossAxisAlignment(flow);
+  return layout(row ? "Row" : "Column", children, args);
+}
 
-const composeText = (
-  context: RenderContext,
-  node: NormalizedNode<"TEXT">,
-): string => {
-  const builder = new ComposeTextBuilder().createText(node);
-  context.textStyles.push(builder.child);
-
-  return builder.blendAttr(node).textAutoSize(node).position(node).child;
-};
-
-const composeFrame = (
-  context: RenderContext,
-  node: NormalizedFrame,
-): string => {
-  const hasAbsoluteChildren = node.children.some(
-    (child) =>
-      "layoutPositioning" in child && child.layoutPositioning === "ABSOLUTE",
-  );
-
-  if (hasAbsoluteChildren && node.layoutMode !== "NONE") {
-    addWarning(
-      `Frame "${node.name}" has absolute positioned children. Using Box instead of ${
-        node.layoutMode === "HORIZONTAL" ? "Row" : "Column"
-      }.`,
+function composeFrame(context: RenderContext, node: NormalizedFrame): string {
+  const flow =
+    node.layoutMode === "HORIZONTAL" || node.layoutMode === "VERTICAL"
+      ? node
+      : node.inferredAutoLayout;
+  const children = getVisibleNodes(node.children);
+  const isAbsolute = (child: NormalizedNode) =>
+    "layoutPositioning" in child && child.layoutPositioning === "ABSOLUTE";
+  const hasOverlays = children.some(isAbsolute);
+  if (!flow) {
+    return composeContainer(
+      node,
+      node.isAsset && !hasOverlays
+        ? "Icon(Icons.Default.Home, contentDescription = null)"
+        : composeWidgetGenerator(context, children),
     );
   }
 
-  const children = composeWidgetGenerator(context, node.children);
+  const modifier = composeContainerModifier(node);
+  if (!hasOverlays)
+    return composeFlow(
+      flow,
+      composeWidgetGenerator(context, children, flow),
+      modifier,
+    );
 
-  if (hasAbsoluteChildren) {
-    return composeContainer(node, children);
-  }
-
-  if (node.layoutMode !== "NONE") {
-    const rowColumnWrap = makeRowColumnWrap(node, children);
-    return composeContainer(node, rowColumnWrap);
-  } else {
-    if (node.inferredAutoLayout) {
-      const rowColumnWrap = makeRowColumnWrap(
-        node.inferredAutoLayout,
-        children,
-      );
-      return composeContainer(node, rowColumnWrap);
+  const inFlow: NormalizedNode[] = [];
+  const back: NormalizedNode[] = [];
+  const front: NormalizedNode[] = [];
+  let interleaved = false;
+  for (const child of children) {
+    if (isAbsolute(child)) {
+      (inFlow.length ? front : back).push(child);
+    } else {
+      if (front.length) interleaved = true;
+      inFlow.push(child);
     }
-
-    if (node.isAsset) {
-      return composeContainer(
-        node,
-        "Icon(Icons.Default.Home, contentDescription = null)",
-      );
-    }
-
-    return composeContainer(node, children);
   }
-};
+  if (interleaved)
+    addWarning(
+      `Frame "${node.name}" draws interleaved absolute layers above the auto-layout content in Compose.`,
+    );
 
-const makeRowColumnWrap = (
-  autoLayout: NormalizedAutoLayout,
-  children: string,
-): string => {
-  const isRow = autoLayout.layoutMode === "HORIZONTAL";
-  const composable = isRow ? "Row" : "Column";
-
-  return layout(composable, children, {
-    [isRow ? "horizontalArrangement" : "verticalArrangement"]:
-      getMainAxisAlignment(autoLayout),
-    [isRow ? "verticalAlignment" : "horizontalAlignment"]:
-      getCrossAxisAlignment(autoLayout),
+  // matchParentSize excludes overlays from the measurement of a hug-sized frame.
+  const overlay = (layers: NormalizedNode[]) =>
+    layers.length
+      ? layout("Box", composeWidgetGenerator(context, layers), {
+          modifier: "Modifier.matchParentSize()",
+          contentAlignment: "AbsoluteAlignment.TopLeft",
+        })
+      : "";
+  const content = [
+    overlay(back),
+    composeFlow(flow, composeWidgetGenerator(context, inFlow, flow)),
+    overlay(front),
+  ]
+    .filter(Boolean)
+    .join("\n");
+  return layout("Box", content, {
+    ...(modifier && { modifier }),
+    propagateMinConstraints: "true",
   });
-};
+}

@@ -1,5 +1,4 @@
 import type { NormalizedNode } from "../../normalizedNode";
-import { usesFlutterWrap } from "./flutterAutoLayout";
 import { nativeNodeSize } from "../../common/nodeWidthHeight";
 import { numberToFixedString } from "../../common/numToAutoFixed";
 
@@ -20,7 +19,8 @@ export const flutterSize = (
 } => {
   const size = nativeNodeSize(node);
   const parent = node.parent;
-  const wraps = parent && "layoutWrap" in parent && usesFlutterWrap(parent);
+  const wraps =
+    parent && "layoutWrap" in parent && parent.layoutWrap === "WRAP";
   const inRow = parent?.layoutMode === "HORIZONTAL";
   const inColumn = parent?.layoutMode === "VERTICAL";
   const isExpanded =
@@ -33,8 +33,9 @@ export const flutterSize = (
   ) {
     if (typeof value === "number") return numberToFixedString(value);
     if (value !== "fill") return "";
-    if (!mainAxis) return "double.infinity";
-    return wraps ? numberToFixedString(measured) : "";
+    // Wrap has no flex children and gives them an unbounded cross axis.
+    if (wraps) return numberToFixedString(measured);
+    return mainAxis ? "" : "double.infinity";
   }
   const propWidth = dimension(size.width, inRow, node.width);
   const propHeight = dimension(size.height, inColumn, node.height);

@@ -1,7 +1,11 @@
 import type { TailwindSettings } from "types";
 import type { NormalizedNode } from "../../normalizedNode";
 import { pxToLayoutSize } from "../conversionTables";
-import { hasFixedFlexMainSize, nodeSize } from "../../common/nodeWidthHeight";
+import {
+  hasFixedFlexMainSize,
+  nodeSize,
+  webFlexMinimums,
+} from "../../common/nodeWidthHeight";
 import { numberToFixedString } from "../../common/numToAutoFixed";
 
 /**
@@ -80,14 +84,15 @@ export const tailwindSizePartial = (
 
   // Handle min/max constraints in tailwind
   const constraints = [];
+  const { minWidth, minHeight } = webFlexMinimums(node);
   if (hasFixedFlexMainSize(node)) constraints.push("shrink-0");
 
   if (node.maxWidth !== undefined && node.maxWidth !== null) {
     constraints.push(formatTailwindSizeValue(settings, node.maxWidth, "max-w"));
   }
 
-  if (node.minWidth !== undefined && node.minWidth !== null) {
-    constraints.push(formatTailwindSizeValue(settings, node.minWidth, "min-w"));
+  if (minWidth !== undefined) {
+    constraints.push(formatTailwindSizeValue(settings, minWidth, "min-w"));
   }
 
   if (node.maxHeight !== undefined && node.maxHeight !== null) {
@@ -96,10 +101,8 @@ export const tailwindSizePartial = (
     );
   }
 
-  if (node.minHeight !== undefined && node.minHeight !== null) {
-    constraints.push(
-      formatTailwindSizeValue(settings, node.minHeight, "min-h"),
-    );
+  if (minHeight !== undefined) {
+    constraints.push(formatTailwindSizeValue(settings, minHeight, "min-h"));
   }
 
   // Technically size exists since Tailwind 3.4 (December 2023), but to avoid confusion, restrict to 4,

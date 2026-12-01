@@ -8,24 +8,20 @@ export const composeSize = (node: NormalizedNode): string | null => {
     const width = numberToFixedString(node.width);
     const height = numberToFixedString(node.height);
 
-    // Check for special sizing modes
-    if (
-      "layoutSizingHorizontal" in node &&
-      node.layoutSizingHorizontal === "FILL"
-    ) {
+    const hugWidth =
+      node.layoutSizingHorizontal === "HUG" ||
+      (node.type === "TEXT" && node.textAutoResize === "WIDTH_AND_HEIGHT");
+    const hugHeight =
+      node.layoutSizingVertical === "HUG" ||
+      (node.type === "TEXT" &&
+        (node.textAutoResize === "WIDTH_AND_HEIGHT" ||
+          node.textAutoResize === "HEIGHT"));
+    if (node.layoutSizingHorizontal === "FILL")
       modifiers.push("fillMaxWidth()");
-    } else if (node.width > 0) {
-      modifiers.push(`width(${width}.dp)`);
-    }
-
-    if (
-      "layoutSizingVertical" in node &&
-      node.layoutSizingVertical === "FILL"
-    ) {
-      modifiers.push("fillMaxHeight()");
-    } else if (node.height > 0) {
+    else if (!hugWidth && node.width > 0) modifiers.push(`width(${width}.dp)`);
+    if (node.layoutSizingVertical === "FILL") modifiers.push("fillMaxHeight()");
+    else if (!hugHeight && node.height > 0)
       modifiers.push(`height(${height}.dp)`);
-    }
 
     // Handle special cases for size constraints
     if ("constraints" in node) {

@@ -209,6 +209,13 @@ export class TailwindTextBuilder extends TailwindDefaultBuilder<
    */
   textLayout(): this {
     const node = this.node;
+    if (
+      node.textAutoResize !== "WIDTH_AND_HEIGHT" ||
+      node.layoutSizingHorizontal === "FILL"
+    )
+      this.addAttributes(
+        this.settings.useTailwind4 ? "wrap-break-word" : "break-words",
+      );
     switch (node.textAlignVertical) {
       case "CENTER":
         this.addAttributes("content-center");

@@ -43,33 +43,14 @@ export const flutterRotation = (
   node: NormalizedNode,
   child: string,
 ): string => {
-  if (
-    node.rotation !== undefined &&
-    child !== "" &&
-    Math.round(node.rotation) !== 0
-  ) {
-    const matrix = generateRotationMatrix(node);
-    if (matrix) {
-      return generateWidgetCode("Transform", {
-        transform: matrix,
-        child: child,
-      });
-    }
-  }
-  return child;
+  const matrix = generateRotationMatrix(node);
+  return matrix && child
+    ? generateWidgetCode("Transform", { transform: matrix, child })
+    : child;
 };
 
-/**
- * Generates a rotation matrix string for Flutter transforms
- */
 export const generateRotationMatrix = (node: NormalizedNode): string => {
-  const rotation = (node.rotation || 0) + (node.cumulativeRotation || 0);
-
-  if (Math.round(rotation) === 0) {
-    return "";
-  }
-
-  return `Matrix4.identity()..translate(0.0, 0.0)..rotateZ(${numberToFixedString(
-    rotation * (-Math.PI / 180),
-  )})`;
+  const degrees = -((node.rotation ?? 0) + (node.cumulativeRotation ?? 0));
+  const radians = Number(((degrees * Math.PI) / 180).toFixed(8));
+  return radians ? `Matrix4.rotationZ(${radians})` : "";
 };

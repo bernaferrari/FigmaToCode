@@ -1,4 +1,4 @@
-import { textLineLimit } from "../common/webText";
+import { textLineLimit } from "../common/commonTextHeightSpacing";
 import { formatStyleAttribute } from "../common/commonFormatAttributes";
 import {
   generateStyledComponents,

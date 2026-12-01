@@ -14,7 +14,7 @@ import {
   getMainAxisAlignment,
   getWrapAlignment,
   getWrapRunAlignment,
-  usesFlutterWrap,
+  getWrapCrossAxisAlignment,
 } from "./builderImpl/flutterAutoLayout";
 import { PluginSettings } from "types";
 import { addWarning } from "../common/commonConversionWarnings";
@@ -286,21 +286,24 @@ const makeRowColumnWrap = (
   autoLayout: NormalizedAutoLayout,
   children: string,
 ): string => {
-  const rowOrColumn = usesFlutterWrap(autoLayout)
-    ? "Wrap"
-    : autoLayout.layoutMode === "HORIZONTAL"
-      ? "Row"
-      : "Column";
+  const rowOrColumn =
+    autoLayout.layoutWrap === "WRAP"
+      ? "Wrap"
+      : autoLayout.layoutMode === "HORIZONTAL"
+        ? "Row"
+        : "Column";
 
-  const widgetProps: Record<string, any> =
+  const widgetProps: Record<string, string | number | string[]> =
     rowOrColumn === "Wrap"
       ? {
+          direction:
+            autoLayout.layoutMode === "VERTICAL" ? "Axis.vertical" : "",
           alignment: getWrapAlignment(autoLayout),
+          crossAxisAlignment: getWrapCrossAxisAlignment(autoLayout),
           runAlignment: getWrapRunAlignment(autoLayout),
         }
       : {
           mainAxisSize: "MainAxisSize.min",
-          // mainAxisSize: getFlex(node, autoLayout),
           mainAxisAlignment: getMainAxisAlignment(autoLayout),
           crossAxisAlignment: getCrossAxisAlignment(autoLayout),
           textBaseline:
@@ -309,25 +312,24 @@ const makeRowColumnWrap = (
               : "",
         };
 
-  // Add spacing parameter if itemSpacing is set
-  if (rowOrColumn === "Wrap") {
-    if (
-      !autoLayout.primaryAxisAlignItems?.startsWith("SPACE_") &&
-      autoLayout.itemSpacing != undefined
-    ) {
+  if (
+    !autoLayout.primaryAxisAlignItems?.startsWith("SPACE_") &&
+    autoLayout.itemSpacing
+  ) {
+    if (rowOrColumn === "Wrap" || autoLayout.itemSpacing > 0)
       widgetProps.spacing = autoLayout.itemSpacing;
-    }
-    if (
-      autoLayout.counterAxisAlignContent != "SPACE_BETWEEN" &&
-      autoLayout.counterAxisSpacing != undefined
-    ) {
-      widgetProps.runSpacing = autoLayout.counterAxisSpacing;
-    }
-  } else if (autoLayout.itemSpacing > 0) {
-    widgetProps.spacing = autoLayout.itemSpacing;
-  } else if (autoLayout.itemSpacing < 0) {
-    addWarning("Flutter doesn't support negative itemSpacing");
+    else
+      addWarning(
+        "Flutter doesn't support negative itemSpacing in Row or Column",
+      );
   }
+  const runSpacing = autoLayout.counterAxisSpacing ?? autoLayout.itemSpacing;
+  if (
+    rowOrColumn === "Wrap" &&
+    autoLayout.counterAxisAlignContent !== "SPACE_BETWEEN" &&
+    runSpacing
+  )
+    widgetProps.runSpacing = runSpacing;
 
   widgetProps.children = children ? [children] : [];
 

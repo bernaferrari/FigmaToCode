@@ -1,5 +1,9 @@
 import type { NormalizedNode } from "../../normalizedNode";
-import { hasFixedFlexMainSize, nodeSize } from "../../common/nodeWidthHeight";
+import {
+  hasFixedFlexMainSize,
+  nodeSize,
+  webFlexMinimums,
+} from "../../common/nodeWidthHeight";
 import { formatWithJSX } from "../../common/parseJSX";
 
 export const htmlSizePartial = (
@@ -62,6 +66,7 @@ export const htmlSizePartial = (
 
   // Handle min/max width/height constraints
   const constraints = [];
+  const { minWidth, minHeight } = webFlexMinimums(node);
   if (hasFixedFlexMainSize(node))
     constraints.push(formatWithJSX("flex-shrink", isJsx, "0"));
 
@@ -69,16 +74,16 @@ export const htmlSizePartial = (
     constraints.push(formatWithJSX("max-width", isJsx, node.maxWidth));
   }
 
-  if (node.minWidth !== undefined && node.minWidth !== null) {
-    constraints.push(formatWithJSX("min-width", isJsx, node.minWidth));
+  if (minWidth !== undefined) {
+    constraints.push(formatWithJSX("min-width", isJsx, minWidth));
   }
 
   if (node.maxHeight !== undefined && node.maxHeight !== null) {
     constraints.push(formatWithJSX("max-height", isJsx, node.maxHeight));
   }
 
-  if (node.minHeight !== undefined && node.minHeight !== null) {
-    constraints.push(formatWithJSX("min-height", isJsx, node.minHeight));
+  if (minHeight !== undefined) {
+    constraints.push(formatWithJSX("min-height", isJsx, minHeight));
   }
 
   // Return constraints separately instead of appending to width/height

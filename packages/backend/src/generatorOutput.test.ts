@@ -147,6 +147,7 @@ describe("generated framework syntax", () => {
       await selection("FRAME", "Rectangle"),
       options,
     );
+    expect(code).toMatch(/^import SwiftUI\b/);
     expect(code).toContain("struct RectangleFigmaView: View");
     expect(code).toContain("Rectangle()");
     expect(await convertToCode([], options)).toContain("EmptyView()");

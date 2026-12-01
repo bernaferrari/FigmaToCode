@@ -591,17 +591,28 @@ it("keeps floating layers out of native auto layout and flex parent data outside
     asSelection({ ...row, children: row.children.map(liveLayer) }),
     settings,
   );
+  const compose = await convertToCode(nodes, {
+    ...settings,
+    framework: "Compose",
+  });
+  expect(compose).toMatch(/Box\([\s\S]*?Row\(\s*modifier = Modifier.padding\(/);
+  expect(compose).toContain("Modifier.weight(1f)");
+  expect(compose).toContain("Modifier.matchParentSize()");
+  expect(compose).toContain("absoluteOffset(x = 30.dp, y = 4.dp)");
   const dart = await convertToCode(nodes, {
     ...settings,
     framework: "Flutter",
   });
+  expect(dart).not.toMatch(/\bspacing: 8/);
   expect(dart).toMatch(/Row\([\s\S]*Expanded\(\s*child: Opacity\(/);
   expect(dart).toMatch(/Positioned\(\s*left: 26,\s*top: 1,/);
   const swift = await convertToCode(nodes, {
     ...settings,
     framework: "SwiftUI",
   });
-  expect(swift.match(/Spacer\(/g)).toHaveLength(1);
+  expect(swift).not.toContain("Spacer(");
+  expect(swift).toContain("distribution: .between");
+  expect(swift).toContain("minimum: 12, fillCross: true");
   expect(swift).toMatch(/\.overlay\(\s*ZStack\(alignment: \.topLeading\)/);
   expect(swift).toContain(".offset(x: 30, y: 4)");
   expect(swift).toContain(
@@ -720,6 +731,7 @@ it("keeps bottom-aligned mixed text inline and clamps the paragraph once", async
         return {
           document: {
             ...document,
+            maxWidth: 100,
             style: {
               ...style,
               textAlignVertical: "BOTTOM",
@@ -765,6 +777,24 @@ it("keeps bottom-aligned mixed text inline and clamps the paragraph once", async
       htmlGenerationMode === "styled-components" ? "styled.sup" : "<sup",
     );
   }
+  const flutter = await convertToCode(nodes, {
+    ...settings,
+    framework: "Flutter",
+  });
+  expect(flutter).toMatch(
+    /ConstrainedBox\(\s*constraints: BoxConstraints\(maxWidth: 100\),\s*child: SizedBox/,
+  );
+  expect(flutter.match(/maxLines: 2/g)).toHaveLength(1);
+  expect(flutter).toContain("overflow: TextOverflow.ellipsis");
+  expect(flutter).toContain("alignment: Alignment.bottomLeft");
+  const swift = await convertToCode(nodes, {
+    ...settings,
+    framework: "SwiftUI",
+  });
+  expect(swift).toContain(
+    ".frame(width: 100, height: 40, alignment: .bottomLeading)",
+  );
+  expect(swift.match(/\.lineLimit\(2\)/g)).toHaveLength(1);
   const tailwind = await convertToCode(nodes, {
     ...settings,
     framework: "Tailwind",
@@ -839,7 +869,7 @@ it("centers one painted stroke on a zero-height line", async () => {
   expect(tw).toContain("border-t-[4px] border-current border-dashed");
 });
 
-describe("web export precision", () => {
+describe("export precision", () => {
   const rectangle = (properties: Record<string, unknown> = {}) =>
     liveLayer({
       id: "rect",
@@ -860,11 +890,64 @@ describe("web export precision", () => {
       asSelection(rectangle({ rotation: (degrees * Math.PI) / 180 })),
       settings,
     );
+    const dart = await convertToCode(nodes, {
+      ...settings,
+      framework: "Flutter",
+    });
+    const radians = /Matrix4\.rotationZ\(([-.0-9e]+)\)/.exec(dart)?.[1];
+    expect(Number(radians)).toBeCloseTo((degrees * Math.PI) / 180, 7);
+    const swift = await convertToCode(nodes, {
+      ...settings,
+      framework: "SwiftUI",
+    });
+    expect(swift).toContain(
+      `.rotationEffect(.degrees(${degrees}), anchor: .topLeading)`,
+    );
+    const compose = await convertToCode(nodes, {
+      ...settings,
+      framework: "Compose",
+    });
+    expect(compose).toContain(`rotationZ = ${degrees}f`);
+    expect(compose).toContain("transformOrigin = TransformOrigin(0f, 0f)");
     expect(await convertToCode(nodes, settings)).toContain(
       `rotate(${degrees.toFixed(2)}deg)`,
     );
     expect(await convertToCode(nodes, exact)).toContain(
       `rotate-[${degrees.toFixed(2)}deg]`,
+    );
+  });
+
+  it("rotates a positioned SwiftUI child before translating to its parent coordinates", async () => {
+    const tile = (await rectangle().exportAsync()).document;
+    const frame = liveLayer({
+      id: "frame",
+      name: "Frame",
+      type: "FRAME",
+      layoutMode: "NONE",
+      absoluteBoundingBox: box,
+      children: [tile],
+    });
+    const nodes = await nodesToJSON(
+      asSelection({
+        ...frame,
+        children: [
+          {
+            ...liveLayer(tile),
+            absoluteTransform: [
+              [0, -1, 17],
+              [1, 0, 24],
+            ],
+          },
+        ],
+      }),
+      settings,
+    );
+    const swift = await convertToCode(nodes, {
+      ...settings,
+      framework: "SwiftUI",
+    });
+    expect(swift).toMatch(
+      /rotationEffect\(\.degrees\(90\), anchor: \.topLeading\)\s*\.offset\(x: 7, y: 4\)/,
     );
   });
 
@@ -984,5 +1067,499 @@ it.each(["HORIZONTAL", "VERTICAL"])(
         await convertToCode(nodes, { ...settings, framework: "Tailwind" })
       ).match(/shrink-0/g),
     ).toHaveLength(1);
+  },
+);
+
+describe("fill sizing inside auto layout", () => {
+  it.each(["HORIZONTAL", "VERTICAL"] as const)(
+    "uses available space and honors explicit minimums in a %s container",
+    async (mode) => {
+      const horizontal = mode === "HORIZONTAL";
+      const min = horizontal ? "minWidth" : "minHeight";
+      const child = {
+        id: "a",
+        name: "Fill",
+        type: "RECTANGLE",
+        absoluteBoundingBox: box,
+        layoutSizingHorizontal: horizontal ? "FILL" : "FIXED",
+        layoutSizingVertical: horizontal ? "FIXED" : "FILL",
+        opacity: 0.5,
+      };
+      const children = [child, { ...child, id: "b", [min]: 24 }];
+      const frame = liveLayer({
+        id: "frame",
+        type: "FRAME",
+        name: "Cart",
+        layoutMode: mode,
+        absoluteBoundingBox: box,
+        children,
+        primaryAxisAlignItems: "SPACE_BETWEEN",
+      });
+      const nodes = await nodesToJSON(
+        asSelection({ ...frame, children: children.map(liveLayer) }),
+        settings,
+      );
+      const html = await convertToCode(nodes, settings);
+      const property = horizontal ? "min-width" : "min-height";
+      expect(html.match(new RegExp(property + ": 0px", "g"))).toHaveLength(1);
+      expect(html).toContain(property + ": 24px");
+      const tw = await convertToCode(nodes, {
+        ...settings,
+        framework: "Tailwind",
+      });
+      expect(
+        tw.match(new RegExp(horizontal ? "min-w-0" : "min-h-0", "g")),
+      ).toHaveLength(1);
+      expect(tw).toContain(horizontal ? "min-w-6" : "min-h-6");
+
+      const code = await convertToCode(nodes, {
+        ...settings,
+        framework: "Compose",
+      });
+      expect(code.trimStart()).toMatch(horizontal ? /^Row\(/ : /^Column\(/);
+      expect(code).toContain("Arrangement.SpaceBetween");
+      expect(code.match(/Modifier\.weight\(1f\)/g)).toHaveLength(2);
+      expect(code).toContain("Modifier.alpha(0.50f)");
+    },
+  );
+});
+
+it.each([
+  ["NONE", "DISABLED", undefined],
+  ["HEIGHT", "ENDING", 2],
+  ["WIDTH_AND_HEIGHT", "DISABLED", undefined],
+] as const)(
+  "honors %s text dimensions, line limits and font metrics in Compose",
+  async (textAutoResize, textTruncation, maxLines) => {
+    const text = caption("First line\nSecond line");
+    const runStyle = {
+      ...style,
+      fontWeight: 525,
+      fontName: { family: "Inter", style: "Italic" },
+      lineHeight: { unit: "PERCENT", value: 150 },
+      fills: [{ ...solid, opacity: 0.5 }],
+    };
+    const doc = (await text.exportAsync()).document;
+    const layer = {
+      ...text,
+      exportAsync: async () => ({
+        document: {
+          ...doc,
+          style: { ...doc.style, textAutoResize, textTruncation, maxLines },
+        },
+      }),
+      getStyledTextSegments: () => [
+        { ...text.getStyledTextSegments()[0], ...runStyle },
+      ],
+    };
+    const nodes = await nodesToJSON(asSelection(layer), settings);
+    const code = await convertToCode(nodes, {
+      ...settings,
+      framework: "Compose",
+    });
+    expect(code.includes("width(120.dp)")).toBe(
+      textAutoResize !== "WIDTH_AND_HEIGHT",
+    );
+    expect(code.includes("height(40.dp)")).toBe(textAutoResize === "NONE");
+    expect(code.match(/maxLines = \d+/g) ?? []).toEqual(
+      maxLines ? ["maxLines = 2"] : [],
+    );
+    expect(code.includes("TextOverflow.Ellipsis")).toBe(
+      textTruncation === "ENDING",
+    );
+    expect(code).toContain("FontWeight(525)");
+    expect(code).toContain("FontStyle.Italic");
+    expect(code).toContain("lineHeight = 24.sp");
+    expect(code).toContain("Color(0x80000000)");
+  },
+);
+
+it.each([true, false])(
+  "wraps long words inside a width-constrained Tailwind label (v4=%s)",
+  async (useTailwind4) => {
+    const nodes = await nodesToJSON(
+      asSelection(caption("abcdefghijklmnopqrstuvwxyz")),
+      settings,
+    );
+    const code = await convertToCode(nodes, {
+      ...settings,
+      framework: "Tailwind",
+      useTailwind4,
+      customTailwindPrefix: "tw-",
+    });
+    expect(code).toContain(
+      useTailwind4 ? "tw:wrap-break-word" : "tw-break-words",
+    );
+  },
+);
+
+it.each([
+  [
+    "HORIZONTAL",
+    13,
+    "AUTO",
+    "FlowRow",
+    "verticalArrangement = Arrangement.spacedBy(13.dp, Alignment.Bottom)",
+    "Alignment.Bottom",
+  ],
+  [
+    "VERTICAL",
+    0,
+    "AUTO",
+    "FlowColumn",
+    "horizontalArrangement = Arrangement.End",
+    "Alignment.End",
+  ],
+  [
+    "VERTICAL",
+    13,
+    "SPACE_BETWEEN",
+    "FlowColumn",
+    "horizontalArrangement = Arrangement.SpaceBetween",
+    "Alignment.End",
+  ],
+])(
+  "wraps %s Compose items with run gap %s and %s alignment",
+  async (
+    layoutMode,
+    counterAxisSpacing,
+    counterAxisAlignContent,
+    container,
+    runArrangement,
+    itemAlignment,
+  ) => {
+    const tile = {
+      id: "tile",
+      type: "RECTANGLE",
+      name: "Tile",
+      absoluteBoundingBox: box,
+    };
+    const children = [tile, { ...tile, id: "tile2" }];
+    const row = liveLayer({
+      id: "wrap",
+      name: "Wrap",
+      type: "FRAME",
+      absoluteBoundingBox: box,
+      layoutMode,
+      layoutWrap: "WRAP",
+      itemSpacing: 7,
+      counterAxisSpacing,
+      primaryAxisAlignItems: "CENTER",
+      counterAxisAlignItems: "MAX",
+      counterAxisAlignContent,
+      children,
+    });
+    const nodes = await nodesToJSON(
+      asSelection({ ...row, children: children.map(liveLayer) }),
+      settings,
+    );
+    const compose = await convertToCode(nodes, {
+      ...settings,
+      framework: "Compose",
+    });
+    expect(compose).toContain(container + "(");
+    expect(compose).toContain(runArrangement);
+    expect(compose).toContain("Arrangement.spacedBy(7.dp, Alignment.Center");
+    expect(compose.split(`align(${itemAlignment})`)).toHaveLength(3);
+  },
+);
+
+it.each(["WRAP", "NO_WRAP"])(
+  "aligns mixed-size Compose labels on their text baselines with %s",
+  async (layoutWrap) => {
+    const labels = [caption("Heading"), caption("detail")];
+    const children = await Promise.all(
+      labels.map(async (label, i) => ({
+        ...(await label.exportAsync()).document,
+        id: `text-${i}`,
+        style: { ...style, fontSize: i ? 12 : 28 },
+      })),
+    );
+    const frame = liveLayer({
+      id: "baseline",
+      name: "Labels",
+      type: "FRAME",
+      absoluteBoundingBox: box,
+      layoutMode: "HORIZONTAL",
+      counterAxisAlignItems: "BASELINE",
+      layoutWrap,
+      children,
+    });
+    const nodes = await nodesToJSON(
+      asSelection({
+        ...frame,
+        children: children.map((child, i) => ({
+          ...liveLayer(child),
+          getStyledTextSegments: () =>
+            labels[i]
+              .getStyledTextSegments()
+              .map((run) => ({ ...run, fontSize: child.style.fontSize })),
+        })),
+      }),
+      settings,
+    );
+    const code = await convertToCode(nodes, {
+      ...settings,
+      framework: "Compose",
+    });
+    expect(code.match(/alignByBaseline\(\)/g)).toHaveLength(2);
+    expect(code).toContain("fontSize = 28.sp");
+    expect(code).toContain("fontSize = 12.sp");
+  },
+);
+
+it("retains padding when an empty Compose frame hugs its contents", async () => {
+  const frame = liveLayer({
+    id: "empty",
+    name: "Empty",
+    type: "FRAME",
+    children: [],
+    absoluteBoundingBox: box,
+    layoutMode: "HORIZONTAL",
+    layoutSizingHorizontal: "HUG",
+    layoutSizingVertical: "HUG",
+    paddingLeft: 6,
+    paddingRight: 6,
+    paddingTop: 8,
+    paddingBottom: 8,
+  });
+  const nodes = await nodesToJSON(asSelection(frame), settings);
+  expect(
+    await convertToCode(nodes, { ...settings, framework: "Compose" }),
+  ).toContain("padding(horizontal = 6.dp, vertical = 8.dp)");
+});
+
+it("keeps back and front overlays on their own sides of a hugging Compose column", async () => {
+  const tile = {
+    id: "back",
+    type: "RECTANGLE",
+    name: "Tile",
+    layoutPositioning: "ABSOLUTE",
+    absoluteBoundingBox: { ...box, x: 2 },
+  };
+  const children = [
+    tile,
+    {
+      ...tile,
+      id: "content",
+      layoutPositioning: "AUTO",
+      absoluteBoundingBox: { ...box, width: 24 },
+    },
+    { ...tile, id: "front", absoluteBoundingBox: { ...box, x: 28 } },
+  ];
+  const frame = liveLayer({
+    id: "stack",
+    name: "Stack",
+    type: "FRAME",
+    layoutMode: "VERTICAL",
+    layoutSizingHorizontal: "HUG",
+    layoutSizingVertical: "HUG",
+    children,
+    absoluteBoundingBox: box,
+  });
+  const nodes = await nodesToJSON(
+    asSelection({ ...frame, children: children.map(liveLayer) }),
+    settings,
+  );
+  const code = await convertToCode(nodes, {
+    ...settings,
+    framework: "Compose",
+  });
+  expect(code.match(/Modifier\.matchParentSize\(\)/g)).toHaveLength(2);
+  expect(code).toMatch(
+    /absoluteOffset\(x = -8\.dp[\s\S]*Column\([\s\S]*width\(24\.dp\)[\s\S]*absoluteOffset\(x = 18\.dp/,
+  );
+});
+
+it.each([
+  ["HORIZONTAL", "AUTO", "CENTER", "center"],
+  ["VERTICAL", "FIXED", "MAX", "end"],
+])(
+  "wraps %s Flutter frames with %s sizing and %s cross alignment",
+  async (
+    layoutMode,
+    primaryAxisSizingMode,
+    counterAxisAlignItems,
+    alignment,
+  ) => {
+    const child = {
+      id: "tile",
+      name: "Tile",
+      type: "RECTANGLE",
+      absoluteBoundingBox: { ...box, width: 28, height: 18 },
+      layoutSizingVertical: "FILL",
+      layoutSizingHorizontal: "FILL",
+    };
+    const frame = liveLayer({
+      id: "frame",
+      name: "Flow",
+      type: "FRAME",
+      absoluteBoundingBox: box,
+      layoutMode,
+      primaryAxisSizingMode,
+      layoutWrap: "WRAP",
+      itemSpacing: 6,
+      counterAxisSpacing: null,
+      counterAxisAlignItems,
+      children: [child],
+    });
+    const nodes = await nodesToJSON(
+      asSelection({ ...frame, children: [liveLayer(child)] }),
+      settings,
+    );
+    const dart = await convertToCode(nodes, {
+      ...settings,
+      framework: "Flutter",
+    });
+    expect(dart).toContain("Wrap(");
+    expect(dart.includes("direction: Axis.vertical")).toBe(
+      layoutMode === "VERTICAL",
+    );
+    expect(dart).toContain(
+      `crossAxisAlignment: WrapCrossAlignment.${alignment}`,
+    );
+    expect(dart).toContain("runSpacing: 6");
+    expect(dart).toContain("width: 28");
+    expect(dart).toContain("height: 18");
+    expect(dart).not.toContain("double.infinity");
+    expect(dart).not.toContain("Expanded(");
+  },
+);
+
+it.each([
+  [
+    "HORIZONTAL",
+    "WRAP",
+    "CENTER",
+    "SPACE_BETWEEN",
+    "horizontal",
+    "center",
+    "between",
+  ],
+  ["VERTICAL", "WRAP", "MAX", "AUTO", "vertical", "end", "end"],
+  [
+    "HORIZONTAL",
+    "NO_WRAP",
+    "SPACE_AROUND",
+    "AUTO",
+    "horizontal",
+    "around",
+    "end",
+  ],
+  [
+    "HORIZONTAL",
+    "NO_WRAP",
+    "SPACE_EVENLY",
+    "AUTO",
+    "horizontal",
+    "evenly",
+    "end",
+  ],
+])(
+  "preserves %s %s %s distribution in SwiftUI",
+  async (
+    layoutMode,
+    layoutWrap,
+    primaryAxisAlignItems,
+    counterAxisAlignContent,
+    axis,
+    distribution,
+    runDistribution,
+  ) => {
+    const horizontal = layoutMode === "HORIZONTAL";
+    const tile = {
+      id: "tile",
+      name: "Tile",
+      type: "RECTANGLE",
+      absoluteBoundingBox: box,
+      layoutSizingHorizontal: horizontal ? "FILL" : "FIXED",
+      layoutSizingVertical: horizontal ? "FIXED" : "FILL",
+      minWidth: 20,
+      minHeight: 20,
+      maxWidth: 80,
+      maxHeight: 80,
+    };
+    const children = [
+      tile,
+      { ...tile, id: "badge", layoutPositioning: "ABSOLUTE" },
+    ];
+    const frame = liveLayer({
+      id: "wrap",
+      name: "Wrap",
+      type: "FRAME",
+      absoluteBoundingBox: box,
+      layoutMode,
+      layoutWrap,
+      itemSpacing: 7,
+      counterAxisSpacing: 13,
+      primaryAxisAlignItems,
+      counterAxisAlignItems: "MAX",
+      counterAxisAlignContent,
+      children,
+    });
+    const nodes = await nodesToJSON(
+      asSelection({ ...frame, children: children.map(liveLayer) }),
+      settings,
+    );
+    for (const swiftUIGenerationMode of [
+      "struct",
+      "snippet",
+      "preview",
+    ] as const) {
+      const code = await convertToCode(nodes, {
+        ...settings,
+        framework: "SwiftUI",
+        swiftUIGenerationMode,
+      });
+      expect(code.match(/struct FigmaFlowLayout: Layout/g)).toHaveLength(1);
+      expect(code).toContain("axis: ." + axis);
+      expect(code).toContain("distribution: ." + distribution);
+      expect(code).toContain("runDistribution: ." + runDistribution);
+      expect(code).toContain("wraps: " + (layoutWrap === "WRAP"));
+      expect(code).toContain("minimum: 20, maximum: 80");
+      expect(code.match(/\.layoutValue\(/g)).toHaveLength(1);
+      expect(code).toContain(".overlay(");
+      expect(code).not.toContain("Spacer(");
+    }
+  },
+);
+
+it.each([
+  ["SPACE_AROUND", "FIXED", 4],
+  ["SPACE_EVENLY", "FIXED", 3],
+  ["SPACE_EVENLY", "HUG", 0],
+] as const)(
+  "uses native SwiftUI stack spacing for %s inside a %s frame",
+  async (primaryAxisAlignItems, layoutSizingVertical, count) => {
+    const tile = {
+      id: "one",
+      name: "Tile",
+      type: "RECTANGLE",
+      absoluteBoundingBox: box,
+    };
+    const children = [tile, { ...tile, id: "two" }];
+    const frame = liveLayer({
+      id: "column",
+      name: "Column",
+      type: "FRAME",
+      layoutMode: "VERTICAL",
+      layoutSizingVertical,
+      absoluteBoundingBox: box,
+      children,
+      primaryAxisAlignItems,
+      itemSpacing: 9,
+      counterAxisAlignItems: "BASELINE",
+    });
+    const nodes = await nodesToJSON(
+      asSelection({ ...frame, children: children.map(liveLayer) }),
+      settings,
+    );
+    const swift = await convertToCode(nodes, {
+      ...settings,
+      framework: "SwiftUI",
+    });
+    expect(swift).toContain("VStack(alignment: .leading, spacing: 0)");
+    expect(swift.match(/Spacer\(minLength: 0\)/g) ?? []).toHaveLength(count);
+    expect(swift).not.toContain("FigmaFlowLayout");
   },
 );

@@ -65,8 +65,13 @@ export const getWrapRunAlignment = (node: NormalizedAutoLayout): string => {
   }
 };
 
-export function usesFlutterWrap(
-  node: Pick<NormalizedAutoLayout, "layoutWrap" | "primaryAxisSizingMode">,
-) {
-  return node.layoutWrap === "WRAP" && node.primaryAxisSizingMode === "FIXED";
+export function getWrapCrossAxisAlignment(node: NormalizedAutoLayout): string {
+  switch (node.counterAxisAlignItems) {
+    case "CENTER":
+      return "WrapCrossAlignment.center";
+    case "MAX":
+      return "WrapCrossAlignment.end";
+    default:
+      return "WrapCrossAlignment.start";
+  }
 }

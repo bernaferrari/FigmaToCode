@@ -38,73 +38,21 @@ export const composeVisibility = (
   return child;
 };
 
-/**
- * Handles rotation transformations for Jetpack Compose
- * Maps to Modifier.rotate() in Compose
- * Converts angles from degrees to the format expected by Compose
- */
 export const composeRotation = (
   node: NormalizedNode,
   child: string,
 ): string => {
-  if (
-    node.rotation !== undefined &&
-    child !== "" &&
-    Math.round(node.rotation) !== 0
-  ) {
-    const totalRotation = (node.rotation || 0) + (node.cumulativeRotation || 0);
-
-    if (Math.round(totalRotation) === 0) {
-      return child;
+  // Figma's local axes rotate around the layer origin. Compose angles run clockwise.
+  const degrees = numberToFixedString(
+    -((node.rotation ?? 0) + (node.cumulativeRotation ?? 0)),
+  );
+  if (Number(degrees) === 0 || !child) return child;
+  return `Box(
+    modifier = Modifier.graphicsLayer {
+        rotationZ = ${degrees}f
+        transformOrigin = TransformOrigin(0f, 0f)
     }
-
-    const rotationDegrees = numberToFixedString(totalRotation);
-    return `Box(
-    modifier = Modifier.rotate(${rotationDegrees}f)
 ) {
     ${child}
 }`;
-  }
-  return child;
-};
-
-/**
- * Combines multiple blend transformations into a single modifier chain
- * This is more efficient than nesting multiple Box composables
- */
-export const composeBlendModifiers = (
-  node: NormalizedNode,
-  child: string,
-): string => {
-  const modifiers: string[] = [];
-
-  // Add opacity modifier
-  if (node.opacity !== undefined && node.opacity !== 1) {
-    const opacity = numberToFixedString(node.opacity);
-    modifiers.push(`alpha(${opacity}f)`);
-  }
-
-  // Add visibility modifier (using alpha for invisible elements)
-  if (node.visible !== undefined && !node.visible) {
-    modifiers.push(`alpha(0f)`);
-  }
-
-  // Add rotation modifier
-  const totalRotation = (node.rotation || 0) + (node.cumulativeRotation || 0);
-  if (Math.round(totalRotation) !== 0) {
-    const rotationDegrees = numberToFixedString(totalRotation);
-    modifiers.push(`rotate(${rotationDegrees}f)`);
-  }
-
-  // If we have modifiers, wrap in Box with combined modifier chain
-  if (modifiers.length > 0 && child !== "") {
-    const modifierChain = `Modifier.${modifiers.join(".")}`;
-    return `Box(
-    modifier = ${modifierChain}
-) {
-    ${child}
-}`;
-  }
-
-  return child;
 };

@@ -40,3 +40,11 @@ export function textRunLineHeight(
     ? Math.round(node.lineHeightPx)
     : undefined;
 }
+
+export function textLineLimit(node: NormalizedNode<"TEXT">) {
+  return node.textTruncation !== "DISABLED" &&
+    node.maxLines &&
+    node.maxLines > 0
+    ? node.maxLines
+    : undefined;
+}

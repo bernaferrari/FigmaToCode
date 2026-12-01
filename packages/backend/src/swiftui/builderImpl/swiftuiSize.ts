@@ -1,39 +1,30 @@
+import type { SizeValue } from "types";
 import type { NormalizedNode } from "../../normalizedNode";
 import { nativeNodeSize } from "../../common/nodeWidthHeight";
 import { numberToFixedString } from "../../common/numToAutoFixed";
 
-export const swiftuiSize = (
-  node: NormalizedNode,
-): { width: string; height: string; constraints: string[] } => {
-  const size = nativeNodeSize(node);
-
-  const constraintProps: string[] = [];
-  let width = "";
-  let height = "";
-
-  // Handle width and height
-  if (typeof size.width === "number") {
-    width = `width: ${numberToFixedString(size.width)}`;
+export function swiftuiSize(node: NormalizedNode) {
+  const { width, height } = nativeNodeSize(node);
+  const fixed: string[] = [];
+  const flexible: string[] = [];
+  function dimension(
+    axis: "width" | "height",
+    value: SizeValue,
+    min: number | null,
+    max: number | null,
+  ) {
+    if (typeof value === "number") {
+      // An outer flexible frame cannot resize an inner fixed frame in SwiftUI.
+      const bounded = Math.max(min ?? 0, Math.min(value, max ?? Infinity));
+      fixed.push(`${axis}: ${numberToFixedString(bounded)}`);
+      return;
+    }
+    const label = axis === "width" ? "Width" : "Height";
+    if (min != null) flexible.push(`min${label}: ${numberToFixedString(min)}`);
+    if (max != null) flexible.push(`max${label}: ${numberToFixedString(max)}`);
+    else if (value === "fill") flexible.push(`max${label}: .infinity`);
   }
-  if (typeof size.height === "number") {
-    height = `height: ${numberToFixedString(size.height)}`;
-  }
-
-  // Swift requires the frame labels in this order, including when an axis fills.
-  if (node.minWidth != null)
-    constraintProps.push(`minWidth: ${numberToFixedString(node.minWidth)}`);
-  if (node.maxWidth != null)
-    constraintProps.push(`maxWidth: ${numberToFixedString(node.maxWidth)}`);
-  else if (size.width === "fill") constraintProps.push("maxWidth: .infinity");
-  if (node.minHeight != null)
-    constraintProps.push(`minHeight: ${numberToFixedString(node.minHeight)}`);
-  if (node.maxHeight != null)
-    constraintProps.push(`maxHeight: ${numberToFixedString(node.maxHeight)}`);
-  else if (size.height === "fill") constraintProps.push("maxHeight: .infinity");
-
-  return {
-    width,
-    height,
-    constraints: constraintProps,
-  };
-};
+  dimension("width", width, node.minWidth, node.maxWidth);
+  dimension("height", height, node.minHeight, node.maxHeight);
+  return { fixed, flexible };
+}

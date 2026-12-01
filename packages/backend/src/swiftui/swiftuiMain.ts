@@ -17,7 +17,15 @@ import { getPlaceholderImage } from "../common/images";
 
 import { swiftuiGrid, swiftGridLayoutSource } from "./swiftuiGrid";
 
+import {
+  needsSwiftFlow,
+  swiftFlowChild,
+  swiftFlowLayoutSource,
+  swiftuiFlow,
+} from "./swiftuiFlow";
+
 type RenderContext = {
+  usesFlow: boolean;
   settings: PluginSettings;
   textStyles: string[];
   usesGrid: boolean;
@@ -25,7 +33,9 @@ type RenderContext = {
 };
 
 const getStructTemplate = (name: string, injectCode: string): string =>
-  `struct ${name}: View {
+  `import SwiftUI
+
+struct ${name}: View {
   var body: some View {
     ${indentString(injectCode, 4).trimStart()};
   }
@@ -55,6 +65,7 @@ export const swiftuiMain = (
     settings,
     textStyles,
     usesGrid: false,
+    usesFlow: false,
     usesLineHeight: false,
   };
   const result = swiftuiWidgetGenerator(context, sceneNode, 0);
@@ -62,6 +73,7 @@ export const swiftuiMain = (
   if (context.usesLineHeight) textStyles.push(swiftLineHeightSource);
   const helpers = [
     context.usesGrid && swiftGridLayoutSource,
+    context.usesFlow && swiftFlowLayoutSource,
     context.usesLineHeight && swiftLineHeightSource,
   ].filter((source): source is string => typeof source === "string");
   const helper = helpers.map((source) => "\n\nprivate " + source).join("");
@@ -266,6 +278,8 @@ const swiftuiFrame = (
     );
   }
   if (node.layoutMode === "HORIZONTAL" || node.layoutMode === "VERTICAL") {
+    const customFlow = needsSwiftFlow(node);
+    context.usesFlow ||= customFlow;
     const flow: string[] = [],
       overlays: string[] = [];
     for (const child of getVisibleNodes(node.children)) {
@@ -285,14 +299,17 @@ const swiftuiFrame = (
           );
       } else {
         const view = swiftuiWidgetGenerator(context, [child], indentLevel + 1);
-        if (view) flow.push(view);
+        if (view)
+          flow.push(
+            customFlow
+              ? swiftFlowChild(child, node.layoutMode === "HORIZONTAL", view)
+              : view,
+          );
       }
     }
-    const separator =
-      node.primaryAxisAlignItems === "SPACE_BETWEEN"
-        ? "\nSpacer(minLength: 0)\n"
-        : "\n";
-    const stack = createDirectionalStack(flow.join(separator), node);
+    const stack = customFlow
+      ? swiftuiFlow(node, flow)
+      : createDirectionalStack(stackChildren(flow, node), node);
     const floating = overlays.length
       ? generateSwiftViewCode(
           "ZStack",
@@ -312,6 +329,32 @@ const swiftuiFrame = (
   );
 };
 
+function stackChildren(children: string[], node: NormalizedFrame): string {
+  const spacer = "Spacer(minLength: 0)";
+  if (!children.length) return "";
+  const mainSizing =
+    node.layoutMode === "HORIZONTAL"
+      ? node.layoutSizingHorizontal
+      : node.layoutSizingVertical;
+  // Spacers would expand a hugging frame to the width or height offered by its parent.
+  if (mainSizing === "HUG") return children.join("\n");
+  switch (node.primaryAxisAlignItems) {
+    case "SPACE_BETWEEN":
+      return children.join(`\n${spacer}\n`);
+    case "SPACE_AROUND":
+    case "SPACE_EVENLY": {
+      // Around leaves half as much space at the edges as between adjacent items.
+      const gap =
+        node.primaryAxisAlignItems === "SPACE_AROUND"
+          ? spacer + "\n" + spacer
+          : spacer;
+      return [spacer, children.join(`\n${gap}\n`), spacer].join("\n");
+    }
+    default:
+      return children.join("\n");
+  }
+}
+
 const createDirectionalStack = (
   children: string,
   inferredAutoLayout: NormalizedAutoLayout,
@@ -321,10 +364,9 @@ const createDirectionalStack = (
       inferredAutoLayout.layoutMode === "HORIZONTAL" ? "HStack" : "VStack",
       {
         alignment: getLayoutAlignment(inferredAutoLayout),
-        spacing:
-          inferredAutoLayout.primaryAxisAlignItems === "SPACE_BETWEEN"
-            ? 0
-            : getSpacing(inferredAutoLayout),
+        spacing: inferredAutoLayout.primaryAxisAlignItems?.startsWith("SPACE_")
+          ? 0
+          : (inferredAutoLayout.itemSpacing ?? 0),
       },
       children,
     );
@@ -344,14 +386,12 @@ const getLayoutAlignment = (
         ? ".trailing"
         : ".bottom";
     case "BASELINE":
-      return ".firstTextBaseline";
+      return inferredAutoLayout.layoutMode === "HORIZONTAL"
+        ? ".firstTextBaseline"
+        : ".leading";
     case "CENTER":
       return "";
   }
-};
-
-const getSpacing = (inferredAutoLayout: NormalizedAutoLayout): number => {
-  return inferredAutoLayout.itemSpacing ?? 0;
 };
 
 export const generateSwiftViewCode = (
