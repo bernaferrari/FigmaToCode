@@ -1,15 +1,18 @@
+import { formatStyleAttribute } from "../common/commonFormatAttributes";
+import {
+  generateStyledComponents,
+  getReactComponentName,
+  getCollectedCSS,
+  type CSSCollection,
+  type HtmlRenderContext,
+} from "./htmlStyles";
+import type { NormalizedNode, NormalizedFrame } from "../normalizedNode";
 import { indentString } from "../common/indentString";
 import { HtmlTextBuilder } from "./htmlTextBuilder";
 import { HtmlDefaultBuilder } from "./htmlDefaultBuilder";
 import { htmlAutoLayoutProps } from "./builderImpl/htmlAutoLayout";
 import { formatWithJSX } from "../common/parseJSX";
-import {
-  PluginSettings,
-  HTMLPreview,
-  AltNode,
-  HTMLSettings,
-  ExportableNode,
-} from "types";
+import { PluginSettings, HTMLPreview } from "types";
 import { renderAndAttachSVG } from "../altNodes/altNodeUtils";
 import { getVisibleNodes } from "../common/nodeVisibility";
 import {
@@ -21,14 +24,11 @@ import { addWarning } from "../common/commonConversionWarnings";
 
 const selfClosingTags = ["img"];
 
-export let isPreviewGlobal = false;
-
-let previousExecutionCache: { style: string; text: string }[];
-
 // Define better type for the output
 export interface HtmlOutput {
   html: string;
   css?: string;
+  textStyles: string;
 }
 
 // Define HTML generation modes for better type safety
@@ -38,224 +38,18 @@ export type HtmlGenerationMode =
   | "styled-components"
   | "svelte";
 
-// CSS Collection for external stylesheet or styled-components
-interface CSSCollection {
-  [className: string]: {
-    styles: string[];
-    nodeType?: string;
-    element?: string; // Base HTML element to use
-    componentName: string; // Required for type safety, only used in styled-components mode
-  };
-}
-
-export let cssCollection: CSSCollection = {};
-
-// Instance counters for class name generation - we keep this but primarily as a fallback
-const classNameCounters: Map<string, number> = new Map();
-
-// Generate a class name - prefer direct uniqueId, but fall back to counter-based if needed
-export function generateUniqueClassName(prefix = "figma"): string {
-  // Sanitize the prefix to ensure valid CSS class
-  const sanitizedPrefix =
-    prefix.replace(/[^a-zA-Z0-9_-]/g, "").replace(/^[0-9_-]/, "f") || // Ensure it doesn't start with a number or special char
-    "figma";
-
-  // Most of the time, we'll just use the prefix directly as it's pre-generated to be unique
-  // But keep the counter logic as a fallback
-  const count = classNameCounters.get(sanitizedPrefix) || 0;
-  classNameCounters.set(sanitizedPrefix, count + 1);
-
-  // Only add suffix if this isn't the first instance
-  return count === 0
-    ? sanitizedPrefix
-    : `${sanitizedPrefix}_${count.toString().padStart(2, "0")}`;
-}
-
-// Reset all class name counters - call this at the start of processing
-export function resetClassNameCounters(): void {
-  classNameCounters.clear();
-}
-
-// Convert styles to CSS format
-export function stylesToCSS(styles: string[], isJSX: boolean): string[] {
-  return styles
-    .map((style) => {
-      // Skip empty styles
-      if (!style.trim()) return "";
-
-      // Handle JSX format if needed
-      if (isJSX) {
-        return style.replace(/^([a-zA-Z0-9]+):/, (match, prop) => {
-          // Convert camelCase to kebab-case for CSS
-          return (
-            prop
-              .replace(/([a-z0-9]|(?=[A-Z]))([A-Z])/g, "$1-$2")
-              .toLowerCase() + ":"
-          );
-        });
-      }
-      return style;
-    })
-    .filter(Boolean); // Remove empty entries
-}
-
-// Get proper component name from node info
-export function getComponentName(
-  nodeName: string | undefined,
-  className: string,
-  nodeType: string,
-): string {
-  // Start with Styled prefix
-  let name = "Styled";
-
-  // Try to use node name first
-  if (nodeName && nodeName.length > 0) {
-    // Clean up the node name and capitalize first letter
-    const cleanName = nodeName
-      .replace(/[^a-zA-Z0-9]/g, "")
-      .replace(/^[a-z]/, (match) => match.toUpperCase());
-
-    name += cleanName || nodeType.charAt(0).toUpperCase() + nodeType.slice(1);
-  }
-  // Fall back to className if provided
-  else if (className) {
-    const parts = className.split("-");
-    if (parts.length > 0 && parts[0]) {
-      name += parts[0].charAt(0).toUpperCase() + parts[0].slice(1);
-    } else {
-      name += nodeType.charAt(0).toUpperCase() + nodeType.slice(1);
-    }
-  }
-  // Last resort
-  else {
-    name += nodeType.charAt(0).toUpperCase() + nodeType.slice(1);
-  }
-
-  return name;
-}
-
-// Get the collected CSS as a string with improved formatting
-export function getCollectedCSS(): string {
-  if (Object.keys(cssCollection).length === 0) {
-    return "";
-  }
-
-  return Object.entries(cssCollection)
-    .map(([className, { styles }]) => {
-      if (!styles.length) return "";
-      return `.${className} {\n  ${styles.join(";\n  ")}${styles.length ? ";" : ""}\n}`;
-    })
-    .filter(Boolean)
-    .join("\n\n");
-}
-
-// Generate styled-components with improved naming and formatting
-export function generateStyledComponents(): string {
-  const components: string[] = [];
-
-  Object.entries(cssCollection).forEach(
-    ([, { styles, componentName, element, nodeType }]) => {
-      // Skip if no styles
-      if (!styles.length) return;
-
-      // Determine base HTML element - defaults to div
-      const baseElement = element || (nodeType === "TEXT" ? "p" : "div");
-
-      const styledComponent = `const ${componentName} = styled.${baseElement}\`
-  ${styles.join(";\n  ")}${styles.length ? ";" : ""}
-\`;`;
-
-      components.push(styledComponent);
-    },
-  );
-
-  if (components.length === 0) {
-    return "";
-  }
-
-  return `${components.join("\n\n")}`;
-}
-
-// Get a valid React component name from a layer name
-export function getReactComponentName(node: any): string {
-  // Use uniqueName if available, otherwise use name
-  const name: string = node?.uniqueName || node?.name;
-
-  // Default name if nothing valid is provided
-  if (!name || name.trim() === "") {
-    return "App";
-  }
-
-  // Convert to PascalCase
-  let componentName = name
-    .replace(/[^a-zA-Z0-9_]/g, " ") // Replace non-alphanumeric chars with spaces
-    .split(/\s+/) // Split by spaces
-    .map((part) =>
-      part ? part.charAt(0).toUpperCase() + part.slice(1).toLowerCase() : "",
-    )
-    .join("");
-
-  // Ensure it starts with uppercase letter (React component convention)
-  componentName =
-    componentName.charAt(0).toUpperCase() + componentName.slice(1);
-
-  // Ensure it's a valid identifier - if it starts with a number, prefix with 'Component'
-  if (/^[0-9]/.test(componentName)) {
-    componentName = "Component" + componentName;
-  }
-
-  // If we ended up with nothing valid, use the default
-  return componentName || "App";
-}
-
-// Get a Svelte-friendly component name
-export function getSvelteElementName(
-  elementType: string,
-  nodeName?: string,
-): string {
-  // For Svelte, use semantic element names where possible
-  if (elementType === "TEXT" || elementType === "p") {
-    return "p";
-  } else if (elementType === "img" || elementType === "IMAGE") {
-    return "img";
-  } else if (
-    nodeName &&
-    (nodeName.toLowerCase().includes("button") ||
-      nodeName.toLowerCase().includes("btn"))
-  ) {
-    return "button";
-  } else if (nodeName && nodeName.toLowerCase().includes("link")) {
-    return "a";
-  } else {
-    return "div"; // Default element
-  }
-}
-
-// Generate semantic class names for Svelte
-export function getSvelteClassName(prefix?: string, nodeType?: string): string {
-  if (!prefix) {
-    return nodeType?.toLowerCase() || "element";
-  }
-
-  // Clean and format the prefix
-  return prefix
-    .replace(/[^a-zA-Z0-9_-]/g, "-")
-    .replace(/-{2,}/g, "-") // Replace multiple hyphens with a single one
-    .replace(/^-+|-+$/g, "") // Remove leading/trailing hyphens
-    .toLowerCase();
-}
-
 // Generate component code based on the specified mode
 function generateComponentCode(
   html: string,
-  sceneNode: Array<SceneNode>,
+  sceneNode: Array<NormalizedNode>,
   mode: HtmlGenerationMode,
+  cssCollection: CSSCollection,
 ): string {
   switch (mode) {
     case "styled-components":
-      return generateReactComponent(html, sceneNode);
+      return generateReactComponent(html, sceneNode, cssCollection);
     case "svelte":
-      return generateSvelteComponent(html);
+      return generateSvelteComponent(html, cssCollection);
     case "html":
     case "jsx":
     default:
@@ -266,11 +60,13 @@ function generateComponentCode(
 // Generate React component from HTML, with optional styled-components
 function generateReactComponent(
   html: string,
-  sceneNode: Array<SceneNode>,
+  sceneNode: Array<NormalizedNode>,
+  cssCollection: CSSCollection,
 ): string {
-  const styledComponentsCode = generateStyledComponents();
+  const styledComponentsCode = generateStyledComponents(cssCollection);
 
   const componentName = getReactComponentName(sceneNode[0]);
+  const body = sceneNode.length === 1 ? html : `<>\n${html}\n</>`;
 
   const imports = [
     'import React from "react";',
@@ -282,13 +78,16 @@ ${styledComponentsCode ? `\n${styledComponentsCode}` : ""}
 
 export const ${componentName} = () => {
   return (
-${indentString(html, 4)}
+${indentString(body, 4)}
   );
 };`;
 }
 
 // Generate Svelte component from the collected styles and HTML
-function generateSvelteComponent(html: string): string {
+function generateSvelteComponent(
+  html: string,
+  cssCollection: CSSCollection,
+): string {
   // Build CSS classes similar to styled-components but for Svelte
   const cssRules: string[] = [];
 
@@ -309,46 +108,42 @@ ${cssRules.join("\n\n")}
 }
 
 export const htmlMain = async (
-  sceneNode: Array<SceneNode>,
+  sceneNode: Array<NormalizedNode>,
   settings: PluginSettings,
   isPreview: boolean = false,
 ): Promise<HtmlOutput> => {
-  isPreviewGlobal = isPreview;
-  previousExecutionCache = [];
-  cssCollection = {};
-  resetClassNameCounters(); // Reset counters for each new generation
-
-  let htmlContent = await htmlWidgetGenerator(sceneNode, settings);
-
+  const context: HtmlRenderContext = {
+    ...settings,
+    preview: isPreview,
+    segments: [],
+    cssCollection: Object.create(null),
+    classNameCounters: new Map(),
+    componentNameCounters: new Map([[getReactComponentName(sceneNode[0]), 0]]),
+  };
+  let htmlContent = await htmlWidgetGenerator(sceneNode, context);
   // remove the initial \n that is made in Container.
   if (htmlContent.length > 0 && htmlContent.startsWith("\n")) {
     htmlContent = htmlContent.slice(1, htmlContent.length);
   }
 
-  // Always return an object with html property
-  const output: HtmlOutput = { html: htmlContent };
-
-  // Handle different HTML generation modes
-  const mode = settings.htmlGenerationMode || "html";
-
-  if (mode !== "html") {
-    // Generate component code for non-html modes
-    output.html = generateComponentCode(htmlContent, sceneNode, mode);
-
-    // For svelte mode, we don't need separate CSS as it's included in the component
-    if (mode === "svelte" && Object.keys(cssCollection).length > 0) {
-      // CSS is already included in the Svelte component
-    }
-  } else if (Object.keys(cssCollection).length > 0) {
-    // For plain HTML with CSS, include CSS separately
-    output.css = getCollectedCSS();
-  }
-
-  return output;
+  const mode = settings.htmlGenerationMode;
+  const html = generateComponentCode(
+    htmlContent,
+    sceneNode,
+    mode,
+    context.cssCollection,
+  );
+  return {
+    html,
+    textStyles: formatTextStyles(context),
+    ...(mode === "html" && Object.keys(context.cssCollection).length
+      ? { css: getCollectedCSS(context.cssCollection) }
+      : {}),
+  };
 };
 
 export const generateHTMLPreview = async (
-  nodes: SceneNode[],
+  nodes: NormalizedNode[],
   settings: PluginSettings,
 ): Promise<HTMLPreview> => {
   let result = await htmlMain(
@@ -374,8 +169,8 @@ export const generateHTMLPreview = async (
 };
 
 const htmlWidgetGenerator = async (
-  sceneNode: ReadonlyArray<SceneNode>,
-  settings: HTMLSettings,
+  sceneNode: ReadonlyArray<NormalizedNode>,
+  settings: HtmlRenderContext,
 ): Promise<string> => {
   // filter non visible nodes. This is necessary at this step because conversion already happened.
   const promiseOfConvertedCode = getVisibleNodes(sceneNode).map(
@@ -385,51 +180,57 @@ const htmlWidgetGenerator = async (
   return code;
 };
 
-const convertNode = (settings: HTMLSettings) => async (node: SceneNode) => {
-  if (settings.embedVectors && (node as any).canBeFlattened) {
-    const altNode = await renderAndAttachSVG(node);
-    if (altNode.svg) {
-      return htmlWrapSVG(altNode, settings);
-    }
-  }
-
-  switch ((node as any).type) {
-    case "RECTANGLE":
-    case "ELLIPSE":
-      return await htmlContainer(node, "", [], settings);
-    case "GROUP":
-      return await htmlGroup(node, settings);
-    case "FRAME":
-    case "COMPONENT":
-    case "INSTANCE":
-    case "COMPONENT_SET":
-    case "SLOT":
-      return await htmlFrame(node, settings);
-    case "SECTION":
-      return await htmlSection(node, settings);
-    case "TEXT":
-      return htmlText(node, settings);
-    case "LINE":
-      return htmlLine(node, settings);
-    case "VECTOR":
-      if (!settings.embedVectors && !isPreviewGlobal) {
-        addWarning("Vector is not supported");
+const convertNode =
+  (settings: HtmlRenderContext) => async (node: NormalizedNode) => {
+    if (settings.embedVectors && node.canBeFlattened) {
+      const altNode = await renderAndAttachSVG(node);
+      if (altNode.svg) {
+        return htmlWrapSVG(altNode, settings);
       }
-      return await htmlContainer(
-        { ...node, type: "RECTANGLE" } as any,
-        "",
-        [],
-        settings,
-      );
-    default:
-      addWarning(`${node.type} node is not supported`);
-      return "";
-  }
-};
+    }
+
+    switch (node.type) {
+      case "RECTANGLE":
+      case "ELLIPSE":
+        return await htmlContainer(node, "", [], settings);
+      case "GROUP":
+        return htmlContainer(
+          node,
+          await htmlWidgetGenerator(node.children, settings),
+          [],
+          settings,
+        );
+      case "FRAME":
+      case "COMPONENT":
+      case "INSTANCE":
+      case "COMPONENT_SET":
+      case "SLOT":
+        return await htmlFrame(node, settings);
+      case "SECTION":
+        return await htmlSection(node, settings);
+      case "TEXT":
+        return htmlText(node, settings);
+      case "LINE":
+        return htmlLine(node, settings);
+      case "VECTOR":
+        if (!settings.embedVectors && !settings.preview) {
+          addWarning("Vector is not supported");
+        }
+        return await htmlContainer(
+          { ...node, type: "RECTANGLE" } as any,
+          "",
+          [],
+          settings,
+        );
+      default:
+        addWarning(`${node.type} node is not supported`);
+        return "";
+    }
+  };
 
 const htmlWrapSVG = (
-  node: AltNode<SceneNode>,
-  settings: HTMLSettings,
+  node: NormalizedNode,
+  settings: HtmlRenderContext,
 ): string => {
   if (node.svg === "") return "";
 
@@ -444,31 +245,11 @@ const htmlWrapSVG = (
   return `\n<div${builder.build()}>\n${indentString(node.svg ?? "")}</div>`;
 };
 
-const htmlGroup = async (
-  node: GroupNode,
-  settings: HTMLSettings,
-): Promise<string> => {
-  // ignore the view when size is zero or less
-  // while technically it shouldn't get less than 0, due to rounding errors,
-  // it can get to values like: -0.000004196293048153166
-  // also ignore if there are no children inside, which makes no sense
-  if (node.width < 0 || node.height <= 0 || node.children.length === 0) {
-    return "";
-  }
-
-  // this needs to be called after CustomNode because widthHeight depends on it
-  const builder = new HtmlDefaultBuilder(node, settings).commonPositionStyles();
-
-  if (builder.styles) {
-    const attr = builder.build();
-    const generator = await htmlWidgetGenerator(node.children, settings);
-    return `\n<div${attr}>${indentString(generator)}\n</div>`;
-  }
-  return await htmlWidgetGenerator(node.children, settings);
-};
-
 // For htmlText and htmlContainer, use the htmlGenerationMode to determine styling approach
-const htmlText = (node: TextNode, settings: HTMLSettings): string => {
+const htmlText = (
+  node: NormalizedNode<"TEXT">,
+  settings: HtmlRenderContext,
+): string => {
   let layoutBuilder = new HtmlTextBuilder(node, settings)
     .commonPositionStyles()
     .textTrim()
@@ -476,7 +257,7 @@ const htmlText = (node: TextNode, settings: HTMLSettings): string => {
     .textAlignVertical();
 
   const styledHtml = layoutBuilder.getTextSegments(node);
-  previousExecutionCache.push(...styledHtml);
+  settings.segments.push(...styledHtml);
 
   const mode = settings.htmlGenerationMode || "html";
 
@@ -486,7 +267,8 @@ const htmlText = (node: TextNode, settings: HTMLSettings): string => {
     layoutBuilder.build();
 
     const wrapperComponentName =
-      cssCollection[layoutBuilder.cssClassName!]?.componentName || "div";
+      settings.cssCollection[layoutBuilder.cssClassName!]?.componentName ||
+      "div";
 
     const content = styledHtml
       .map((style) => {
@@ -546,7 +328,7 @@ const htmlText = (node: TextNode, settings: HTMLSettings): string => {
           return `<span class="${style.className}">${style.text}</span>`;
         }
 
-        return `<${tag} style="${style.style}">${style.text}</${tag}>`;
+        return `<${tag}${formatStyleAttribute([style.style], mode === "jsx")}>${style.text}</${tag}>`;
       })
       .join("");
   }
@@ -556,12 +338,12 @@ const htmlText = (node: TextNode, settings: HTMLSettings): string => {
 };
 
 const htmlFrame = async (
-  node: SceneNode & BaseFrameMixin,
-  settings: HTMLSettings,
+  node: NormalizedFrame,
+  settings: HtmlRenderContext,
 ): Promise<string> => {
   const childrenStr = await htmlWidgetGenerator(node.children, settings);
 
-  if (node.layoutMode !== "NONE") {
+  if (node.layoutMode === "HORIZONTAL" || node.layoutMode === "VERTICAL") {
     const rowColumn = htmlAutoLayoutProps(node, settings);
     return await htmlContainer(node, childrenStr, rowColumn, settings);
   }
@@ -574,15 +356,10 @@ const htmlFrame = async (
 // properties named propSomething always take care of ","
 // sometimes a property might not exist, so it doesn't add ","
 const htmlContainer = async (
-  node: SceneNode &
-    SceneNodeMixin &
-    BlendMixin &
-    LayoutMixin &
-    GeometryMixin &
-    MinimalBlendMixin,
+  node: NormalizedNode,
   children: string,
   additionalStyles: string[] = [],
-  settings: HTMLSettings,
+  settings: HtmlRenderContext,
 ): Promise<string> => {
   // ignore the view when size is zero or less
   if (node.width <= 0 || node.height <= 0) {
@@ -598,7 +375,6 @@ const htmlContainer = async (
     let src = "";
 
     if (nodeHasImageFill(node)) {
-      const altNode = node as AltNode<ExportableNode>;
       const hasChildren = "children" in node && node.children.length > 0;
       let imgUrl = "";
 
@@ -606,7 +382,7 @@ const htmlContainer = async (
         settings.embedImages &&
         (settings as PluginSettings).framework === "HTML"
       ) {
-        imgUrl = (await exportNodeAsBase64PNG(altNode, hasChildren)) ?? "";
+        imgUrl = (await exportNodeAsBase64PNG(node, hasChildren)) ?? "";
       } else {
         imgUrl = getPlaceholderImage(
           node.width,
@@ -630,12 +406,13 @@ const htmlContainer = async (
       }
     }
 
-    const build = builder.build(additionalStyles);
+    const build = builder.build(additionalStyles, tag);
     const mode = settings.htmlGenerationMode || "html";
 
     // For styled-components mode
     if (mode === "styled-components" && builder.cssClassName) {
-      const componentName = cssCollection[builder.cssClassName].componentName;
+      const componentName =
+        settings.cssCollection[builder.cssClassName]?.componentName;
 
       if (componentName) {
         if (children) {
@@ -664,8 +441,8 @@ const htmlContainer = async (
 };
 
 const htmlSection = async (
-  node: SectionNode,
-  settings: HTMLSettings,
+  node: NormalizedNode<"SECTION">,
+  settings: HtmlRenderContext,
 ): Promise<string> => {
   const childrenStr = await htmlWidgetGenerator(node.children, settings);
   const builder = new HtmlDefaultBuilder(node, settings)
@@ -680,7 +457,10 @@ const htmlSection = async (
   }
 };
 
-const htmlLine = (node: LineNode, settings: HTMLSettings): string => {
+const htmlLine = (
+  node: NormalizedNode<"LINE">,
+  settings: HtmlRenderContext,
+): string => {
   const builder = new HtmlDefaultBuilder(node, settings)
     .commonPositionStyles()
     .commonShapeStyles();
@@ -688,8 +468,8 @@ const htmlLine = (node: LineNode, settings: HTMLSettings): string => {
   return `\n<div${builder.build()}></div>`;
 };
 
-export const htmlCodeGenTextStyles = (settings: HTMLSettings) => {
-  const result = previousExecutionCache
+const formatTextStyles = (settings: HtmlRenderContext) => {
+  const result = settings.segments
     .map(
       (style) =>
         `// ${style.text}\n${style.style.split(settings.htmlGenerationMode === "jsx" ? "," : ";").join(";\n")}`,

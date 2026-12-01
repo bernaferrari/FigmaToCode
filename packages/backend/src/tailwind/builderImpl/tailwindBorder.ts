@@ -1,3 +1,5 @@
+import type { TailwindSettings } from "types";
+import type { NormalizedNode } from "../../normalizedNode";
 import { getCommonRadius } from "../../common/commonRadius";
 import { commonStroke } from "../../common/commonStroke";
 import {
@@ -9,6 +11,7 @@ import { numberToFixedString } from "../../common/numToAutoFixed";
 import { addWarning } from "../../common/commonConversionWarnings";
 
 const getBorder = (
+  settings: TailwindSettings,
   weight: number,
   kind: string,
   useOutline: boolean = false,
@@ -21,7 +24,7 @@ const getBorder = (
 
   // Use outline utilities for outside/center strokes
   if (useOutline) {
-    const outlineWidth = pxToOutline(weight);
+    const outlineWidth = pxToOutline(settings, weight);
     if (outlineWidth === null) {
       return `outline outline-[${numberToFixedString(weight)}px]`;
     } else {
@@ -35,7 +38,7 @@ const getBorder = (
   }
 
   // Use border utilities for default and inside strokes
-  const borderWidth = pxToBorderWidth(weight);
+  const borderWidth = pxToBorderWidth(settings, weight);
   if (borderWidth === null) {
     return `border${kind}-[${numberToFixedString(weight)}px]`;
   } else if (borderWidth === "DEFAULT") {
@@ -51,7 +54,8 @@ const getBorder = (
  * example: border-2
  */
 export const tailwindBorderWidth = (
-  node: SceneNode,
+  settings: TailwindSettings,
+  node: NormalizedNode,
 ): {
   isOutline: boolean;
   property: string;
@@ -86,7 +90,7 @@ export const tailwindBorderWidth = (
       node.type === "COMPONENT"
     ) {
       // For CENTER, OUTSIDE, or INSIDE+Frame, use outline
-      const property = getBorder(weight, "", true);
+      const property = getBorder(settings, weight, "", true);
       let offsetProperty = "";
 
       if (strokeAlign === "CENTER") {
@@ -103,7 +107,7 @@ export const tailwindBorderWidth = (
       // Default case: use normal border (for INSIDE + AUTO_LAYOUT)
       return {
         isOutline: false,
-        property: getBorder(weight, "", false),
+        property: getBorder(settings, weight, "", false),
       };
     }
   } else {
@@ -116,16 +120,16 @@ export const tailwindBorderWidth = (
   // Handle non-uniform borders with individual border properties
   const comp = [];
   if (commonBorder.left !== 0) {
-    comp.push(getBorder(commonBorder.left, "-l"));
+    comp.push(getBorder(settings, commonBorder.left, "-l"));
   }
   if (commonBorder.right !== 0) {
-    comp.push(getBorder(commonBorder.right, "-r"));
+    comp.push(getBorder(settings, commonBorder.right, "-r"));
   }
   if (commonBorder.top !== 0) {
-    comp.push(getBorder(commonBorder.top, "-t"));
+    comp.push(getBorder(settings, commonBorder.top, "-t"));
   }
   if (commonBorder.bottom !== 0) {
-    comp.push(getBorder(commonBorder.bottom, "-b"));
+    comp.push(getBorder(settings, commonBorder.bottom, "-b"));
   }
 
   return {
@@ -139,7 +143,10 @@ export const tailwindBorderWidth = (
  * example: rounded-sm
  * example: rounded-tr-lg
  */
-export const tailwindBorderRadius = (node: SceneNode): string => {
+export const tailwindBorderRadius = (
+  settings: TailwindSettings,
+  node: NormalizedNode,
+): string => {
   if (node.type === "ELLIPSE") {
     return "rounded-full";
   }
@@ -149,7 +156,7 @@ export const tailwindBorderRadius = (node: SceneNode): string => {
     //   // special case. If height is 90 and cornerRadius is 45, it is full.
     //   return `[${sliceNum(radius)}px]`;
     // } else {
-    const r = pxToBorderRadius(radius);
+    const r = pxToBorderRadius(settings, radius);
     if (r) {
       return `-${r}`;
     }

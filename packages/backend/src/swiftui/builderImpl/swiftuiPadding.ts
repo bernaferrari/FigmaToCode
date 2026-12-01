@@ -1,9 +1,10 @@
+import type { NormalizedAutoLayout } from "../../normalizedNode";
 import { numberToFixedString } from "../../common/numToAutoFixed";
 import { commonPadding } from "../../common/commonPadding";
 import { SwiftUIModifier } from "types";
 
 export const swiftuiPadding = (
-  node: InferredAutoLayoutResult,
+  node: NormalizedAutoLayout,
 ): SwiftUIModifier | null => {
   if (!("layoutMode" in node)) {
     return null;

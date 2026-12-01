@@ -1,3 +1,4 @@
+import { prefixUtilities } from "types/src/tailwindPrefix";
 import { rgbTo6hex } from "../color";
 import {
   swiftuiColor,
@@ -19,12 +20,14 @@ import { calculateContrastRatio } from "./commonUI";
 import {
   LinearGradientConversion,
   SolidColorConversion,
-  Framework,
+  PluginSettings,
 } from "types";
+import { toExportPaint } from "../../altNodes/pluginPaint";
+import type { Paint as ExportPaint } from "../../api_types";
 import { processColorVariables } from "../../altNodes/jsonNodeConversion";
 
 export const retrieveGenericSolidUIColors = async (
-  framework: Framework,
+  settings: PluginSettings,
 ): Promise<Array<SolidColorConversion>> => {
   const selectionColors = figma.getSelectionColors();
   if (!selectionColors || selectionColors.paints.length === 0) return [];
@@ -34,10 +37,11 @@ export const retrieveGenericSolidUIColors = async (
   // Process all paints in parallel to handle variables
   await Promise.all(
     selectionColors.paints.map(async (d) => {
-      const paint = { ...d } as Paint;
-      await processColorVariables(paint as any);
+      const paint = toExportPaint(d);
+      if (!paint) return;
+      if (settings.useColorVariables) await processColorVariables(paint);
 
-      const fill = await convertSolidColor(paint, framework);
+      const fill = convertSolidColor(paint, settings);
       if (fill) {
         const exists = colors.find(
           (col) => col.exportValue === fill.exportValue,
@@ -52,10 +56,10 @@ export const retrieveGenericSolidUIColors = async (
   return colors.sort((a, b) => a.hex.localeCompare(b.hex));
 };
 
-const convertSolidColor = async (
-  fill: Paint,
-  framework: Framework,
-): Promise<SolidColorConversion | null> => {
+export const convertSolidColor = (
+  fill: ExportPaint,
+  settings: PluginSettings,
+): SolidColorConversion | null => {
   const black = { r: 0, g: 0, b: 0 };
   const white = { r: 1, g: 1, b: 1 };
 
@@ -70,14 +74,16 @@ const convertSolidColor = async (
     contrastWhite: calculateContrastRatio(fill.color, white),
   };
 
-  if (framework === "Flutter") {
+  if (settings.framework === "Flutter") {
     output.exportValue = flutterColor(fill.color, opacity);
-  } else if (framework === "HTML") {
+  } else if (settings.framework === "HTML") {
     output.exportValue = htmlColorFromFill(fill as any);
-  } else if (framework === "Tailwind") {
+  } else if (settings.framework === "Tailwind") {
     // Pass true to use CSS variable syntax for variables
-    output.exportValue = tailwindColor(fill as any, true).exportValue;
-  } else if (framework === "SwiftUI") {
+    const color = tailwindColor(settings, fill, true);
+    output.colorName = color.colorName;
+    output.exportValue = prefixUtilities(color.exportValue, settings);
+  } else if (settings.framework === "SwiftUI") {
     output.exportValue = swiftuiColor(fill.color, opacity);
   }
 
@@ -85,7 +91,7 @@ const convertSolidColor = async (
 };
 
 export const retrieveGenericLinearGradients = async (
-  framework: Framework,
+  settings: PluginSettings,
 ): Promise<Array<LinearGradientConversion>> => {
   const selectionColors = figma.getSelectionColors();
   const colorStr: Array<LinearGradientConversion> = [];
@@ -96,37 +102,11 @@ export const retrieveGenericLinearGradients = async (
   await Promise.all(
     selectionColors.paints.map(async (paint) => {
       if (paint.type === "GRADIENT_LINEAR") {
-        let fill = { ...paint };
-        const t = fill.gradientTransform;
-        fill.gradientHandlePositions = [
-          { x: t[0][2], y: t[1][2] }, // Start: (e, f)
-          { x: t[0][0] + t[0][2], y: t[1][0] + t[1][2] }, // End: (a + e, b + f)
-        ];
-
-        // Process gradient stops for variables
-        if (fill.gradientStops) {
-          for (const stop of fill.gradientStops) {
-            if (stop.boundVariables?.color) {
-              try {
-                const variableId = stop.boundVariables.color.id;
-                const variable = figma.variables.getVariableById(variableId);
-                if (variable) {
-                  (stop as any).variableColorName = variable.name
-                    .replace(/\s+/g, "-")
-                    .toLowerCase();
-                }
-              } catch (e) {
-                console.error(
-                  "Error retrieving variable for gradient stop:",
-                  e,
-                );
-              }
-            }
-          }
-        }
-
+        const fill = toExportPaint(paint);
+        if (fill?.type !== "GRADIENT_LINEAR") return;
+        if (settings.useColorVariables) await processColorVariables(fill);
         let exportValue = "";
-        switch (framework) {
+        switch (settings.framework) {
           case "Flutter":
             exportValue = flutterGradient(fill);
             break;
@@ -134,7 +114,10 @@ export const retrieveGenericLinearGradients = async (
             exportValue = htmlGradientFromFills(fill);
             break;
           case "Tailwind":
-            exportValue = tailwindGradient(fill);
+            exportValue = prefixUtilities(
+              tailwindGradient(settings, fill),
+              settings,
+            );
             break;
           case "SwiftUI":
             exportValue = swiftuiGradient(fill);

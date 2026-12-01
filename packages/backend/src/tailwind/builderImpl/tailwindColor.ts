@@ -1,3 +1,4 @@
+import type { TailwindSettings } from "types";
 import { gradientAngle } from "../../common/color";
 import {
   getColorInfo,
@@ -13,16 +14,19 @@ import {
   htmlRadialGradient,
 } from "../../html/builderImpl/htmlColor";
 import { GradientPaint, Paint } from "../../api_types";
-import { localTailwindSettings } from "../tailwindMain";
 
 /**
  * Get a tailwind color value object
  * @param fill
  * @param useVarSyntax Whether to use CSS variable syntax for variables
  */
-export function tailwindColor(fill: SolidPaint, useVarSyntax: boolean = false) {
-  const { hex, colorType, colorName, meta } = getColorInfo(fill);
-  const exportValue = tailwindSolidColor(fill, "bg", useVarSyntax);
+export function tailwindColor(
+  settings: TailwindSettings,
+  fill: SolidPaint,
+  useVarSyntax: boolean = false,
+) {
+  const { hex, colorType, colorName, meta } = getColorInfo(settings, fill);
+  const exportValue = tailwindSolidColor(settings, fill, "bg", useVarSyntax);
   return {
     exportValue,
     colorName,
@@ -67,6 +71,7 @@ function calculateEffectiveOpacity(
  * @returns Tailwind color string with prefix (e.g., text-red-500)
  */
 export const tailwindSolidColor = (
+  settings: TailwindSettings,
   fill: SolidPaint | ColorStop,
   kind: TailwindColorType,
   useVarSyntax: boolean = false,
@@ -75,13 +80,13 @@ export const tailwindSolidColor = (
   if (useVarSyntax && (fill as any).variableColorName) {
     const varName = (fill as any).variableColorName;
     // Create the fallback color using existing color info
-    const { hex } = getColorInfo(fill);
+    const { hex } = getColorInfo(settings, fill);
     // Return arbitrary value syntax with CSS variable
     return `${kind}-[var(--${varName},${hex})]`;
   }
 
   // Original implementation for non-variable colors or when not using var syntax
-  const { colorName, colorType } = getColorInfo(fill);
+  const { colorName, colorType } = getColorInfo(settings, fill);
 
   // Don't add opacity modifier for variable colors - the alpha is already baked
   // into the variable definition. Adding /50 to a variable that's already
@@ -106,10 +111,11 @@ export const tailwindSolidColor = (
  * @returns Color name with optional opacity suffix
  */
 export const tailwindGradientStop = (
+  settings: TailwindSettings,
   stop: ColorStop,
   parentOpacity: number = 1.0,
 ): string => {
-  const { colorName, colorType } = getColorInfo(stop);
+  const { colorName, colorType } = getColorInfo(settings, stop);
 
   // Don't add opacity modifier for variable colors - the alpha is already baked
   // into the variable definition
@@ -126,6 +132,7 @@ export const tailwindGradientStop = (
 
 // retrieve the SOLID color for tailwind
 export const tailwindColorFromFills = (
+  settings: TailwindSettings,
   fills: ReadonlyArray<Paint>,
   kind: TailwindColorType,
 ): string => {
@@ -133,7 +140,7 @@ export const tailwindColorFromFills = (
 
   const fill = retrieveTopFill(fills);
   if (fill && fill.type === "SOLID") {
-    return tailwindSolidColor(fill, kind);
+    return tailwindSolidColor(settings, fill, kind);
   } else if (
     fill &&
     (fill.type === "GRADIENT_LINEAR" ||
@@ -142,13 +149,14 @@ export const tailwindColorFromFills = (
       fill.type === "GRADIENT_DIAMOND")
   ) {
     if (fill.gradientStops.length > 0) {
-      return tailwindSolidColor(fill.gradientStops[0], kind);
+      return tailwindSolidColor(settings, fill.gradientStops[0], kind);
     }
   }
   return "";
 };
 
 export const tailwindGradientFromFills = (
+  settings: TailwindSettings,
   fills: ReadonlyArray<Paint>,
 ): string => {
   const fill = retrieveTopFill(fills);
@@ -159,16 +167,16 @@ export const tailwindGradientFromFills = (
   }
 
   if (fill.type === "GRADIENT_LINEAR") {
-    return tailwindGradient(fill);
+    return tailwindGradient(settings, fill);
   }
 
   // Tailwind 4 has built-in support for radial and conic gradients
-  if (localTailwindSettings.useTailwind4) {
+  if (settings.useTailwind4) {
     if (fill.type === "GRADIENT_RADIAL") {
-      return tailwindRadialGradient(fill);
+      return tailwindRadialGradient(settings, fill);
     }
     if (fill.type === "GRADIENT_ANGULAR") {
-      return tailwindConicGradient(fill);
+      return tailwindConicGradient(settings, fill);
     }
     // Diamond is still too complex for direct Tailwind support
     if (fill.type === "GRADIENT_DIAMOND") {
@@ -292,6 +300,7 @@ const getStopPositionModifier = (
  * @returns Complete gradient stop string
  */
 function generateGradientStop(
+  settings: TailwindSettings,
   prefix: string,
   stop: ColorStop,
   globalOpacity: number = 1.0,
@@ -299,10 +308,10 @@ function generateGradientStop(
   unit: string = "%",
   multiplier: number = 100,
 ): string {
-  const colorValue = tailwindGradientStop(stop, globalOpacity);
+  const colorValue = tailwindGradientStop(settings, stop, globalOpacity);
   const colorPart = `${prefix}-${colorValue}`;
 
-  if (!localTailwindSettings.useTailwind4) {
+  if (!settings.useTailwind4) {
     return colorPart;
   }
 
@@ -318,15 +327,19 @@ function generateGradientStop(
     : colorPart;
 }
 
-export const tailwindGradient = (fill: GradientPaint): string => {
+export const tailwindGradient = (
+  settings: TailwindSettings,
+  fill: GradientPaint,
+): string => {
   const globalOpacity = fill.opacity ?? 1.0;
   const direction = getGradientDirectionClass(
     gradientAngle(fill),
-    localTailwindSettings.useTailwind4,
+    settings.useTailwind4,
   );
 
   if (fill.gradientStops.length === 1) {
     const fromStop = generateGradientStop(
+      settings,
       "from",
       fill.gradientStops[0],
       globalOpacity,
@@ -335,12 +348,14 @@ export const tailwindGradient = (fill: GradientPaint): string => {
     return [direction, fromStop].filter(Boolean).join(" ");
   } else if (fill.gradientStops.length === 2) {
     const firstStop = generateGradientStop(
+      settings,
       "from",
       fill.gradientStops[0],
       globalOpacity,
       0,
     );
     const lastStop = generateGradientStop(
+      settings,
       "to",
       fill.gradientStops[1],
       globalOpacity,
@@ -349,18 +364,21 @@ export const tailwindGradient = (fill: GradientPaint): string => {
     return [direction, firstStop, lastStop].filter(Boolean).join(" ");
   } else {
     const firstStop = generateGradientStop(
+      settings,
       "from",
       fill.gradientStops[0],
       globalOpacity,
       0,
     );
     const viaStop = generateGradientStop(
+      settings,
       "via",
       fill.gradientStops[1],
       globalOpacity,
       0.5,
     );
     const lastStop = generateGradientStop(
+      settings,
       "to",
       fill.gradientStops[fill.gradientStops.length - 1],
       globalOpacity,
@@ -373,7 +391,10 @@ export const tailwindGradient = (fill: GradientPaint): string => {
 /**
  * Generate Tailwind 4 radial gradient
  */
-const tailwindRadialGradient = (fill: GradientPaint): string => {
+const tailwindRadialGradient = (
+  settings: TailwindSettings,
+  fill: GradientPaint,
+): string => {
   const globalOpacity = fill.opacity ?? 1.0;
   const [center] = fill.gradientHandlePositions;
   const cx = Math.round(center.x * 100);
@@ -385,6 +406,7 @@ const tailwindRadialGradient = (fill: GradientPaint): string => {
 
   if (fill.gradientStops.length === 1) {
     const fromStop = generateGradientStop(
+      settings,
       "from",
       fill.gradientStops[0],
       globalOpacity,
@@ -393,12 +415,14 @@ const tailwindRadialGradient = (fill: GradientPaint): string => {
     return [baseClass, fromStop].filter(Boolean).join(" ");
   } else if (fill.gradientStops.length === 2) {
     const firstStop = generateGradientStop(
+      settings,
       "from",
       fill.gradientStops[0],
       globalOpacity,
       0,
     );
     const lastStop = generateGradientStop(
+      settings,
       "to",
       fill.gradientStops[1],
       globalOpacity,
@@ -407,18 +431,21 @@ const tailwindRadialGradient = (fill: GradientPaint): string => {
     return [baseClass, firstStop, lastStop].filter(Boolean).join(" ");
   } else {
     const firstStop = generateGradientStop(
+      settings,
       "from",
       fill.gradientStops[0],
       globalOpacity,
       0,
     );
     const viaStop = generateGradientStop(
+      settings,
       "via",
       fill.gradientStops[1],
       globalOpacity,
       0.5,
     );
     const lastStop = generateGradientStop(
+      settings,
       "to",
       fill.gradientStops[fill.gradientStops.length - 1],
       globalOpacity,
@@ -431,7 +458,10 @@ const tailwindRadialGradient = (fill: GradientPaint): string => {
 /**
  * Generate Tailwind 4 conic gradient
  */
-const tailwindConicGradient = (fill: GradientPaint): string => {
+const tailwindConicGradient = (
+  settings: TailwindSettings,
+  fill: GradientPaint,
+): string => {
   const [center, , startDirection] = fill.gradientHandlePositions;
   const globalOpacity = fill.opacity ?? 1.0;
   const dx = startDirection.x - center.x;
@@ -450,6 +480,7 @@ const tailwindConicGradient = (fill: GradientPaint): string => {
 
   if (fill.gradientStops.length === 1) {
     const fromStop = generateGradientStop(
+      settings,
       "from",
       fill.gradientStops[0],
       globalOpacity,
@@ -460,6 +491,7 @@ const tailwindConicGradient = (fill: GradientPaint): string => {
     return [baseClass, fromStop].filter(Boolean).join(" ");
   } else if (fill.gradientStops.length === 2) {
     const firstStop = generateGradientStop(
+      settings,
       "from",
       fill.gradientStops[0],
       globalOpacity,
@@ -468,6 +500,7 @@ const tailwindConicGradient = (fill: GradientPaint): string => {
       360,
     );
     const lastStop = generateGradientStop(
+      settings,
       "to",
       fill.gradientStops[1],
       globalOpacity,
@@ -478,6 +511,7 @@ const tailwindConicGradient = (fill: GradientPaint): string => {
     return [baseClass, firstStop, lastStop].filter(Boolean).join(" ");
   } else {
     const firstStop = generateGradientStop(
+      settings,
       "from",
       fill.gradientStops[0],
       globalOpacity,
@@ -486,6 +520,7 @@ const tailwindConicGradient = (fill: GradientPaint): string => {
       360,
     );
     const viaStop = generateGradientStop(
+      settings,
       "via",
       fill.gradientStops[1],
       globalOpacity,
@@ -494,6 +529,7 @@ const tailwindConicGradient = (fill: GradientPaint): string => {
       360,
     );
     const lastStop = generateGradientStop(
+      settings,
       "to",
       fill.gradientStops[fill.gradientStops.length - 1],
       globalOpacity,

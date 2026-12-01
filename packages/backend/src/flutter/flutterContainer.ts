@@ -1,3 +1,4 @@
+import type { NormalizedNode } from "../normalizedNode";
 import { flutterBorder } from "./builderImpl/flutterBorder";
 import { flutterSize } from "./builderImpl/flutterSize";
 import { flutterPadding } from "./builderImpl/flutterPadding";
@@ -16,7 +17,7 @@ import { commonStroke } from "../common/commonStroke";
 import { generateRotationMatrix } from "./builderImpl/flutterBlend";
 
 export const flutterContainer = (
-  node: SceneNode,
+  node: NormalizedNode,
   child: string,
   imagePlaceholderMode: "remote" | "asset" = "remote",
 ): string => {
@@ -117,7 +118,7 @@ const hasEmptyProps = (props: Record<string, string>): boolean => {
 };
 
 const getDecoration = (
-  node: SceneNode,
+  node: NormalizedNode,
   imagePlaceholderMode: "remote" | "asset",
 ): string => {
   if (!("fills" in node)) {
@@ -138,7 +139,7 @@ const getDecoration = (
     shapeDecorationBorder = generatePolygonBorder(node);
   } else if (node.type === "ELLIPSE") {
     shapeDecorationBorder = generateOvalBorder(node);
-  } else if ("strokeWeight" in node && node.strokeWeight !== figma.mixed) {
+  } else if ("strokeWeight" in node && typeof node.strokeWeight === "number") {
     shapeDecorationBorder = skipDefaultProperty(
       generateRoundedRectangleBorder(node),
       "RoundedRectangleBorder()",
@@ -161,18 +162,14 @@ const getDecoration = (
   });
 };
 
-const generateRoundedRectangleBorder = (
-  node: SceneNode & MinimalStrokesMixin,
-): string => {
+const generateRoundedRectangleBorder = (node: NormalizedNode): string => {
   return generateWidgetCode("RoundedRectangleBorder", {
     side: generateBorderSideCode(node),
     borderRadius: generateBorderRadius(node),
   });
 };
 
-const generateBorderSideCode = (
-  node: SceneNode & MinimalStrokesMixin,
-): string => {
+const generateBorderSideCode = (node: NormalizedNode): string => {
   const strokeWidth = getSingleStrokeWidth(node);
 
   return skipDefaultProperty(
@@ -191,7 +188,7 @@ const generateBorderSideCode = (
   );
 };
 
-const getSingleStrokeWidth = (node: SceneNode) => {
+const getSingleStrokeWidth = (node: NormalizedNode) => {
   if (
     "strokes" in node &&
     (node.strokes.length === 0 ||
@@ -212,12 +209,12 @@ const getSingleStrokeWidth = (node: SceneNode) => {
   return Math.max(stroke?.bottom, stroke?.top, stroke?.left, stroke?.right);
 };
 
-const generateStarBorder = (node: StarNode): string => {
+const generateStarBorder = (node: NormalizedNode<"STAR">): string => {
   const points = node.pointCount;
   const innerRadiusRatio = node.innerRadius;
   const cornerRadius = node.cornerRadius;
 
-  const pointRounding = cornerRadius === figma.mixed ? 0 : cornerRadius;
+  const pointRounding = typeof cornerRadius === "number" ? cornerRadius : 0;
   const valleyRounding = 0; // Assuming no valley rounding, modify if needed
   const rotation = 0; // Assuming no rotation, modify if needed
   const squash = 0; // Assuming no squash, modify if needed
@@ -234,7 +231,7 @@ const generateStarBorder = (node: StarNode): string => {
 };
 
 export const getStrokeAlign = (
-  node: MinimalStrokesMixin,
+  node: NormalizedNode,
   strokeWeight: number,
 ): string => {
   if (strokeWeight === 0) {
@@ -252,13 +249,13 @@ export const getStrokeAlign = (
   }
 };
 
-const generateOvalBorder = (node: EllipseNode): string => {
+const generateOvalBorder = (node: NormalizedNode<"ELLIPSE">): string => {
   return generateWidgetCode("OvalBorder", {
     side: generateBorderSideCode(node),
   });
 };
 
-const generatePolygonBorder = (node: PolygonNode): string => {
+const generatePolygonBorder = (node: NormalizedNode<"POLYGON">): string => {
   const points = node.pointCount;
 
   return generateWidgetCode("StarBorder.polygon", {
@@ -268,7 +265,7 @@ const generatePolygonBorder = (node: PolygonNode): string => {
   });
 };
 
-const generateBorderRadius = (node: SceneNode): string => {
+const generateBorderRadius = (node: NormalizedNode): string => {
   const radius = getCommonRadius(node);
   if ("all" in radius) {
     if (radius.all === 0) {

@@ -1,3 +1,4 @@
+import type { NormalizedNode } from "../../normalizedNode";
 import { Paint } from "../../api_types";
 import { numberToFixedString } from "../../common/numToAutoFixed";
 import { exactValue, nearestOpacity } from "../conversionTables";
@@ -8,7 +9,7 @@ import { exactValue, nearestOpacity } from "../conversionTables";
  * if opacity was changed, let it be visible. Therefore, 98% => 75
  * node.opacity is between [0, 1]; output will be [0, 100]
  */
-export const tailwindOpacity = (node: MinimalBlendMixin): string => {
+export const tailwindOpacity = (node: NormalizedNode): string => {
   // [when testing] node.opacity can be undefined
   if (node.opacity !== undefined && node.opacity !== 1) {
     return `opacity-${nearestOpacity(node.opacity)}`;
@@ -17,7 +18,7 @@ export const tailwindOpacity = (node: MinimalBlendMixin): string => {
 };
 
 // https://tailwindcss.com/docs/mix-blend-mode
-export const tailwindBlendMode = (node: MinimalBlendMixin): string => {
+export const tailwindBlendMode = (node: NormalizedNode): string => {
   if (node.blendMode !== "NORMAL" && node.blendMode !== "PASS_THROUGH") {
     switch (node.blendMode) {
       case "MULTIPLY":
@@ -89,7 +90,7 @@ export const tailwindBackgroundBlendMode = (
  * https://tailwindcss.com/docs/visibility/
  * example: invisible
  */
-export const tailwindVisibility = (node: SceneNodeMixin): string => {
+export const tailwindVisibility = (node: NormalizedNode): string => {
   // [when testing] node.visible can be undefined
 
   // When something is invisible in Figma, it isn't gone. Groups can make use of it.
@@ -106,7 +107,7 @@ export const tailwindVisibility = (node: SceneNodeMixin): string => {
  * default is [-180, -90, -45, 0, 45, 90, 180], but '0' will be ignored:
  * if rotation was changed, let it be perceived. Therefore, 1 => 45
  */
-export const tailwindRotation = (node: LayoutMixin): string => {
+export const tailwindRotation = (node: NormalizedNode): string => {
   // that's how you convert angles to clockwise radians: angle * -pi/180
   // using 3.14159 as Pi for enough precision and to avoid importing math lib.
   if (node.rotation !== undefined && Math.round(node.rotation) !== 0) {

@@ -1,5 +1,6 @@
 export { flutterMain } from "./flutter/flutterMain";
-export { htmlMain } from "./html/htmlMain";
+export type { NormalizedNode, NormalizedTextSegment } from "./normalizedNode";
+export { htmlMain, generateHTMLPreview } from "./html/htmlMain";
 export { tailwindMain } from "./tailwind/tailwindMain";
 export { swiftuiMain } from "./swiftui/swiftuiMain";
 export { composeMain } from "./compose/composeMain";
@@ -8,5 +9,11 @@ export {
   generateProjectZip,
   replaceProjectImagePlaceholders,
 } from "./zipGenerator";
+export {
+  convertToCode,
+  renderSelection,
+} from "./common/retrieveUI/convertToCode";
 export { run } from "./code";
 export * from "./messaging";
+
+export { convertSolidColor } from "./common/retrieveUI/retrieveColors";

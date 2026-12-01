@@ -1,6 +1,6 @@
+import type { NormalizedNode } from "../../normalizedNode";
 import { numberToFixedString } from "../../common/numToAutoFixed";
 import { formatWithJSX } from "../../common/parseJSX";
-import { AltNode } from "../../alt_api_types";
 
 /**
  * https://tailwindcss.com/docs/opacity/
@@ -8,10 +8,7 @@ import { AltNode } from "../../alt_api_types";
  * if opacity was changed, let it be visible. Therefore, 98% => 75
  * node.opacity is between [0, 1]; output will be [0, 100]
  */
-export const htmlOpacity = (
-  node: MinimalBlendMixin,
-  isJsx: boolean,
-): string => {
+export const htmlOpacity = (node: NormalizedNode, isJsx: boolean): string => {
   // [when testing] node.opacity can be undefined
   if (node.opacity !== undefined && node.opacity !== 1) {
     // formatWithJSX is not called here because opacity unit doesn't end in px.
@@ -24,10 +21,7 @@ export const htmlOpacity = (
   return "";
 };
 
-export const htmlBlendMode = (
-  node: MinimalBlendMixin,
-  isJsx: boolean,
-): string => {
+export const htmlBlendMode = (node: NormalizedNode, isJsx: boolean): string => {
   if (node.blendMode !== "NORMAL" && node.blendMode !== "PASS_THROUGH") {
     let blendMode = "";
     switch (node.blendMode) {
@@ -90,7 +84,7 @@ export const htmlBlendMode = (
  * example: invisible
  */
 export const htmlVisibility = (
-  node: SceneNodeMixin,
+  node: NormalizedNode,
   isJsx: boolean,
 ): string => {
   // [when testing] node.visible can be undefined
@@ -109,7 +103,10 @@ export const htmlVisibility = (
  * default is [-180, -90, -45, 0, 45, 90, 180], but '0' will be ignored:
  * if rotation was changed, let it be perceived. Therefore, 1 => 45
  */
-export const htmlRotation = (node: AltNode, isJsx: boolean): string[] => {
+export const htmlRotation = (
+  node: NormalizedNode,
+  isJsx: boolean,
+): string[] => {
   const rotation =
     -Math.round((node.rotation || 0) + (node.cumulativeRotation || 0)) || 0;
 

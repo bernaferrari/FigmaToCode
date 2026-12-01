@@ -1,3 +1,4 @@
+import type { NormalizedNode } from "../normalizedNode";
 import {
   flutterVisibility,
   flutterOpacity,
@@ -24,14 +25,14 @@ export class FlutterDefaultBuilder {
     this.imagePlaceholderMode = imagePlaceholderMode;
   }
 
-  createContainer(node: SceneNode): this {
+  createContainer(node: NormalizedNode): this {
     this.child = flutterContainer(node, this.child, this.imagePlaceholderMode);
     this.rotationApplied = true;
 
     return this;
   }
 
-  blendAttr(node: SceneNode): this {
+  blendAttr(node: NormalizedNode): this {
     // Only apply rotation via Transform if it wasn't already handled in the container
     if ("rotation" in node && !this.rotationApplied) {
       this.child = flutterRotation(node, this.child);
@@ -39,13 +40,14 @@ export class FlutterDefaultBuilder {
 
     if ("visible" in node) {
       this.child = flutterVisibility(node, this.child);
-    } else if ("opacity" in node) {
+    }
+    if ("opacity" in node) {
       this.child = flutterOpacity(node, this.child);
     }
     return this;
   }
 
-  position(node: SceneNode): this {
+  position(node: NormalizedNode): this {
     if (commonIsAbsolutePosition(node)) {
       const { x, y } = getCommonPositionValue(node);
       this.child = generateWidgetCode("Positioned", {

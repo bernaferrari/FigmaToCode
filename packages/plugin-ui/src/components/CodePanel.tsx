@@ -1,3 +1,4 @@
+/// <reference types="react-syntax-highlighter" />
 import {
   Framework,
   DownloadProjectFormat,
@@ -6,17 +7,32 @@ import {
   SelectPreferenceOptions,
 } from "types";
 import { useMemo, useState } from "react";
-import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
-import { coldarkDark as theme } from "react-syntax-highlighter/dist/esm/styles/prism";
+import SyntaxHighlighter from "react-syntax-highlighter/dist/esm/prism-light";
+import dart from "react-syntax-highlighter/dist/esm/languages/prism/dart";
+import jsx from "react-syntax-highlighter/dist/esm/languages/prism/jsx";
+import kotlin from "react-syntax-highlighter/dist/esm/languages/prism/kotlin";
+import markup from "react-syntax-highlighter/dist/esm/languages/prism/markup";
+import swift from "react-syntax-highlighter/dist/esm/languages/prism/swift";
+import theme from "react-syntax-highlighter/dist/esm/styles/prism/coldark-dark";
 import { CopyButton } from "./CopyButton";
-import EmptyState from "./EmptyState";
 import SettingsGroup from "./SettingsGroup";
 import FrameworkTabs from "./FrameworkTabs";
 import { TailwindSettings } from "./TailwindSettings";
 import DownloadMenu from "./DownloadMenu";
 
+for (const [name, grammar] of Object.entries({
+  dart,
+  jsx,
+  kotlin,
+  markup,
+  swift,
+})) {
+  SyntaxHighlighter.registerLanguage(name, grammar);
+}
+
 interface CodePanelProps {
   code: string;
+  conversionFailed: boolean;
   selectedFramework: Framework;
   settings: PluginSettings | null;
   preferenceOptions: LocalCodegenPreferenceOptions[];
@@ -47,30 +63,6 @@ const CodePanel = (props: CodePanelProps) => {
   } = props;
   const isCodeEmpty = code === "";
 
-  // Helper function to add the prefix before every class (or className) in the code.
-  // It finds every occurrence of class="..." or className="..." and, for each class,
-  // prepends the custom prefix.
-  const applyPrefixToClasses = (
-    codeString: string,
-    prefix: string | undefined,
-  ) => {
-    if (!prefix) {
-      return codeString;
-    }
-
-    return codeString.replace(
-      /(class(?:Name)?)="([^"]*)"/g,
-      (match, attr, classes) => {
-        const prefixedClasses = classes
-          .split(/\s+/)
-          .filter(Boolean)
-          .map((cls: string) => prefix + cls)
-          .join(" ");
-        return `${attr}="${prefixedClasses}"`;
-      },
-    );
-  };
-
   // Function to truncate code to a specific number of lines
   const truncateCode = (codeString: string, lines: number) => {
     const codeLines = codeString.split("\n");
@@ -80,24 +72,14 @@ const CodePanel = (props: CodePanelProps) => {
     return codeLines.slice(0, lines).join("\n") + "\n...";
   };
 
-  // If the selected framework is Tailwind and a prefix is provided then transform the code.
-  const prefixedCode =
-    selectedFramework === "Tailwind" &&
-    settings?.customTailwindPrefix?.trim() !== ""
-      ? applyPrefixToClasses(code, settings?.customTailwindPrefix)
-      : code;
-
   // Memoize the line count calculation to improve performance for large code blocks
-  const lineCount = useMemo(
-    () => prefixedCode.split("\n").length,
-    [prefixedCode],
-  );
+  const lineCount = useMemo(() => code.split("\n").length, [code]);
 
   // Determine if code should be truncated
   const shouldTruncate = !isExpanded && lineCount > initialLinesToShow;
   const displayedCode = shouldTruncate
-    ? truncateCode(prefixedCode, initialLinesToShow)
-    : prefixedCode;
+    ? truncateCode(code, initialLinesToShow)
+    : code;
   const showMoreButton = lineCount > initialLinesToShow;
   const showCodeCopyButton = lineCount > 5;
   const canDownloadProject =
@@ -165,7 +147,7 @@ const CodePanel = (props: CodePanelProps) => {
               />
             )}
             <CopyButton
-              value={prefixedCode}
+              value={code}
               onMouseEnter={handleButtonHover}
               onMouseLeave={handleButtonLeave}
             />
@@ -179,65 +161,63 @@ const CodePanel = (props: CodePanelProps) => {
         </p>
       )}
 
-      {!isCodeEmpty && (
-        <div className="flex flex-col p-3 bg-card border rounded-lg text-sm">
-          {/* Essential settings always shown */}
-          <SettingsGroup
-            title=""
-            settings={essentialPreferences}
-            alwaysExpanded={true}
-            selectedSettings={settings}
-            onPreferenceChanged={onPreferenceChanged}
-          />
+      <div className="flex flex-col p-3 bg-card border rounded-lg text-sm">
+        {/* Essential settings always shown */}
+        <SettingsGroup
+          title=""
+          settings={essentialPreferences}
+          alwaysExpanded={true}
+          selectedSettings={settings}
+          onPreferenceChanged={onPreferenceChanged}
+        />
 
-          {/* Framework-specific options */}
-          {selectableSettingsFiltered.length > 0 && (
-            <div className="mb-2 flex flex-col gap-2 last:mb-0">
-              <p className="text-xs font-medium text-gray-700 dark:text-gray-300">
-                {selectedFramework} Options
-              </p>
-              {selectableSettingsFiltered.map((preference) => {
-                // Regular toggle buttons for other options
-                return (
-                  <FrameworkTabs
-                    key={preference.propertyName}
-                    options={preference.options}
-                    selectedValue={
-                      (settings?.[preference.propertyName] ??
-                        preference.options.find((option) => option.isDefault)
-                          ?.value ??
-                        "") as string
-                    }
-                    onChange={(value) => {
-                      onPreferenceChanged(preference.propertyName, value);
-                    }}
-                  />
-                );
-              })}
-            </div>
-          )}
+        {/* Framework-specific options */}
+        {selectableSettingsFiltered.length > 0 && (
+          <div className="mb-2 flex flex-col gap-2 last:mb-0">
+            <p className="text-xs font-medium text-gray-700 dark:text-gray-300">
+              {selectedFramework} Options
+            </p>
+            {selectableSettingsFiltered.map((preference) => {
+              // Regular toggle buttons for other options
+              return (
+                <FrameworkTabs
+                  key={preference.propertyName}
+                  options={preference.options}
+                  selectedValue={
+                    (settings?.[preference.propertyName] ??
+                      preference.options.find((option) => option.isDefault)
+                        ?.value ??
+                      "") as string
+                  }
+                  onChange={(value) => {
+                    onPreferenceChanged(preference.propertyName, value);
+                  }}
+                />
+              );
+            })}
+          </div>
+        )}
 
-          {/* Styling preferences with custom prefix for Tailwind */}
-          {(stylingPreferences.length > 0 ||
-            selectedFramework === "Tailwind") && (
-            <div className={hasSettingsBeforeStyling ? "mt-2" : undefined}>
-              <SettingsGroup
-                title="Styling Options"
-                settings={stylingPreferences}
-                selectedSettings={settings}
-                onPreferenceChanged={onPreferenceChanged}
-              >
-                {selectedFramework === "Tailwind" && (
-                  <TailwindSettings
-                    settings={settings}
-                    onPreferenceChanged={onPreferenceChanged}
-                  />
-                )}
-              </SettingsGroup>
-            </div>
-          )}
-        </div>
-      )}
+        {/* Styling preferences with custom prefix for Tailwind */}
+        {(stylingPreferences.length > 0 ||
+          selectedFramework === "Tailwind") && (
+          <div className={hasSettingsBeforeStyling ? "mt-2" : undefined}>
+            <SettingsGroup
+              title="Styling Options"
+              settings={stylingPreferences}
+              selectedSettings={settings}
+              onPreferenceChanged={onPreferenceChanged}
+            >
+              {selectedFramework === "Tailwind" && (
+                <TailwindSettings
+                  settings={settings}
+                  onPreferenceChanged={onPreferenceChanged}
+                />
+              )}
+            </SettingsGroup>
+          </div>
+        )}
+      </div>
 
       <div
         className={`relative rounded-lg ring-green-600 transition-all duration-200 ${
@@ -245,13 +225,17 @@ const CodePanel = (props: CodePanelProps) => {
         }`}
       >
         {isCodeEmpty ? (
-          <EmptyState />
+          props.conversionFailed ? null : (
+            <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
+              No code was generated for the selected layers.
+            </p>
+          )
         ) : (
           <>
             {showCodeCopyButton && (
               <div className="pointer-events-none sticky top-3 z-10 h-0">
                 <CopyButton
-                  value={prefixedCode}
+                  value={code}
                   showLabel={false}
                   onMouseEnter={handleButtonHover}
                   onMouseLeave={handleButtonLeave}
@@ -261,8 +245,11 @@ const CodePanel = (props: CodePanelProps) => {
             )}
             <SyntaxHighlighter
               language={
-                selectedFramework === "HTML" &&
-                settings?.htmlGenerationMode === "styled-components"
+                (selectedFramework === "HTML" &&
+                  (settings?.htmlGenerationMode === "styled-components" ||
+                    settings?.htmlGenerationMode === "jsx")) ||
+                (selectedFramework === "Tailwind" &&
+                  settings?.tailwindGenerationMode === "jsx")
                   ? "jsx"
                   : selectedFramework === "Flutter"
                     ? "dart"

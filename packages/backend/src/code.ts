@@ -15,23 +15,11 @@ import {
 import { PluginSettings } from "types";
 import { convertToCode } from "./common/retrieveUI/convertToCode";
 import { generateHTMLPreview } from "./html/htmlMain";
-import { oldConvertNodesToAltNodes } from "./altNodes/oldAltConversion";
-import {
-  getNodeByIdAsyncCalls,
-  getNodeByIdAsyncTime,
-  getStyledTextSegmentsCalls,
-  getStyledTextSegmentsTime,
-  nodesToJSON,
-  processColorVariablesCalls,
-  processColorVariablesTime,
-  resetPerformanceCounters,
-} from "./altNodes/jsonNodeConversion";
+import { nodesToJSON } from "./altNodes/jsonNodeConversion";
 
-export const run = async (settings: PluginSettings) => {
-  resetPerformanceCounters();
+export const run = async (settings: PluginSettings, isCurrent = () => true) => {
   clearWarnings();
 
-  const { framework, useOldPluginVersion2025 } = settings;
   const selection = figma.currentPage.selection;
 
   if (selection.length === 0) {
@@ -70,58 +58,15 @@ export const run = async (settings: PluginSettings) => {
     );
   }
 
-  // Timing with Date.now() instead of console.time
-  const nodeToJSONStart = Date.now();
-
-  let convertedSelection: any;
-  if (useOldPluginVersion2025) {
-    convertedSelection = oldConvertNodesToAltNodes(selection, null);
-    console.log(
-      "[debug] convertedSelection count (old conversion):",
-      convertedSelection.length,
-    );
-  } else {
-    convertedSelection = await nodesToJSON(selection, settings);
-    console.log(`[benchmark] nodesToJSON: ${Date.now() - nodeToJSONStart}ms`);
-    console.log("[debug] convertedSelection count:", convertedSelection.length);
-    // const removeParentRecursive = (obj: any): any => {
-    //   if (Array.isArray(obj)) {
-    //     return obj.map(removeParentRecursive);
-    //   }
-    //   if (obj && typeof obj === 'object') {
-    //     const newObj = { ...obj };
-    //     delete newObj.parent;
-    //     for (const key in newObj) {
-    //       newObj[key] = removeParentRecursive(newObj[key]);
-    //     }
-    //     return newObj;
-    //   }
-    //   return obj;
-    // };
-    // console.log("nodeJson without parent refs:", removeParentRecursive(convertedSelection));
-  }
-
-  if (convertedSelection.length > 0) {
-    console.log("[debug] first convertedSelection summary:", {
-      id: convertedSelection[0]?.id,
-      type: convertedSelection[0]?.type,
-      name: convertedSelection[0]?.name,
-      childCount: convertedSelection[0]?.children?.length ?? 0,
-    });
-  }
-
-  // ignore when nothing was selected
-  // If the selection was empty, the converted selection will also be empty.
+  const convertedSelection = await nodesToJSON(selection, settings);
+  if (!isCurrent()) return;
   if (convertedSelection.length === 0) {
-    postEmptyMessage();
+    postError("The selection contains no exportable layers.");
     return;
   }
 
-  const convertToCodeStart = Date.now();
   const code = await convertToCode(convertedSelection, settings);
-  console.log(
-    `[benchmark] convertToCode: ${Date.now() - convertToCodeStart}ms`,
-  );
+  if (!isCurrent()) return;
 
   let htmlPreview = { size: { width: 0, height: 0 }, content: "" };
   let colors: Awaited<ReturnType<typeof retrieveGenericSolidUIColors>> = [];
@@ -129,42 +74,12 @@ export const run = async (settings: PluginSettings) => {
     [];
 
   if (!skipHeavyUI) {
-    const generatePreviewStart = Date.now();
     htmlPreview = await generateHTMLPreview(convertedSelection, settings);
-    console.log(
-      `[benchmark] generateHTMLPreview: ${Date.now() - generatePreviewStart}ms`,
-    );
-
-    const colorPanelStart = Date.now();
-    colors = await retrieveGenericSolidUIColors(framework);
-    gradients = await retrieveGenericLinearGradients(framework);
-    console.log(
-      `[benchmark] color and gradient panel: ${Date.now() - colorPanelStart}ms`,
-    );
+    if (!isCurrent()) return;
+    colors = await retrieveGenericSolidUIColors(settings);
+    gradients = await retrieveGenericLinearGradients(settings);
   }
-  console.log(
-    `[benchmark] total generation time: ${Date.now() - nodeToJSONStart}ms`,
-  );
-
-  // Log performance statistics
-  console.log(
-    `[benchmark] getNodeByIdAsync: ${getNodeByIdAsyncTime}ms (${getNodeByIdAsyncCalls} calls, avg: ${(getNodeByIdAsyncTime / getNodeByIdAsyncCalls || 1).toFixed(2)}ms)`,
-  );
-  console.log(
-    `[benchmark] getStyledTextSegments: ${getStyledTextSegmentsTime}ms (${getStyledTextSegmentsCalls} calls, avg: ${
-      getStyledTextSegmentsCalls > 0
-        ? (getStyledTextSegmentsTime / getStyledTextSegmentsCalls).toFixed(2)
-        : 0
-    }ms)`,
-  );
-  console.log(
-    `[benchmark] processColorVariables: ${processColorVariablesTime}ms (${processColorVariablesCalls} calls, avg: ${
-      processColorVariablesCalls > 0
-        ? (processColorVariablesTime / processColorVariablesCalls).toFixed(2)
-        : 0
-    }ms)`,
-  );
-
+  if (!isCurrent()) return;
   postConversionComplete({
     code,
     htmlPreview,

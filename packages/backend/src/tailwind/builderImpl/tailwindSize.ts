@@ -1,14 +1,19 @@
+import type { TailwindSettings } from "types";
+import type { NormalizedNode } from "../../normalizedNode";
 import { pxToLayoutSize } from "../conversionTables";
 import { nodeSize } from "../../common/nodeWidthHeight";
 import { numberToFixedString } from "../../common/numToAutoFixed";
-import { localTailwindSettings } from "../tailwindMain";
 
 /**
  * Formats a size value into a Tailwind class
  * Uses Tailwind's standard classes if there's a good match, otherwise uses arbitrary values
  */
-const formatTailwindSizeValue = (size: number, prefix: string): string => {
-  const tailwindSize = pxToLayoutSize(size);
+const formatTailwindSizeValue = (
+  settings: TailwindSettings,
+  size: number,
+  prefix: string,
+): string => {
+  const tailwindSize = pxToLayoutSize(settings, size);
 
   // If we found a matching Tailwind class, use it
   if (!tailwindSize.startsWith("[")) {
@@ -25,14 +30,17 @@ const formatTailwindSizeValue = (size: number, prefix: string): string => {
 };
 
 export const tailwindSizePartial = (
-  node: SceneNode,
+  settings: TailwindSettings,
+  node: NormalizedNode,
 ): { width: string; height: string; constraints: string } => {
   const size = nodeSize(node);
   const nodeParent = node.parent;
 
   let w = "";
   if (typeof size.width === "number") {
-    w = formatTailwindSizeValue(size.width, "w");
+    w = formatTailwindSizeValue(settings, size.width, "w");
+  } else if (size.width === "fill" && nodeParent?.layoutMode === "GRID") {
+    w = "w-full";
   } else if (size.width === "fill") {
     if (
       nodeParent &&
@@ -51,7 +59,9 @@ export const tailwindSizePartial = (
 
   let h = "";
   if (typeof size.height === "number") {
-    h = formatTailwindSizeValue(size.height, "h");
+    h = formatTailwindSizeValue(settings, size.height, "h");
+  } else if (size.height === "fill" && nodeParent?.layoutMode === "GRID") {
+    h = "h-full";
   } else if (size.height === "fill") {
     if (
       nodeParent &&
@@ -72,23 +82,27 @@ export const tailwindSizePartial = (
   const constraints = [];
 
   if (node.maxWidth !== undefined && node.maxWidth !== null) {
-    constraints.push(formatTailwindSizeValue(node.maxWidth, "max-w"));
+    constraints.push(formatTailwindSizeValue(settings, node.maxWidth, "max-w"));
   }
 
   if (node.minWidth !== undefined && node.minWidth !== null) {
-    constraints.push(formatTailwindSizeValue(node.minWidth, "min-w"));
+    constraints.push(formatTailwindSizeValue(settings, node.minWidth, "min-w"));
   }
 
   if (node.maxHeight !== undefined && node.maxHeight !== null) {
-    constraints.push(formatTailwindSizeValue(node.maxHeight, "max-h"));
+    constraints.push(
+      formatTailwindSizeValue(settings, node.maxHeight, "max-h"),
+    );
   }
 
   if (node.minHeight !== undefined && node.minHeight !== null) {
-    constraints.push(formatTailwindSizeValue(node.minHeight, "min-h"));
+    constraints.push(
+      formatTailwindSizeValue(settings, node.minHeight, "min-h"),
+    );
   }
 
   // Technically size exists since Tailwind 3.4 (December 2023), but to avoid confusion, restrict to 4,
-  if (localTailwindSettings.useTailwind4) {
+  if (settings.useTailwind4 && w.startsWith("w-") && h.startsWith("h-")) {
     const wValue = w.substring(2);
     const hValue = h.substring(2);
     if (wValue === hValue) {

@@ -1,3 +1,5 @@
+import type { Paint, GradientPaint } from "../../api_types";
+import type { NormalizedNode } from "../../normalizedNode";
 import { retrieveTopFill } from "../../common/retrieveFill";
 import { gradientAngle } from "../../common/color";
 import { nearestValue } from "../../tailwind/conversionTables";
@@ -26,29 +28,20 @@ export const swiftUISolidColor = (fill: Paint): string => {
 
 /**
  * Retrieve the SwiftUI solid color when existent, otherwise ""
- * @param node SceneNode containing the property to examine
+ * @param node NormalizedNode containing the property to examine
  * @param propertyPath Property path to extract fills from (e.g., 'fills', 'strokes') or direct fills array
  */
 export const swiftuiSolidColor = (
-  node: SceneNode,
-  propertyPath: string | keyof SceneNode,
-): string => {
-  let fills: ReadonlyArray<Paint> | PluginAPI["mixed"];
-
-  // Property path string provided
-  fills = node[propertyPath as keyof SceneNode] as
-    | ReadonlyArray<Paint>
-    | PluginAPI["mixed"];
-
-  return swiftuiSolidColorFromDirectFills(fills);
-};
+  node: NormalizedNode,
+  propertyPath: "fills" | "strokes",
+): string => swiftuiSolidColorFromDirectFills(node[propertyPath]);
 
 /**
  * Retrieve the SwiftUI solid color directly from fills when existent, otherwise ""
  * @param fills The fills array to process
  */
 export const swiftuiSolidColorFromDirectFills = (
-  fills: ReadonlyArray<Paint> | PluginAPI["mixed"],
+  fills: ReadonlyArray<Paint>,
 ): string => {
   const fill = retrieveTopFill(fills);
 

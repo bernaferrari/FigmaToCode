@@ -52,7 +52,7 @@ Options appear only when they apply to the selected target:
 
 - Include Figma layer names in generated classes.
 - Keep exact values or round spacing and colors to nearby Tailwind tokens.
-- Generate Tailwind 4 syntax and add a custom class prefix.
+- Export Tailwind v3 or v4 with an optional class prefix, such as `tw-flex` in v3 or `tw:flex` in v4.
 - Use Figma color variables in supported output.
 - Embed images as Base64 in HTML.
 - Embed supported vector shapes as SVG for web output.
@@ -90,6 +90,7 @@ This claim is intentionally narrow: Figma itself is a connected product and hand
 ## What it handles well
 
 - Auto Layout, nested frames, groups, alignment, sizing, and stacking
+- Figma grid tracks, gaps, and cell spans in HTML and Tailwind. Native targets preserve the measured cell positions at the exported size.
 - Mixed flow and absolute positioning
 - Typography, fills, borders, corner radii, and many effects
 - Color variables and several gradient types
@@ -152,6 +153,7 @@ Then open Figma and use **Plugins → Development → Import plugin from manifes
 
 ```sh
 pnpm build          # Build every package and app
+pnpm typecheck      # Check the plugin, backend, and shared UI
 pnpm lint           # Run Oxlint
 pnpm test           # Run the automated tests
 pnpm format         # Format with Oxfmt

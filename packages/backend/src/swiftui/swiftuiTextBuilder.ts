@@ -1,3 +1,5 @@
+import type { Paint } from "../api_types";
+import type { NormalizedNode } from "../normalizedNode";
 import { numberToFixedString } from "../common/numToAutoFixed";
 import {
   commonLetterSpacing,
@@ -7,12 +9,11 @@ import { SwiftuiDefaultBuilder } from "./swiftuiDefaultBuilder";
 import { swiftuiWeightMatcher } from "./builderImpl/swiftuiTextWeight";
 import { swiftuiSize } from "./builderImpl/swiftuiSize";
 import { SwiftUIElement } from "./builderImpl/swiftuiParser";
-import { parseTextAsCode } from "../flutter/flutterTextBuilder";
+import { swiftString } from "../common/stringLiterals";
 import { swiftuiSolidColorFromDirectFills } from "./builderImpl/swiftuiColor";
-import { StyledTextSegmentSubset } from "types";
 
 export class SwiftuiTextBuilder extends SwiftuiDefaultBuilder {
-  node?: TextNode;
+  node?: NormalizedNode<"TEXT">;
   modifiers: string[] = [];
 
   constructor(kind: string = "Text") {
@@ -23,7 +24,7 @@ export class SwiftuiTextBuilder extends SwiftuiDefaultBuilder {
     this.modifiers = [];
   }
 
-  textAutoSize(node: TextNode): this {
+  textAutoSize(node: NormalizedNode<"TEXT">): this {
     this.modifiers.push(this.wrapTextAutoResize(node));
     return this;
   }
@@ -66,7 +67,7 @@ export class SwiftuiTextBuilder extends SwiftuiDefaultBuilder {
     return "";
   }
 
-  textStyle2 = (node: TextNode): this => {
+  textStyle2 = (node: NormalizedNode<"TEXT">): this => {
     // todo might be a good idea to calculate the width based on the font size and check if view is really multi-line
     if (node.textAutoResize !== "WIDTH_AND_HEIGHT") {
       // it can be confusing, but multilineTextAlignment is always set to left by default.
@@ -80,22 +81,24 @@ export class SwiftuiTextBuilder extends SwiftuiDefaultBuilder {
     return this;
   };
 
-  createText(node: TextNode): this {
+  createText(node: NormalizedNode<"TEXT">): this {
     this.node = node;
     const segments = this.getTextSegments(node, node.characters);
     if (segments) {
       this.element = segments;
     } else {
-      this.element = new SwiftUIElement("Text()");
+      this.element = new SwiftUIElement('Text("")');
     }
 
     return this;
   }
 
-  getTextSegments(node: TextNode, characters: string): SwiftUIElement | null {
-    const segments = (node as any)
-      .styledTextSegments as StyledTextSegmentSubset[];
-    if (!segments) {
+  getTextSegments(
+    node: NormalizedNode<"TEXT">,
+    characters: string,
+  ): SwiftUIElement | null {
+    const segments = node.styledTextSegments;
+    if (!segments?.length) {
       return null;
     }
 
@@ -118,12 +121,10 @@ export class SwiftuiTextBuilder extends SwiftuiDefaultBuilder {
       updatedText = characters.toUpperCase();
     }
 
-    const element = new SwiftUIElement(
-      `Text(${parseTextAsCode(`"${updatedText}"`)})`,
-    )
+    const element = new SwiftUIElement(`Text(${swiftString(updatedText)})`)
       .addModifier([
         "font",
-        `Font.custom("${fontFamily}", size: ${fontSize})${
+        `Font.custom(${swiftString(fontFamily)}, size: ${fontSize})${
           fontWeight ? `${fontWeight}` : ""
         }`,
       ])
@@ -135,12 +136,12 @@ export class SwiftuiTextBuilder extends SwiftuiDefaultBuilder {
 
     const blurMod = this.textBlur();
     if (blurMod !== "") {
-      element.addModifier([blurMod, ""]);
+      element.addModifier(["blur", blurMod]);
     }
 
     const shadowMod = this.textShadow();
     if (shadowMod !== "") {
-      element.addModifier([shadowMod, ""]);
+      element.addModifier(["shadow", shadowMod]);
     }
 
     return element;
@@ -168,7 +169,7 @@ export class SwiftuiTextBuilder extends SwiftuiDefaultBuilder {
     return null;
   };
 
-  wrapTextAutoResize = (node: TextNode): string => {
+  wrapTextAutoResize = (node: NormalizedNode<"TEXT">): string => {
     const { width, height, constraints } = swiftuiSize(node);
 
     let comp: string[] = [];
@@ -195,7 +196,7 @@ export class SwiftuiTextBuilder extends SwiftuiDefaultBuilder {
   };
 
   // SwiftUI has two alignments for Text, when it is a single line and when it is multiline. This one is for single line.
-  textAlignment = (node: TextNode): string => {
+  textAlignment = (node: NormalizedNode<"TEXT">): string => {
     let hAlign = "";
     if (node.textAlignHorizontal === "LEFT") {
       hAlign = "leading";
@@ -235,8 +236,8 @@ export class SwiftuiTextBuilder extends SwiftuiDefaultBuilder {
           effect.visible !== false &&
           effect.radius > 0,
       );
-      if (blurEffect) {
-        return `.blur(radius: ${blurEffect.radius})`;
+      if (blurEffect && "radius" in blurEffect) {
+        return `radius: ${blurEffect.radius}`;
       }
     }
     return "";
@@ -252,13 +253,13 @@ export class SwiftuiTextBuilder extends SwiftuiDefaultBuilder {
         const offsetX = Math.round(ds.offset.x);
         const offsetY = Math.round(ds.offset.y);
         const blurRadius = Math.round(ds.radius);
-        return `.shadow(color: Color(red: ${ds.color.r.toFixed(
+        return `color: Color(red: ${ds.color.r.toFixed(
           2,
         )}, green: ${ds.color.g.toFixed(2)}, blue: ${ds.color.b.toFixed(
           2,
         )}, opacity: ${ds.color.a.toFixed(
           2,
-        )}), radius: ${blurRadius}, x: ${offsetX}, y: ${offsetY})`;
+        )}), radius: ${blurRadius}, x: ${offsetX}, y: ${offsetY}`;
       }
     }
     return "";

@@ -1,258 +1,94 @@
 "use client";
 
-import { PluginUI } from "plugin-ui";
+import { PluginUI, type ConversionStatus } from "plugin-ui";
 import Image from "next/image";
-import { useState } from "react";
-import type { Framework, HTMLPreview, PluginSettings } from "types";
+import { useEffect, useState } from "react";
+import type {
+  Framework,
+  HTMLPreview,
+  PluginSettings,
+  SolidColorConversion,
+} from "types";
+import { defaultPluginSettings } from "types/src/defaultSettings";
 import roundIcon from "../../../assets/icon_round.png";
 import { cn } from "../lib/utils";
+import type { SampleSelection } from "./sampleSelection";
 
-const defaultSettings: PluginSettings = {
-  framework: "HTML",
-  showLayerNames: false,
-  useOldPluginVersion2025: false,
-  responsiveRoot: false,
-  flutterGenerationMode: "snippet",
-  swiftUIGenerationMode: "snippet",
-  composeGenerationMode: "snippet",
-  roundTailwindValues: true,
-  roundTailwindColors: true,
-  useColorVariables: true,
-  customTailwindPrefix: "",
-  embedImages: false,
-  embedVectors: false,
-  htmlGenerationMode: "html",
-  tailwindGenerationMode: "jsx",
-  baseFontSize: 16,
-  useTailwind4: true,
-  thresholdPercent: 15,
-  baseFontFamily: "",
-  fontFamilyCustomConfig: {},
-};
-
-const htmlMarkup = `<article class="feature-card">
-  <span class="feature-card__label">New</span>
-  <h2>Ship the design, not the cleanup</h2>
-  <p>Start with a responsive structure generated from your Figma selection.</p>
-  <a href="/docs">Explore the workflow</a>
-</article>`;
-
-const flutterSnippet = `Container(
-  padding: const EdgeInsets.all(32),
-  decoration: BoxDecoration(
-    color: Colors.white,
-    borderRadius: BorderRadius.circular(24),
-  ),
-  child: const Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text('New'),
-      Text('Ship the design, not the cleanup'),
-    ],
-  ),
-)`;
-
-const swiftUISnippet = `VStack(alignment: .leading, spacing: 16) {
-  Text("New")
-    .font(.subheadline.weight(.medium))
-    .foregroundStyle(.green)
-
-  Text("Ship the design, not the cleanup")
-    .font(.title.weight(.semibold))
-}
-.padding(32)
-.background(.white, in: RoundedRectangle(cornerRadius: 24))`;
-
-function indent(code: string, spaces = 2) {
-  const padding = " ".repeat(spaces);
-  return code
-    .split("\n")
-    .map((line) => `${padding}${line}`)
-    .join("\n");
-}
-
-function getHTMLSample(settings: PluginSettings) {
-  const className = settings.showLayerNames
-    ? "feature-card figma-feature-card"
-    : "feature-card";
-  const markup = htmlMarkup.replace(
-    'class="feature-card"',
-    `class="${className}"`,
-  );
-
-  switch (settings.htmlGenerationMode) {
-    case "jsx":
-      return `export function FeatureCard() {
-  return (
-${indent(markup.replaceAll("class=", "className="), 4)}
-  );
-}`;
-    case "svelte":
-      return `<script lang="ts">
-  const label = "New";
-</script>
-
-${markup.replace(">New</span>", ">{label}</span>")}`;
-    case "styled-components":
-      return `import styled from "styled-components";
-
-const Card = styled.article\`
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  padding: 2rem;
-  border-radius: 1.5rem;
-\`;
-
-export function FeatureCard() {
-  return (
-    <Card>
-      <span>New</span>
-      <h2>Ship the design, not the cleanup</h2>
-    </Card>
-  );
-}`;
-    default:
-      return markup;
-  }
-}
-
-function getTailwindSample(settings: PluginSettings) {
-  const mode = settings.tailwindGenerationMode;
-  const attribute = mode === "jsx" ? "className" : "class";
-  const padding = settings.roundTailwindValues ? "p-8" : "p-[31px]";
-  const radius = settings.roundTailwindValues
-    ? "rounded-3xl"
-    : "rounded-[23px]";
-  const surface = settings.useColorVariables ? "bg-background" : "bg-white";
-  const accent = settings.roundTailwindColors
-    ? "bg-emerald-50 text-emerald-700"
-    : "bg-[#e7f8ec] text-[#287a45]";
-  const layerName = settings.showLayerNames ? "figma-FeatureCard " : "";
-  const label = mode === "twig" ? "{{ badge_label }}" : "New";
-
-  return `<article ${attribute}="${layerName}flex max-w-md flex-col gap-4 ${radius} ${surface} ${padding} shadow-sm ring-1 ring-black/5">
-  <span ${attribute}="w-fit rounded-full ${accent} px-3 py-1 text-sm font-medium">${label}</span>
-  <h2 ${attribute}="text-balance text-3xl font-semibold tracking-tight text-slate-950">Ship the design, not the cleanup</h2>
-  <p ${attribute}="text-pretty leading-7 text-slate-600">Start with a responsive structure generated from your Figma selection.</p>
-</article>`;
-}
-
-function getFlutterSample(settings: PluginSettings) {
-  switch (settings.flutterGenerationMode) {
-    case "stateless":
-      return `class FeatureCard extends StatelessWidget {
-  const FeatureCard({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return
-${indent(flutterSnippet, 6)};
-  }
-}`;
-    case "fullApp":
-      return `import 'package:flutter/material.dart';
-
-void main() => runApp(const DesignPreview());
-
-class DesignPreview extends StatelessWidget {
-  const DesignPreview({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      home: Scaffold(
-        body: Center(
-          child:
-${indent(flutterSnippet, 12)},
-        ),
-      ),
-    );
-  }
-}`;
-    default:
-      return flutterSnippet;
-  }
-}
-
-function getSwiftUISample(settings: PluginSettings) {
-  const featureCard = `struct FeatureCard: View {
-  var body: some View {
-${indent(swiftUISnippet, 4)}
-  }
-}`;
-
-  switch (settings.swiftUIGenerationMode) {
-    case "struct":
-      return `import SwiftUI
-
-${featureCard}`;
-    case "preview":
-      return `import SwiftUI
-
-${featureCard}
-
-#Preview {
-  FeatureCard()
-    .padding()
-}`;
-    default:
-      return swiftUISnippet;
-  }
-}
-
-function getSampleCode(framework: Framework, settings: PluginSettings) {
-  switch (framework) {
-    case "HTML":
-      return getHTMLSample(settings);
-    case "Tailwind":
-      return getTailwindSample(settings);
-    case "Flutter":
-      return getFlutterSample(settings);
-    case "SwiftUI":
-      return getSwiftUISample(settings);
-    default:
-      return "";
-  }
-}
-
-const samplePreview: HTMLPreview = {
-  size: { width: 360, height: 220 },
-  content: `<section style="box-sizing:border-box;width:360px;height:220px;padding:24px;border-radius:24px;background:#f5f7f3;color:#172019;font-family:Inter,Arial,sans-serif;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden">
-  <div style="display:flex;align-items:center;justify-content:space-between">
-    <span style="font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#38754c">Component library</span>
-    <span style="width:30px;height:30px;border-radius:10px;background:#d8f2df;display:grid;place-items:center;font-size:15px;color:#27653c">↗</span>
-  </div>
-  <div>
-    <h2 style="max-width:260px;margin:0;font-size:28px;line-height:1.05;letter-spacing:-.04em">Build once. Stay consistent.</h2>
-    <p style="max-width:280px;margin:10px 0 0;color:#68726a;font-size:13px;line-height:1.45">Reusable patterns ready for your next product surface.</p>
-  </div>
-  <div style="display:flex;align-items:center;justify-content:space-between">
-    <span style="font-size:12px;color:#68726a">24 components</span>
-    <span style="border-radius:9px;background:#172019;padding:9px 13px;color:white;font-size:12px;font-weight:650">Explore library</span>
-  </div>
-</section>`,
-};
-
-type PreviewState = "ready" | "warning" | "empty";
-
-const previewStates: { value: PreviewState; label: string }[] = [
-  { value: "ready", label: "Generated" },
-  { value: "warning", label: "With warning" },
-  { value: "empty", label: "Empty" },
+const selections: { value: SampleSelection; label: string }[] = [
+  { value: "card", label: "Library card" },
+  { value: "icon", label: "Vector icon" },
+  { value: "empty", label: "No selection" },
 ];
+const emptyPreview: HTMLPreview = {
+  size: { width: 0, height: 0 },
+  content: "",
+};
+
+type SampleResult = {
+  status: ConversionStatus;
+  code: string;
+  htmlPreview: HTMLPreview;
+  warnings: string[];
+  colors: SolidColorConversion[];
+};
 
 export default function PreviewLab() {
-  const [selectedFramework, setSelectedFramework] = useState<Framework>("HTML");
-  const [previewState, setPreviewState] = useState<PreviewState>("ready");
-  const [settings, setSettings] = useState<PluginSettings>(defaultSettings);
-
-  const code =
-    previewState === "empty" ? "" : getSampleCode(selectedFramework, settings);
-  const warnings =
-    previewState === "warning"
-      ? ["Image fills are exported as project assets"]
-      : [];
+  const [selection, setSelection] = useState<SampleSelection>("card");
+  const [settings, setSettings] = useState(defaultPluginSettings);
+  const [rendered, setRendered] = useState<{
+    settings: PluginSettings;
+    selection: SampleSelection;
+    result: SampleResult;
+  } | null>(null);
+  const sample: SampleResult =
+    selection !== "empty" &&
+    rendered?.settings.framework === settings.framework &&
+    rendered.selection === selection
+      ? rendered.result
+      : {
+          status: { type: selection === "empty" ? "empty" : "loading" },
+          code: "",
+          warnings: [],
+          colors: [],
+          htmlPreview: emptyPreview,
+        };
+  useEffect(() => {
+    if (selection === "empty") return;
+    let current = true;
+    void import("./sampleSelection")
+      .then(({ renderSample }) => renderSample(selection, settings))
+      .then((result) => {
+        if (current)
+          setRendered({
+            settings,
+            selection,
+            result: { status: { type: "complete" }, ...result },
+          });
+      })
+      .catch((error: unknown) => {
+        if (current)
+          setRendered({
+            settings,
+            selection,
+            result: {
+              status: {
+                type: "error",
+                message:
+                  error instanceof Error
+                    ? error.message
+                    : "Could not render this selection.",
+              },
+              code: "",
+              warnings: [],
+              colors: [],
+              htmlPreview: emptyPreview,
+            },
+          });
+      });
+    return () => {
+      current = false;
+    };
+  }, [selection, settings]);
 
   const handlePreferenceChanged = (
     key: keyof PluginSettings,
@@ -262,7 +98,6 @@ export default function PreviewLab() {
   };
 
   const handleFrameworkChanged = (framework: Framework) => {
-    setSelectedFramework(framework);
     setSettings((current) => ({ ...current, framework }));
   };
 
@@ -278,13 +113,14 @@ export default function PreviewLab() {
               className="size-1.5 rounded-full bg-current shadow-[0_0_0_0.22rem_oklch(0.71_0.16_151/10%)]"
               aria-hidden="true"
             />{" "}
-            Interactive preview
+            Example file
           </span>
           <h3 className="mt-4 text-[1.4rem] font-[650] tracking-[-0.035em]">
-            Test the interface
+            Choose a layer
           </h3>
           <p className="mt-2 text-[0.78rem] leading-[1.55] text-[oklch(0.7_0.015_154)]">
-            Change the conditions and inspect the plugin in place.
+            Choose the card to explore auto layout, or the icon to try vector
+            embedding.
           </p>
         </div>
 
@@ -305,30 +141,27 @@ export default function PreviewLab() {
                   className="text-[0.78rem] font-[640] text-[oklch(0.94_0.008_154)]"
                   id="state-control-label"
                 >
-                  Content state
+                  Selection
                 </h4>
-                <p className="mt-0.5 text-[0.66rem] text-[oklch(0.63_0.012_154)]">
-                  Test the output
-                </p>
               </div>
             </div>
             <div
               className="flex flex-col gap-1 rounded-xl border border-[oklch(0.3_0.015_154)] bg-[oklch(0.125_0.014_154)] p-1"
-              aria-label="Choose a preview state"
+              aria-label="Choose a sample selection"
             >
-              {previewStates.map((state) => (
+              {selections.map((state) => (
                 <button
                   className={cn(
                     "flex min-h-10.5 min-w-0 flex-1 items-center justify-between gap-2 rounded-lg px-3 text-[0.74rem] font-[610] transition-[background-color,color,transform] duration-150 active:scale-[0.96] [&_svg]:size-3.5 [&_svg]:stroke-2",
-                    previewState === state.value
+                    selection === state.value
                       ? "bg-[oklch(0.28_0.025_154)] text-white shadow-[0_1px_1px_oklch(0_0_0/20%),inset_0_0_0_1px_oklch(1_0_0/4%)] [&_svg]:opacity-100"
                       : "bg-transparent text-[oklch(0.69_0.015_154)] hover:bg-[oklch(0.2_0.018_154)] hover:text-[oklch(0.94_0.008_154)] [&_svg]:opacity-0",
                   )}
-                  data-active={previewState === state.value}
+                  data-active={selection === state.value}
                   type="button"
                   key={state.value}
-                  onClick={() => setPreviewState(state.value)}
-                  aria-pressed={previewState === state.value}
+                  onClick={() => setSelection(state.value)}
+                  aria-pressed={selection === state.value}
                 >
                   <span>{state.label}</span>
                   <CheckIcon />
@@ -344,7 +177,7 @@ export default function PreviewLab() {
               Current target
             </span>
             <strong className="text-[0.78rem] font-[650]">
-              {selectedFramework}
+              {settings.framework}
             </strong>
           </div>
         </div>
@@ -363,17 +196,13 @@ export default function PreviewLab() {
               Plugin preview
             </strong>
           </div>
-          <span className="rounded-full border border-border bg-white px-2.5 py-1.5 text-[0.66rem] font-[590] text-muted-foreground tabular-nums dark:bg-[oklch(0.21_0.016_154)]">
-            760 × 656
-          </span>
         </div>
 
-        <div className="grid min-h-0 place-items-center bg-[linear-gradient(var(--border)_1px,transparent_1px),linear-gradient(90deg,var(--border)_1px,transparent_1px)] bg-size-[1.1rem_1.1rem] p-2.5 md:min-h-180 md:bg-size-[1.5rem_1.5rem] md:p-[clamp(1rem,2.5vw,2rem)]">
+        <div className="grid min-h-0 place-items-center bg-[linear-gradient(var(--border)_1px,transparent_1px),linear-gradient(90deg,var(--border)_1px,transparent_1px)] bg-size-[1.1rem_1.1rem] p-1 sm:p-2.5 md:min-h-180 md:bg-size-[1.5rem_1.5rem] md:p-[clamp(1rem,2.5vw,2rem)]">
           <PluginPreview
-            code={code}
-            warnings={warnings}
+            {...sample}
             settings={settings}
-            selectedFramework={selectedFramework}
+            selectedFramework={settings.framework}
             setSelectedFramework={handleFrameworkChanged}
             onPreferenceChanged={handlePreferenceChanged}
           />
@@ -383,9 +212,7 @@ export default function PreviewLab() {
   );
 }
 
-type PluginPreviewProps = {
-  code: string;
-  warnings: string[];
+type PluginPreviewProps = SampleResult & {
   settings: PluginSettings;
   selectedFramework: Framework;
   setSelectedFramework: (framework: Framework) => void;
@@ -397,7 +224,10 @@ type PluginPreviewProps = {
 
 function PluginPreview({
   code,
+  status,
+  htmlPreview,
   warnings,
+  colors,
   settings,
   selectedFramework,
   setSelectedFramework,
@@ -424,13 +254,13 @@ function PluginPreview({
         <div className="h-136 md:h-164">
           <PluginUI
             code={code}
-            isLoading={false}
+            status={status}
             selectedFramework={selectedFramework}
             setSelectedFramework={setSelectedFramework}
-            htmlPreview={samplePreview}
+            htmlPreview={htmlPreview}
             settings={settings}
             onPreferenceChanged={onPreferenceChanged}
-            colors={[]}
+            colors={colors}
             gradients={[]}
             warnings={warnings}
           />

@@ -1,7 +1,11 @@
+import type { NormalizedNode } from "../../normalizedNode";
 import { getCommonRadius } from "../../common/commonRadius";
 import { formatWithJSX } from "../../common/parseJSX";
 
-export const htmlBorderRadius = (node: SceneNode, isJsx: boolean): string[] => {
+export const htmlBorderRadius = (
+  node: NormalizedNode,
+  isJsx: boolean,
+): string[] => {
   let comp: string[] = [];
 
   if (

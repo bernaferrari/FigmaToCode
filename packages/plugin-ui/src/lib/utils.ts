@@ -5,38 +5,13 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-const createCanvasImageUrl = (width: number, height: number): string => {
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-
-  const ctx = canvas.getContext("2d");
-  if (!ctx) {
-    return `https://placehold.co/${width}x${height}`;
-  }
-
-  ctx.fillStyle = "#f5f5f5";
-  ctx.fillRect(0, 0, width, height);
-
-  const fontSize = Math.max(12, Math.floor(width * 0.15));
-  ctx.font = `bold ${fontSize}px Inter, Arial, Helvetica, sans-serif`;
-  ctx.fillStyle = "#888888";
-
-  const text = `${width} x ${height}`;
-  const textWidth = ctx.measureText(text).width;
-  const x = (width - textWidth) / 2;
-  const y = (height + fontSize) / 2;
-
-  ctx.fillText(text, x, y);
-
-  return canvas.toDataURL();
-};
-
-export function replaceExternalImagesWithCanvas(html: string): string {
+export function embedPreviewPlaceholders(html: string): string {
   return html.replace(
     /https:\/\/placehold\.co\/(\d+)x(\d+)/g,
     (_match, width, height) => {
-      return createCanvasImageUrl(parseInt(width), parseInt(height));
+      const fontSize = Math.max(12, Math.floor(Number(width) * 0.15));
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}"><rect width="100%" height="100%" fill="#f5f5f5"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="sans-serif" font-size="${fontSize}" fill="#888">${width} × ${height}</text></svg>`;
+      return "data:image/svg+xml," + encodeURIComponent(svg);
     },
   );
 }

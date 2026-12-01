@@ -1,3 +1,5 @@
+import type { NormalizedAutoLayout } from "../normalizedNode";
+import type { NormalizedNode, NormalizedFrame } from "../normalizedNode";
 import { indentString } from "../common/indentString";
 import {
   stringToClassName,
@@ -10,8 +12,7 @@ import { addWarning } from "../common/commonConversionWarnings";
 import { getVisibleNodes } from "../common/nodeVisibility";
 import { getPlaceholderImage } from "../common/images";
 
-let localSettings: PluginSettings;
-let previousExecutionCache: string[];
+type RenderContext = { settings: PluginSettings; textStyles: string[] };
 
 const getStructTemplate = (name: string, injectCode: string): string =>
   `struct ${name}: View {
@@ -36,14 +37,14 @@ struct ContentView_Previews: PreviewProvider {
 }`;
 
 export const swiftuiMain = (
-  sceneNode: Array<SceneNode>,
+  sceneNode: Array<NormalizedNode>,
   settings: PluginSettings,
+  textStyles: string[] = [],
 ): string => {
-  localSettings = settings;
-  previousExecutionCache = [];
-  let result = swiftuiWidgetGenerator(sceneNode, 0);
+  const context = { settings, textStyles };
+  let result = swiftuiWidgetGenerator(context, sceneNode, 0);
 
-  switch (localSettings.swiftUIGenerationMode) {
+  switch (context.settings.swiftUIGenerationMode) {
     case "snippet":
       return result;
     case "struct":
@@ -63,7 +64,8 @@ export const swiftuiMain = (
 };
 
 const swiftuiWidgetGenerator = (
-  sceneNode: ReadonlyArray<SceneNode>,
+  context: RenderContext,
+  sceneNode: ReadonlyArray<NormalizedNode>,
   indentLevel: number,
 ): string => {
   // filter non visible nodes. This is necessary at this step because conversion already happened.
@@ -71,25 +73,25 @@ const swiftuiWidgetGenerator = (
   let comp: string[] = [];
 
   visibleSceneNode.forEach((node) => {
-    switch ((node as any).type) {
+    switch (node.type) {
       case "RECTANGLE":
       case "ELLIPSE":
       case "LINE":
-        comp.push(swiftuiContainer(node));
+        comp.push(swiftuiContainer(context, node));
         break;
       case "GROUP":
       case "SECTION":
-        comp.push(swiftuiGroup(node, indentLevel));
+        comp.push(swiftuiGroup(context, node, indentLevel));
         break;
       case "FRAME":
       case "INSTANCE":
       case "COMPONENT":
       case "COMPONENT_SET":
       case "SLOT":
-        comp.push(swiftuiFrame(node, indentLevel));
+        comp.push(swiftuiFrame(context, node, indentLevel));
         break;
       case "TEXT":
-        comp.push(swiftuiText(node));
+        comp.push(swiftuiText(context, node));
         break;
       case "VECTOR":
         addWarning("VectorNodes are not supported in SwiftUI");
@@ -106,7 +108,8 @@ const swiftuiWidgetGenerator = (
 // properties named propSomething always take care of ","
 // sometimes a property might not exist, so it doesn't add ","
 export const swiftuiContainer = (
-  node: SceneNode,
+  context: RenderContext,
+  node: NormalizedNode,
   stack: string = "",
 ): string => {
   // ignore the view when size is zero or less
@@ -116,7 +119,7 @@ export const swiftuiContainer = (
     return stack;
   }
 
-  const image = getSwiftUIImage(node);
+  const image = getSwiftUIImage(context, node);
   let kind = "";
   if (image && stack) {
     kind = generateSwiftViewCode("ZStack", {}, `${image}\n${stack}`);
@@ -153,16 +156,18 @@ export const swiftuiContainer = (
   return result;
 };
 
-const getSwiftUIImage = (node: SceneNode): string => {
-  if (localSettings.imagePlaceholderMode !== "asset" || !("fills" in node)) {
+const getSwiftUIImage = (
+  context: RenderContext,
+  node: NormalizedNode,
+): string => {
+  if (context.settings.imagePlaceholderMode !== "asset" || !("fills" in node)) {
     return "";
   }
 
   const fills = node.fills;
-  const fill =
-    fills !== figma.mixed && Array.isArray(fills)
-      ? [...fills].reverse().find((candidate) => candidate.visible !== false)
-      : undefined;
+  const fill = Array.isArray(fills)
+    ? [...fills].reverse().find((candidate) => candidate.visible !== false)
+    : undefined;
   if (!fill || fill.type !== "IMAGE") {
     return "";
   }
@@ -187,39 +192,46 @@ const getSwiftUIImage = (node: SceneNode): string => {
 };
 
 const swiftuiGroup = (
-  node: GroupNode | SectionNode,
+  context: RenderContext,
+  node: NormalizedNode<"GROUP"> | NormalizedNode<"SECTION">,
   indentLevel: number,
 ): string => {
-  const children = widgetGeneratorWithLimits(node, indentLevel);
+  const children = widgetGeneratorWithLimits(context, node, indentLevel);
   return swiftuiContainer(
+    context,
     node,
     children ? generateSwiftViewCode("ZStack", {}, children) : `ZStack() { }`,
   );
 };
 
-const swiftuiText = (node: TextNode): string => {
+const swiftuiText = (
+  context: RenderContext,
+  node: NormalizedNode<"TEXT">,
+): string => {
   const result = new SwiftuiTextBuilder().createText(node);
-  previousExecutionCache.push(result.build());
+  context.textStyles.push(result.build());
 
   return result.commonPositionStyles(node).build();
 };
 
 const swiftuiFrame = (
-  node: SceneNode & BaseFrameMixin,
+  context: RenderContext,
+  node: NormalizedFrame,
   indentLevel: number,
 ): string => {
   const children = widgetGeneratorWithLimits(
+    context,
     node,
     node.children.length > 1 ? indentLevel + 1 : indentLevel,
   );
 
   const anyStack = createDirectionalStack(children, node);
-  return swiftuiContainer(node, anyStack);
+  return swiftuiContainer(context, node, anyStack);
 };
 
 const createDirectionalStack = (
   children: string,
-  inferredAutoLayout: InferredAutoLayoutResult,
+  inferredAutoLayout: NormalizedAutoLayout,
 ): string => {
   if (inferredAutoLayout.layoutMode !== "NONE") {
     return generateSwiftViewCode(
@@ -236,7 +248,7 @@ const createDirectionalStack = (
 };
 
 const getLayoutAlignment = (
-  inferredAutoLayout: InferredAutoLayoutResult,
+  inferredAutoLayout: NormalizedAutoLayout,
 ): string => {
   switch (inferredAutoLayout.counterAxisAlignItems) {
     case "MIN":
@@ -252,7 +264,7 @@ const getLayoutAlignment = (
   }
 };
 
-const getSpacing = (inferredAutoLayout: InferredAutoLayoutResult): number => {
+const getSpacing = (inferredAutoLayout: NormalizedAutoLayout): number => {
   const defaultSpacing = 10;
   return Math.round(inferredAutoLayout.itemSpacing) !== defaultSpacing
     ? inferredAutoLayout.itemSpacing
@@ -286,41 +298,23 @@ export const generateSwiftViewCode = (
 
 // todo should the plugin manually Group items? Ideally, it would detect the similarities and allow a ForEach.
 const widgetGeneratorWithLimits = (
-  node: SceneNode & ChildrenMixin,
+  context: RenderContext,
+  node: NormalizedNode & { children: NormalizedNode[] },
   indentLevel: number,
 ) => {
   if (node.children.length < 10) {
     // standard way
-    return swiftuiWidgetGenerator(node.children, indentLevel);
+    return swiftuiWidgetGenerator(context, node.children, indentLevel);
   }
 
-  const chunk = 10;
-  let strBuilder = "";
-  const slicedChildren = node.children.slice(0, 100);
-
-  // I believe no one should have more than 100 items in a single nesting level.
-  if (node.children.length > 100) {
-    strBuilder += `\n// SwiftUI has a 10 item limit in Stacks. By grouping them, it can grow even more. 
-// It seems, however, that you have more than 100 items at the same level. Wow!
-// This is not yet supported; Limiting to the first 100 items...`;
+  const groups: string[] = [];
+  for (let i = 0; i < node.children.length; i += 10) {
+    const children = swiftuiWidgetGenerator(
+      context,
+      node.children.slice(i, i + 10),
+      indentLevel,
+    );
+    groups.push(`Group {\n${indentString(children)}\n}`);
   }
-
-  // split node.children in arrays of 10, so that it can be Grouped. I feel so guilty of allowing this.
-  for (let i = 0, j = slicedChildren.length; i < j; i += chunk) {
-    const chunkChildren = slicedChildren.slice(i, i + chunk);
-    const strChildren = swiftuiWidgetGenerator(chunkChildren, indentLevel);
-    strBuilder += `Group {\n${indentString(strChildren)}\n}`;
-  }
-
-  return strBuilder;
-};
-
-export const swiftUICodeGenTextStyles = () => {
-  const result = previousExecutionCache
-    .map((style) => `${style}`)
-    .join("\n// ---\n");
-  if (!result) {
-    return "// No text styles in this selection";
-  }
-  return result;
+  return groups.join("\n");
 };

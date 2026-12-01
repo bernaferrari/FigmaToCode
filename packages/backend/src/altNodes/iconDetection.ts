@@ -73,9 +73,12 @@ function isTypicalIconSize(
   node: SceneNode,
   maxSize = 64, // Standard max size
 ): boolean {
-  if (
-    !("width" in node && "height" in node && node.width > 0 && node.height > 0)
-  ) {
+  if (!(
+    "width" in node &&
+    "height" in node &&
+    node.width > 0 &&
+    node.height > 0
+  )) {
     return false; // Needs dimensions
   }
   // Only check if dimensions exceed the maximum allowed size
@@ -166,9 +169,12 @@ export function isLikelyIcon(node: SceneNode, logDetails = false): boolean {
     result = true;
   }
   // --- 3. Dimension Check ---
-  else if (
-    !("width" in node && "height" in node && node.width > 0 && node.height > 0)
-  ) {
+  else if (!(
+    "width" in node &&
+    "height" in node &&
+    node.width > 0 &&
+    node.height > 0
+  )) {
     // Exception: Allow specific types even without dimensions initially.
     if (ICON_TYPES_IGNORE_SIZE.has(node.type)) {
       reason = `Direct ${node.type} type (no dimensions check needed)`;

@@ -1,3 +1,6 @@
+import { webGridStyles } from "../common/webGrid";
+import type { Paint } from "../api_types";
+import type { NormalizedNode } from "../normalizedNode";
 import { formatWithJSX } from "../common/parseJSX";
 import { htmlShadow } from "./builderImpl/htmlShadow";
 import {
@@ -27,19 +30,18 @@ import {
   formatDataAttribute,
   formatStyleAttribute,
 } from "../common/commonFormatAttributes";
-import { HTMLSettings } from "types";
 import {
-  cssCollection,
+  type HtmlRenderContext,
   generateUniqueClassName,
   stylesToCSS,
   getComponentName,
-} from "./htmlMain";
+} from "./htmlStyles";
 
-export class HtmlDefaultBuilder {
+export class HtmlDefaultBuilder<T extends NormalizedNode = NormalizedNode> {
   styles: Array<string>;
   data: Array<string>;
-  node: SceneNode;
-  settings: HTMLSettings;
+  node: T;
+  settings: HtmlRenderContext;
   cssClassName: string | null = null;
 
   get name() {
@@ -79,13 +81,7 @@ export class HtmlDefaultBuilder {
     );
   }
 
-  // Get the appropriate HTML element based on node type
-  get htmlElement(): string {
-    if (this.node.type === "TEXT") return "p";
-    return "div";
-  }
-
-  constructor(node: SceneNode, settings: HTMLSettings) {
+  constructor(node: T, settings: HtmlRenderContext) {
     this.node = node;
     this.settings = settings;
     this.styles = [];
@@ -114,7 +110,10 @@ export class HtmlDefaultBuilder {
       }
 
       // Generate unique class name with simple counter suffix
-      this.cssClassName = generateUniqueClassName(baseClassName);
+      this.cssClassName = generateUniqueClassName(
+        this.settings.classNameCounters,
+        baseClassName,
+      );
     }
   }
 
@@ -147,9 +146,9 @@ export class HtmlDefaultBuilder {
     const { node, isJSX } = this;
     this.addStyles(
       htmlVisibility(node, isJSX),
-      ...htmlRotation(node as LayoutMixin, isJSX),
-      htmlOpacity(node as MinimalBlendMixin, isJSX),
-      htmlBlendMode(node as MinimalBlendMixin, isJSX),
+      ...htmlRotation(node, isJSX),
+      htmlOpacity(node as NormalizedNode, isJSX),
+      htmlBlendMode(node as NormalizedNode, isJSX),
     );
     return this;
   }
@@ -262,6 +261,8 @@ export class HtmlDefaultBuilder {
 
   position(): this {
     const { node, isJSX } = this;
+    for (const [property, value] of Object.entries(webGridStyles(node)))
+      this.addStyles(formatWithJSX(property, isJSX, value));
     const isAbsolutePosition = commonIsAbsolutePosition(node);
     if (isAbsolutePosition) {
       const { x, y } = getCommonPositionValue(node, this.settings);
@@ -281,7 +282,7 @@ export class HtmlDefaultBuilder {
   }
 
   applyFillsToStyle(
-    paintArray: ReadonlyArray<Paint> | PluginAPI["mixed"],
+    paintArray: ReadonlyArray<Paint>,
     property: "text" | "background",
   ): this {
     if (property === "text") {
@@ -300,7 +301,7 @@ export class HtmlDefaultBuilder {
       this.addStyles(formatWithJSX("background", this.isJSX, backgroundValues));
 
       // Add blend mode property if multiple fills exist with different blend modes
-      if (paintArray !== figma.mixed) {
+      {
         const blendModes = this.buildBackgroundBlendModes(paintArray);
         if (blendModes) {
           this.addStyles(
@@ -351,6 +352,7 @@ export class HtmlDefaultBuilder {
     const { width, height, constraints } = htmlSizePartial(
       node,
       settings.htmlGenerationMode === "jsx",
+      settings.preview,
     );
 
     if (node.type === "TEXT") {
@@ -380,7 +382,12 @@ export class HtmlDefaultBuilder {
   autoLayoutPadding(): this {
     const { node, isJSX } = this;
     if ("paddingLeft" in node) {
-      this.addStyles(...htmlPadding(node, isJSX));
+      const padding = htmlPadding(node, isJSX);
+      if (padding.length)
+        this.addStyles(
+          formatWithJSX("box-sizing", isJSX, "border-box"),
+          ...padding,
+        );
     }
     return this;
   }
@@ -391,7 +398,7 @@ export class HtmlDefaultBuilder {
       const blur = node.effects.find(
         (e) => e.type === "LAYER_BLUR" && e.visible,
       );
-      if (blur) {
+      if (blur && "radius" in blur) {
         this.addStyles(
           formatWithJSX(
             "filter",
@@ -404,7 +411,7 @@ export class HtmlDefaultBuilder {
       const backgroundBlur = node.effects.find(
         (e) => e.type === "BACKGROUND_BLUR" && e.visible,
       );
-      if (backgroundBlur) {
+      if (backgroundBlur && "radius" in backgroundBlur) {
         this.addStyles(
           formatWithJSX(
             "backdrop-filter",
@@ -422,7 +429,7 @@ export class HtmlDefaultBuilder {
     return this;
   }
 
-  build(additionalStyle: Array<string> = []): string {
+  build(additionalStyle: Array<string> = [], element = "div"): string {
     this.addStyles(...additionalStyle);
 
     // Different handling based on generation mode
@@ -435,7 +442,7 @@ export class HtmlDefaultBuilder {
       this.styles.length > 0 &&
       this.cssClassName
     ) {
-      this.storeStyles();
+      this.storeStyles(element);
       return ""; // Return empty string as we're using the component directly
     }
 
@@ -472,7 +479,7 @@ export class HtmlDefaultBuilder {
     // For Svelte mode, we use classes
     if (mode === "svelte" && this.styles.length > 0 && this.cssClassName) {
       classNames.push(this.cssClassName);
-      this.storeStyles();
+      this.storeStyles(element);
       this.styles = []; // Clear inline styles for Svelte
     }
     // For styled-components, we need the class but keep styles for the component
@@ -482,7 +489,7 @@ export class HtmlDefaultBuilder {
       this.cssClassName
     ) {
       classNames.push(this.cssClassName);
-      this.storeStyles();
+      this.storeStyles(element);
       // Keep styles for styled-components
     }
 
@@ -504,35 +511,22 @@ export class HtmlDefaultBuilder {
   }
 
   // Extract style storage into a method to avoid duplication
-  private storeStyles(): void {
+  private storeStyles(element: string): void {
     if (!this.cssClassName || this.styles.length === 0) return;
 
     // Convert to CSS format if needed
     const cssStyles = stylesToCSS(this.styles, this.isJSX);
 
-    // Both modes use the standard div/span elements, no need for semantic HTML inference
-    // which causes conflicts with duplicate tag selectors
-    let element = this.node.type === "TEXT" ? "p" : "div";
-
-    // Only override for really obvious cases
-    if ((this.node as any).name?.toLowerCase().includes("button")) {
-      element = "button";
-    } else if (
-      (this.node as any).name?.toLowerCase().includes("img") ||
-      (this.node as any).name?.toLowerCase().includes("image")
-    ) {
-      element = "img";
-    }
-
     const nodeName = (this.node as any).uniqueName || this.node.name;
 
     const componentName = getComponentName(
+      this.settings.componentNameCounters,
       nodeName,
       this.cssClassName,
       element,
     );
 
-    cssCollection[this.cssClassName] = {
+    this.settings.cssCollection[this.cssClassName] = {
       styles: cssStyles,
       nodeType: this.node.type,
       element: element,

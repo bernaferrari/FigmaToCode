@@ -1,7 +1,6 @@
-import { HelpCircle } from "lucide-react";
+import { Check, HelpCircle } from "lucide-react";
 import { cn } from "../lib/utils";
 import { Button } from "./ui/button";
-import { Checkbox } from "./ui/checkbox";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
 type SelectableToggleProps = {
@@ -40,16 +39,19 @@ const SelectableToggle = ({
         )}
       >
         <div className="flex items-center gap-2 text-muted-foreground">
-          <Checkbox
-            checked={isSelected}
-            tabIndex={-1}
+          <span
+            aria-hidden="true"
             className={cn(
-              "pointer-events-none h-4 w-4 rounded-md transition-all duration-200",
+              "grid size-4 place-items-center rounded border transition-colors",
               isSelected
-                ? `${checkClass}`
-                : "bg-white dark:bg-neutral-800 border-neutral-300 dark:border-neutral-600",
+                ? checkClass
+                : "border-neutral-300 bg-white dark:border-neutral-600 dark:bg-neutral-800",
             )}
-          />
+          >
+            {isSelected && (
+              <Check size={12} className="text-green-950 dark:text-green-200" />
+            )}
+          </span>
 
           <span
             className={cn(

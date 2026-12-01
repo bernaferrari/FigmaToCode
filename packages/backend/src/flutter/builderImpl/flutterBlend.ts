@@ -1,4 +1,4 @@
-import { AltNode } from "../../alt_api_types";
+import type { NormalizedNode } from "../../normalizedNode";
 import {
   generateWidgetCode,
   numberToFixedString,
@@ -7,10 +7,7 @@ import {
 /**
  * https://api.flutter.dev/flutter/widgets/Opacity-class.html
  */
-export const flutterOpacity = (
-  node: MinimalBlendMixin,
-  child: string,
-): string => {
+export const flutterOpacity = (node: NormalizedNode, child: string): string => {
   if (node.opacity !== undefined && node.opacity !== 1 && child !== "") {
     return generateWidgetCode("Opacity", {
       opacity: numberToFixedString(node.opacity),
@@ -23,7 +20,10 @@ export const flutterOpacity = (
 /**
  * https://api.flutter.dev/flutter/widgets/Visibility-class.html
  */
-export const flutterVisibility = (node: SceneNode, child: string): string => {
+export const flutterVisibility = (
+  node: NormalizedNode,
+  child: string,
+): string => {
   // [when testing] node.visible can be undefined
 
   if (node.visible !== undefined && !node.visible && child !== "") {
@@ -39,7 +39,10 @@ export const flutterVisibility = (node: SceneNode, child: string): string => {
  * https://api.flutter.dev/flutter/widgets/Transform-class.html
  * that's how you convert angles to clockwise radians: angle * -pi/180
  */
-export const flutterRotation = (node: AltNode, child: string): string => {
+export const flutterRotation = (
+  node: NormalizedNode,
+  child: string,
+): string => {
   if (
     node.rotation !== undefined &&
     child !== "" &&
@@ -59,7 +62,7 @@ export const flutterRotation = (node: AltNode, child: string): string => {
 /**
  * Generates a rotation matrix string for Flutter transforms
  */
-export const generateRotationMatrix = (node: AltNode): string => {
+export const generateRotationMatrix = (node: NormalizedNode): string => {
   const rotation = (node.rotation || 0) + (node.cumulativeRotation || 0);
 
   if (Math.round(rotation) === 0) {

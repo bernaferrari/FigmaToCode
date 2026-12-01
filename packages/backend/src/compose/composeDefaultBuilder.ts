@@ -1,3 +1,4 @@
+import type { NormalizedNode } from "../normalizedNode";
 import {
   composeVisibility,
   composeOpacity,
@@ -12,33 +13,32 @@ import {
 
 export class ComposeDefaultBuilder {
   child: string;
-  rotationApplied: boolean = false;
 
   constructor(optChild: string) {
     this.child = optChild;
   }
 
-  createContainer(node: SceneNode): this {
+  createContainer(node: NormalizedNode): this {
     this.child = composeContainer(node, this.child);
-    this.rotationApplied = true;
 
     return this;
   }
 
-  blendAttr(node: SceneNode): this {
-    if ("rotation" in node && !this.rotationApplied) {
+  blendAttr(node: NormalizedNode): this {
+    if ("rotation" in node) {
       this.child = composeRotation(node, this.child);
     }
 
     if ("visible" in node) {
       this.child = composeVisibility(node, this.child);
-    } else if ("opacity" in node) {
+    }
+    if ("opacity" in node) {
       this.child = composeOpacity(node, this.child);
     }
     return this;
   }
 
-  position(node: SceneNode): this {
+  position(node: NormalizedNode): this {
     if (commonIsAbsolutePosition(node)) {
       const { x, y } = getCommonPositionValue(node);
       // In Compose, absolute positioning is handled differently

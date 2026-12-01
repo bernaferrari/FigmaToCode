@@ -1,95 +1,41 @@
+import type { NormalizedNode } from "../normalizedNode";
 import { HTMLSettings, TailwindSettings } from "types";
 
 export const getCommonPositionValue = (
-  node: SceneNode,
+  node: NormalizedNode,
   settings?: HTMLSettings | TailwindSettings,
 ): { x: number; y: number } => {
-  if (node.parent && node.parent.absoluteBoundingBox) {
-    if (settings?.embedVectors && node.svg) {
-      // When embedding vectors, we need to use the absolute position, since it already includes the rotation.
-      return {
-        x: node.absoluteBoundingBox.x - node.parent.absoluteBoundingBox.x,
-        y: node.absoluteBoundingBox.y - node.parent.absoluteBoundingBox.y,
-      };
-    }
-
-    return { x: node.x, y: node.y };
-  }
-
-  if (node.parent && node.parent.type === "GROUP") {
+  if (
+    settings?.embedVectors &&
+    node.svg &&
+    node.absoluteBoundingBox &&
+    node.parent?.absoluteBoundingBox
+  ) {
     return {
-      x: node.x - node.parent.x,
-      y: node.y - node.parent.y,
+      x: node.absoluteBoundingBox.x - node.parent.absoluteBoundingBox.x,
+      y: node.absoluteBoundingBox.y - node.parent.absoluteBoundingBox.y,
     };
   }
-
-  return {
-    x: node.x,
-    y: node.y,
-  };
+  return { x: node.x, y: node.y };
 };
 
-interface BoundingBox {
-  width: number; // w_b
-  height: number; // h_b
-  x: number; // x_b
-  y: number; // y_b
-}
-
-interface RectangleStyle {
-  width: number; // Original width (w)
-  height: number; // Original height (h)
-  left: number; // Final CSS left
-  top: number; // Final CSS top
-  rotation: number; // Rotation in degrees
-}
-
-export function calculateRectangleFromBoundingBox(
-  boundingBox: BoundingBox,
-  figmaRotationDegrees: number,
-): RectangleStyle {
-  const cssRotationDegrees = -figmaRotationDegrees; // Direct CSS mapping
-  const theta = (cssRotationDegrees * Math.PI) / 180;
-  const cosTheta = Math.cos(theta);
-  const sinTheta = Math.sin(theta);
-  const absCosTheta = Math.abs(cosTheta);
-  const absSinTheta = Math.abs(sinTheta);
-
-  const { width: w_b, height: h_b, x: x_b, y: y_b } = boundingBox;
-
-  // For top-left origin, bounding box depends on rotation direction
-  const denominator = absCosTheta * absCosTheta - absSinTheta * absSinTheta;
-  const h = (w_b * absSinTheta - h_b * absCosTheta) / -denominator;
-  const w = (w_b - h * absSinTheta) / absCosTheta;
-
-  // Rotate corners to find bounding box offsets
-  const corners = [
-    { x: 0, y: 0 },
-    { x: w, y: 0 },
-    { x: w, y: h },
-    { x: 0, y: h },
-  ];
-  const rotatedCorners = corners.map(({ x, y }) => ({
-    x: x * cosTheta + y * sinTheta,
-    y: -x * sinTheta + y * cosTheta,
-  }));
-
-  const minX = Math.min(...rotatedCorners.map((c) => c.x));
-  const minY = Math.min(...rotatedCorners.map((c) => c.y));
-
-  const left = x_b - minX;
-  const top = y_b - minY;
-
+/** Express a layer's canvas origin and x-axis in its parent's coordinate system. */
+export function relativeLayerPose(parent: Transform, child: Transform) {
+  const [[a, b, x], [c, d, y]] = parent;
+  const dx = child[0][2] - x;
+  const dy = child[1][2] - y;
+  const determinant = a * d - b * c;
+  // Figma layout transforms have unit axes and are invertible.
+  const axisX = (d * child[0][0] - b * child[1][0]) / determinant;
+  const axisY = (a * child[1][0] - c * child[0][0]) / determinant;
   return {
-    width: parseFloat(w.toFixed(2)),
-    height: parseFloat(h.toFixed(2)),
-    left: parseFloat(left.toFixed(2)),
-    top: parseFloat(top.toFixed(2)),
-    rotation: cssRotationDegrees,
+    x: (d * dx - b * dy) / determinant,
+    y: (a * dy - c * dx) / determinant,
+    rotation: (-Math.atan2(axisY, axisX) * 180) / Math.PI,
   };
 }
 
-export const commonIsAbsolutePosition = (node: SceneNode) => {
+export const commonIsAbsolutePosition = (node: NormalizedNode) => {
   if ("layoutPositioning" in node && node.layoutPositioning === "ABSOLUTE") {
     return true;
   }

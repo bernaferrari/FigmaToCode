@@ -1,6 +1,6 @@
+import type { TailwindSettings } from "types";
 import { nearestColorFrom } from "../nearest-color/nearestColor";
 import { numberToFixedString } from "../common/numToAutoFixed";
-import { localTailwindSettings } from "./tailwindMain";
 import { config } from "./tailwindConfig";
 import { rgbTo6hex } from "../common/color";
 
@@ -12,13 +12,15 @@ export const nearestValue = (goal: number, array: Array<number>): number => {
 
 // New function to get nearest value only if it's within acceptable threshold
 export const nearestValueWithThreshold = (
+  settings: TailwindSettings,
   goal: number,
   array: Array<number>,
-  thresholdPercent: number = localTailwindSettings.thresholdPercent,
+  thresholdPercent: number = settings.thresholdPercent,
 ): number | null => {
   const nearest = nearestValue(goal, array);
   const diff = Math.abs(nearest - goal);
-  const percentDiff = (diff / goal) * 100;
+  const percentDiff =
+    goal === 0 ? (diff === 0 ? 0 : Infinity) : (diff / Math.abs(goal)) * 100;
 
   if (percentDiff <= thresholdPercent) {
     return nearest;
@@ -48,20 +50,21 @@ export const exactValue = (
  * Then, find in the corresponding table the closest value.
  */
 const pxToRemToTailwind = (
+  settings: TailwindSettings,
   value: number,
   conversionMap: Record<number, string>,
 ): string => {
   const keys = Object.keys(conversionMap).map((d) => +d);
   // Use the configured base font size or fall back to default 16px
-  const baseFontSize = localTailwindSettings.baseFontSize || 16;
+  const baseFontSize = settings.baseFontSize || 16;
   const remValue = value / baseFontSize;
   const convertedValue = exactValue(remValue, keys);
 
-  if (convertedValue) {
+  if (convertedValue !== null) {
     return conversionMap[convertedValue];
-  } else if (localTailwindSettings.roundTailwindValues) {
+  } else if (settings.roundTailwindValues) {
     // Only round if the nearest value is within acceptable threshold
-    const thresholdValue = nearestValueWithThreshold(remValue, keys);
+    const thresholdValue = nearestValueWithThreshold(settings, remValue, keys);
 
     if (thresholdValue !== null) {
       return conversionMap[thresholdValue];
@@ -72,17 +75,18 @@ const pxToRemToTailwind = (
 };
 
 const pxToTailwind = (
+  settings: TailwindSettings,
   value: number,
   conversionMap: Record<number, string>,
 ): string | null => {
   const keys = Object.keys(conversionMap).map((d) => +d);
   const convertedValue = exactValue(value, keys);
 
-  if (convertedValue) {
+  if (convertedValue !== null) {
     return conversionMap[convertedValue];
-  } else if (localTailwindSettings.roundTailwindValues) {
+  } else if (settings.roundTailwindValues) {
     // Only round if the nearest value is within acceptable threshold
-    const thresholdValue = nearestValueWithThreshold(value, keys);
+    const thresholdValue = nearestValueWithThreshold(settings, value, keys);
 
     if (thresholdValue !== null) {
       return conversionMap[thresholdValue];
@@ -92,50 +96,72 @@ const pxToTailwind = (
   return `[${numberToFixedString(value)}px]`;
 };
 
-export const pxToLetterSpacing = (value: number): string => {
-  return pxToRemToTailwind(value, config.letterSpacing);
+export const pxToLetterSpacing = (
+  settings: TailwindSettings,
+  value: number,
+): string => {
+  return pxToRemToTailwind(settings, value, config.letterSpacing);
 };
 
-export const pxToLineHeight = (value: number): string => {
-  return pxToRemToTailwind(value, config.lineHeight);
+export const pxToLineHeight = (
+  settings: TailwindSettings,
+  value: number,
+): string => {
+  return pxToRemToTailwind(settings, value, config.lineHeight);
 };
 
-export const pxToFontSize = (value: number): string => {
-  return pxToRemToTailwind(value, config.fontSize);
+export const pxToFontSize = (
+  settings: TailwindSettings,
+  value: number,
+): string => {
+  return pxToRemToTailwind(settings, value, config.fontSize);
 };
 
-export const pxToBorderRadius = (value: number): string => {
-  const conversionMap = localTailwindSettings.useTailwind4
+export const pxToBorderRadius = (
+  settings: TailwindSettings,
+  value: number,
+): string => {
+  const conversionMap = settings.useTailwind4
     ? config.borderRadiusV4
     : config.borderRadius;
-  return pxToRemToTailwind(value, conversionMap);
+  return pxToRemToTailwind(settings, value, conversionMap);
 };
 
-export const pxToBorderWidth = (value: number): string | null => {
-  return pxToTailwind(value, config.border);
+export const pxToBorderWidth = (
+  settings: TailwindSettings,
+  value: number,
+): string | null => {
+  return pxToTailwind(settings, value, config.border);
 };
 
-export const pxToOutline = (value: number): string | null => {
-  return pxToTailwind(value, config.outline);
+export const pxToOutline = (
+  settings: TailwindSettings,
+  value: number,
+): string | null => {
+  return pxToTailwind(settings, value, config.outline);
 };
 
-export const pxToBlur = (value: number): string | null => {
-  const conversionMap = localTailwindSettings.useTailwind4
-    ? config.blurV4
-    : config.blur;
-  return pxToTailwind(value, conversionMap);
+export const pxToBlur = (
+  settings: TailwindSettings,
+  value: number,
+): string | null => {
+  const conversionMap = settings.useTailwind4 ? config.blurV4 : config.blur;
+  return pxToTailwind(settings, value, conversionMap);
 };
 
-export const pxToLayoutSize = (value: number): string => {
+export const pxToLayoutSize = (
+  settings: TailwindSettings,
+  value: number,
+): string => {
   // Scale the input value according to the base font size ratio
-  const baseFontSize = localTailwindSettings.baseFontSize || 16;
+  const baseFontSize = settings.baseFontSize || 16;
   // If baseFontSize is different than 16, we need to adjust the pixel value
   // For example, with baseFontSize=14, 7px should match with the key for 8px (w-2)
   const scaledValue = (value * 16) / baseFontSize;
 
   // Use pxToTailwind directly with the scaled value, since the keys in config.layoutSize
   // are likely in pixels based on a 16px base font size
-  const result = pxToTailwind(scaledValue, config.layoutSize);
+  const result = pxToTailwind(settings, scaledValue, config.layoutSize);
   return result !== null ? result : `[${numberToFixedString(value)}px]`;
 };
 
@@ -173,7 +199,10 @@ export const variableToColorName = async (id: string) => {
  *
  * Returns type, name, hex and meta values
  */
-export function getColorInfo(fill: SolidPaint | ColorStop) {
+export function getColorInfo(
+  settings: TailwindSettings,
+  fill: SolidPaint | ColorStop,
+) {
   // variables
   let colorName: string;
   let colorType: "arbitrary" | "tailwind" | "variable";
@@ -215,7 +244,7 @@ export function getColorInfo(fill: SolidPaint | ColorStop) {
     const { name, value } = nearestColorFromRgb(fill.color);
 
     // round color
-    if (localTailwindSettings.roundTailwindColors || hex === value) {
+    if (settings.roundTailwindColors || hex === value) {
       colorName = name;
       colorType = "tailwind";
       if (hex !== value) {

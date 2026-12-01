@@ -1,15 +1,16 @@
+import type { NormalizedNode } from "../normalizedNode";
 import {
   generateWidgetCode,
   skipDefaultProperty,
   numberToFixedString,
 } from "./../common/numToAutoFixed";
+import { dartString } from "../common/stringLiterals";
 import { FlutterDefaultBuilder } from "./flutterDefaultBuilder";
 import { flutterColorFromDirectFills } from "./builderImpl/flutterColor";
 import { commonLetterSpacing } from "../common/commonTextHeightSpacing";
-import { StyledTextSegmentSubset } from "types/src/types";
 
 export class FlutterTextBuilder extends FlutterDefaultBuilder {
-  node?: TextNode;
+  node?: NormalizedNode<"TEXT">;
 
   constructor(optChild: string = "") {
     super(optChild);
@@ -19,7 +20,7 @@ export class FlutterTextBuilder extends FlutterDefaultBuilder {
     this.child = "";
   }
 
-  createText(node: TextNode): this {
+  createText(node: NormalizedNode<"TEXT">): this {
     this.node = node;
     let alignHorizontal =
       node.textAlignHorizontal?.toString()?.toLowerCase() ?? "left";
@@ -39,14 +40,14 @@ export class FlutterTextBuilder extends FlutterDefaultBuilder {
           ...basicTextStyle,
           style: segments[0].style,
         },
-        [`'${segments[0].text}'`],
+        [dartString(segments[0].text)],
       );
     } else {
       this.child = generateWidgetCode("Text.rich", basicTextStyle, [
         generateWidgetCode("TextSpan", {
           children: segments.map((segment) =>
             generateWidgetCode("TextSpan", {
-              text: `'${segment.text}'`,
+              text: dartString(segment.text),
               style: segment.style,
             }),
           ),
@@ -57,13 +58,12 @@ export class FlutterTextBuilder extends FlutterDefaultBuilder {
     return this;
   }
 
-  getTextSegments(node: TextNode): {
+  getTextSegments(node: NormalizedNode<"TEXT">): {
     style: string;
     text: string;
     openTypeFeatures: { [key: string]: boolean };
   }[] {
-    const segments = (node as any)
-      .styledTextSegments as StyledTextSegmentSubset[];
+    const segments = node.styledTextSegments;
     if (!segments) {
       return [];
     }
@@ -73,7 +73,7 @@ export class FlutterTextBuilder extends FlutterDefaultBuilder {
 
       const fontSize = `${numberToFixedString(segment.fontSize)}`;
       const fontStyle = this.fontStyle(segment.fontName);
-      const fontFamily = `'${segment.fontName.family}'`;
+      const fontFamily = dartString(segment.fontName.family);
       const fontWeight = `FontWeight.w${segment.fontWeight}`;
       const lineHeight = this.lineHeight(segment.lineHeight, segment.fontSize);
       const letterSpacing = this.letterSpacing(
@@ -87,7 +87,7 @@ export class FlutterTextBuilder extends FlutterDefaultBuilder {
         fontStyle: fontStyle,
         fontFamily: fontFamily,
         fontWeight: fontWeight,
-        textDecoration: skipDefaultProperty(
+        decoration: skipDefaultProperty(
           this.getFlutterTextDecoration(segment.textDecoration),
           "TextDecoration.none",
         ),
@@ -123,7 +123,7 @@ export class FlutterTextBuilder extends FlutterDefaultBuilder {
 
       return {
         style: style,
-        text: parseTextAsCode(text).replace(/\$/g, "\\$"),
+        text,
         openTypeFeatures: segment.openTypeFeatures,
       };
     });
@@ -159,7 +159,7 @@ export class FlutterTextBuilder extends FlutterDefaultBuilder {
     return "";
   }
 
-  textAutoSize(node: TextNode): this {
+  textAutoSize(node: NormalizedNode<"TEXT">): this {
     let result = this.child;
 
     // Get constraints for the node
@@ -227,8 +227,8 @@ export class FlutterTextBuilder extends FlutterDefaultBuilder {
    * returns Flutter code for the TextStyle "shadows" property.
    */
   textShadow(): string {
-    if (this.node && (this.node as TextNode).effects) {
-      const effects = (this.node as TextNode).effects;
+    if (this.node && this.node.effects) {
+      const effects = this.node.effects;
       const dropShadow = effects.find(
         (effect) => effect.type === "DROP_SHADOW" && effect.visible !== false,
       );
@@ -254,7 +254,7 @@ export class FlutterTextBuilder extends FlutterDefaultBuilder {
 }
 
 export const wrapTextWithLayerBlur = (
-  node: TextNode,
+  node: NormalizedNode<"TEXT">,
   child: string,
 ): string => {
   if (node.effects) {
@@ -264,7 +264,7 @@ export const wrapTextWithLayerBlur = (
         effect.visible !== false &&
         effect.radius > 0,
     );
-    if (blurEffect) {
+    if (blurEffect && "radius" in blurEffect) {
       return generateWidgetCode("ImageFiltered", {
         imageFilter: `ImageFilter.blur(sigmaX: ${blurEffect.radius}, sigmaY: ${blurEffect.radius})`,
         child: child,
@@ -273,6 +273,3 @@ export const wrapTextWithLayerBlur = (
   }
   return child;
 };
-
-export const parseTextAsCode = (originalText: string) =>
-  originalText.replace(/\n/g, "\\n");

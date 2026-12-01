@@ -8,22 +8,23 @@
     "lint": "oxlint .",
     "test": "turbo run test",
     "format": "oxfmt .",
-    "format:check": "oxfmt --check ."
+    "format:check": "oxfmt --check .",
+    "typecheck": "tsc -p apps/plugin --noEmit && tsc -p packages/backend --noEmit && tsc -p packages/plugin-ui --noEmit"
   },
   "devDependencies": {
     "@typescript/native": "npm:typescript@^7.0.2",
-    "oxfmt": "^0.62.0",
-    "oxlint": "^1.77.0",
-    "turbo": "^2.10.8",
+    "oxfmt": "^0.81.0",
+    "oxlint": "^1.96.0",
+    "turbo": "^2.11.13",
     "typescript": "^7.0.2"
-  },
-  "engines": {
-    "node": "24.x"
   },
   "devEngines": {
     "packageManager": {
       "name": "pnpm",
       "version": "^11.0.0"
     }
+  },
+  "engines": {
+    "node": "24.x"
   }
 }

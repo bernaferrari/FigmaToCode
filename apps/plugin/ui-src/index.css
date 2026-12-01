@@ -2,7 +2,7 @@
 
 @source '../../../packages/plugin-ui/**/*.{js,ts,jsx,tsx}';
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark (&:is(.figma-dark *));
 
 html,
 body,
@@ -44,7 +44,7 @@ body {
   --chart-5: oklch(0.74 0.36 50.3);
 }
 
-.dark {
+.figma-dark {
   --background: #2c2c2c;
   --foreground: oklch(0.97 0 0);
   --card: oklch(0.237 0 0);

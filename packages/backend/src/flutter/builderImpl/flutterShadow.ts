@@ -1,3 +1,4 @@
+import type { NormalizedNode } from "../../normalizedNode";
 import { rgbTo8hex } from "../../common/color";
 import {
   generateWidgetCode,
@@ -6,7 +7,7 @@ import {
 import { indentStringFlutter } from "../../common/indentString";
 
 // TODO Document it can't do flutter shadows.
-export const flutterShadow = (node: SceneNode): string => {
+export const flutterShadow = (node: NormalizedNode): string => {
   let propBoxShadow = "";
   if ("effects" in node && node.effects?.length > 0) {
     const visibleEffects: Array<Effect> = node.effects.filter((d) => d.visible);

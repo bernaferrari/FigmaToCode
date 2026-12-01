@@ -1,3 +1,4 @@
+import type { NormalizedNode } from "../normalizedNode";
 import { commonLetterSpacing } from "../common/commonTextHeightSpacing";
 import { numberToFixedString } from "../common/numToAutoFixed";
 import { ComposeDefaultBuilder } from "./composeDefaultBuilder";
@@ -24,67 +25,42 @@ const TEXT_ALIGN_MAP: Record<string, string> = {
   JUSTIFIED: "Justify",
 };
 
-const TEXT_ESCAPE_MAP: Record<string, string> = {
-  "\\": "\\\\",
-  '"': '\\"',
-  "\n": "\\n",
-  "\r": "\\r",
-  "\t": "\\t",
-};
-
-const TEXT_ESCAPE_REGEX = /[\\"\n\r\t]/g;
-
 export class ComposeTextBuilder extends ComposeDefaultBuilder {
   constructor() {
     super("");
   }
 
-  createText(node: TextNode): this {
+  createText(node: NormalizedNode<"TEXT">): this {
     this.child = this.getText(node);
     return this;
   }
 
-  private getText(node: TextNode): string {
+  private getText(node: NormalizedNode<"TEXT">): string {
     const text = node.characters || "";
     const textStyles = this.getTextStyles(node);
 
-    // Escape text content properly (single pass for performance)
-    const escapedText = text.replace(
-      TEXT_ESCAPE_REGEX,
-      (char) => TEXT_ESCAPE_MAP[char],
-    );
-
-    // Handle multiline text differently
-    if (text.includes("\n")) {
-      return `Text(
-    text = """${text}""",
-    ${textStyles}
-)`;
-    }
-
+    // Kotlin regular strings accept JSON escapes except form feed, and interpolate '$'.
+    const literal = JSON.stringify(text)
+      .replace(/\$/g, "\\$")
+      .replace(/\\(\\|f)/g, (escape, char) =>
+        char === "f" ? "\\u000c" : escape,
+      );
     return `Text(
-    text = "${escapedText}",
+    text = ${literal},
     ${textStyles}
 )`;
   }
 
-  private getTextStyles(node: TextNode): string {
+  private getTextStyles(node: NormalizedNode<"TEXT">): string {
     const styles: string[] = [];
 
     // Font size
-    if (
-      node.fontSize !== figma.mixed &&
-      typeof node.fontSize === "number" &&
-      node.fontSize > 0
-    ) {
+    if (typeof node.fontSize === "number" && node.fontSize > 0) {
       styles.push(`fontSize = ${numberToFixedString(node.fontSize)}.sp`);
     }
 
     // Font weight
-    if (
-      node.fontWeight !== figma.mixed &&
-      typeof node.fontWeight === "number"
-    ) {
+    if (typeof node.fontWeight === "number") {
       const weight = this.mapFontWeight(node.fontWeight);
       if (weight) {
         styles.push(`fontWeight = FontWeight.${weight}`);
@@ -99,7 +75,11 @@ export class ComposeTextBuilder extends ComposeDefaultBuilder {
     }
 
     // Letter spacing
-    if (node.letterSpacing !== figma.mixed && node.letterSpacing !== 0) {
+    if (
+      typeof node.letterSpacing === "object" &&
+      node.letterSpacing &&
+      node.letterSpacing.value !== 0
+    ) {
       const spacing = commonLetterSpacing(
         node.letterSpacing,
         node.fontSize as number,
@@ -109,7 +89,6 @@ export class ComposeTextBuilder extends ComposeDefaultBuilder {
 
     // Line height
     if (
-      node.lineHeight !== figma.mixed &&
       typeof node.lineHeight === "object" &&
       node.lineHeight.unit === "PIXELS"
     ) {
@@ -142,7 +121,7 @@ export class ComposeTextBuilder extends ComposeDefaultBuilder {
     return TEXT_ALIGN_MAP[align] || null;
   }
 
-  textAutoSize(node: TextNode): this {
+  textAutoSize(node: NormalizedNode<"TEXT">): this {
     // Compose doesn't have equivalent to Flutter's textAutoSize
     // Instead, we can use maxLines and overflow properties
     if (node.textAutoResize === "NONE") {

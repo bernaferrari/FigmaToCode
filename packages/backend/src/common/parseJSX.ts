@@ -19,7 +19,7 @@ export const formatWithJSX = (
       return `${property}: ${numberToFixedString(value)}px`;
     }
   } else if (isJsx) {
-    return `${jsx_property}: '${value}'`;
+    return `${jsx_property}: ${JSON.stringify(value)}`;
   } else {
     return `${property}: ${value}`;
   }

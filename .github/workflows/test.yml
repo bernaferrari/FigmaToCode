@@ -21,5 +21,9 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+      - run: pnpm typecheck
+      - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm test
+      - run: pnpm --filter plugin exec playwright-core install --with-deps --only-shell chromium
+      - run: pnpm --filter plugin test:browser

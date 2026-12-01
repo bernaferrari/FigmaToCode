@@ -1,7 +1,10 @@
 import { Message, SettingWillChangeMessage, UIMessage } from "types";
 
-if (!parent || !parent.postMessage) {
-  throw new Error("parent.postMessage() is not defined");
+export function readHostMessage(event: MessageEvent) {
+  // In Figma Desktop the editor posts from the top window, across a sandbox iframe.
+  if (!event.source || (event.source !== parent && event.source !== window.top))
+    return;
+  return event.data?.pluginMessage as Message | undefined;
 }
 const postMessage = (message: UIMessage, options?: WindowPostMessageOptions) =>
   parent.postMessage(message, options);

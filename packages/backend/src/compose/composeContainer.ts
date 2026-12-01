@@ -1,3 +1,4 @@
+import type { NormalizedNode } from "../normalizedNode";
 import { retrieveTopFill } from "../common/retrieveFill";
 import { getCommonRadius } from "../common/commonRadius";
 import { composeSize } from "./builderImpl/composeSize";
@@ -7,7 +8,7 @@ import { composeShadow } from "./builderImpl/composeShadow";
 import { composePadding } from "./builderImpl/composePadding";
 
 export const composeContainer = (
-  node: SceneNode & MinimalBlendMixin,
+  node: NormalizedNode,
   child: string,
 ): string => {
   // Safety check for node dimensions

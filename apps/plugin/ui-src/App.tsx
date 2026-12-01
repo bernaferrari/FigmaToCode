@@ -1,10 +1,9 @@
-import { useEffect, useState } from "react";
-import { PluginUI } from "plugin-ui";
+import { useEffect, useRef, useState } from "react";
+import { PluginUI, type ConversionStatus } from "plugin-ui";
 import {
   Framework,
   PluginSettings,
   ConversionMessage,
-  Message,
   HTMLPreview,
   LinearGradientConversion,
   SolidColorConversion,
@@ -15,13 +14,13 @@ import {
   ProjectDownloadErrorMessage,
   ProjectZipMessage,
 } from "types";
-import { postUISettingsChangingMessage } from "./messaging";
+import { postUISettingsChangingMessage, readHostMessage } from "./messaging";
 import copy from "copy-to-clipboard";
 
 interface AppState {
   code: string;
   selectedFramework: Framework;
-  isLoading: boolean;
+  status: ConversionStatus;
   htmlPreview: HTMLPreview;
   settings: PluginSettings | null;
   colors: SolidColorConversion[];
@@ -32,23 +31,11 @@ interface AppState {
 }
 
 const emptyPreview = { size: { width: 0, height: 0 }, content: "" };
-const isDarkFigmaBackground = (background: string) => {
-  const value = background.trim().toLowerCase();
-
-  return Boolean(
-    value &&
-    value !== "#fff" &&
-    value !== "#ffffff" &&
-    value !== "rgb(255, 255, 255)" &&
-    value !== "rgba(255, 255, 255, 1)",
-  );
-};
-
 export default function App() {
   const [state, setState] = useState<AppState>({
     code: "",
     selectedFramework: "HTML",
-    isLoading: true,
+    status: { type: "loading" },
     htmlPreview: emptyPreview,
     settings: null,
     colors: [],
@@ -58,22 +45,19 @@ export default function App() {
     projectDownloadError: null,
   });
 
-  const rootStyles = getComputedStyle(document.documentElement);
-  const figmaColorBgValue = rootStyles
-    .getPropertyValue("--figma-color-bg")
-    .trim();
+  const jsonCopy = useRef<((copied: boolean) => void) | null>(null);
 
   useEffect(() => {
-    window.onmessage = (event: MessageEvent) => {
-      const untypedMessage = event.data.pluginMessage as Message;
-      console.log("[ui] message received:", untypedMessage);
+    window.onmessage = async (event: MessageEvent) => {
+      const untypedMessage = readHostMessage(event);
+      if (!untypedMessage) return;
 
       switch (untypedMessage.type) {
         case "conversionStart":
           setState((prevState) => ({
             ...prevState,
             code: "",
-            isLoading: true,
+            status: { type: "loading" },
           }));
           break;
 
@@ -83,7 +67,7 @@ export default function App() {
             ...prevState,
             ...conversionMessage,
             selectedFramework: conversionMessage.settings.framework,
-            isLoading: false,
+            status: { type: "complete" },
           }));
           break;
 
@@ -105,7 +89,7 @@ export default function App() {
             warnings: [],
             colors: [],
             gradients: [],
-            isLoading: false,
+            status: { type: "empty" },
           }));
           break;
 
@@ -116,14 +100,24 @@ export default function App() {
             ...prevState,
             colors: [],
             gradients: [],
-            code: `Error :(\n// ${errorMessage.error}`,
-            isLoading: false,
+            code: "",
+            htmlPreview: emptyPreview,
+            warnings: [],
+            status: { type: "error", message: errorMessage.error },
           }));
           break;
 
         case "selection-json":
           const json = event.data.pluginMessage.data;
-          copy(JSON.stringify(json, null, 2));
+          const finishCopy = jsonCopy.current;
+          jsonCopy.current = null;
+          if (finishCopy) {
+            try {
+              finishCopy(await copy(JSON.stringify(json, null, 2)));
+            } catch {
+              finishCopy(false);
+            }
+          }
           break;
 
         case "project-zip": {
@@ -164,6 +158,8 @@ export default function App() {
 
     return () => {
       window.onmessage = null;
+      jsonCopy.current?.(false);
+      jsonCopy.current = null;
     };
   }, []);
 
@@ -175,7 +171,13 @@ export default function App() {
     if (updatedFramework !== state.selectedFramework) {
       setState((prevState) => ({
         ...prevState,
-        // code: "// Loading...",
+        status:
+          prevState.status.type === "empty"
+            ? prevState.status
+            : { type: "loading" },
+        settings: prevState.settings
+          ? { ...prevState.settings, framework: updatedFramework }
+          : null,
         selectedFramework: updatedFramework,
       }));
       postUISettingsChangingMessage("framework", updatedFramework, {
@@ -187,11 +189,14 @@ export default function App() {
     key: keyof PluginSettings,
     value: PluginSettings[keyof PluginSettings],
   ) => {
-    if (state.settings && state.settings[key] === value) {
-      // do nothing
-    } else {
-      postUISettingsChangingMessage(key, value, { targetOrigin: "*" });
-    }
+    if (!state.settings || state.settings[key] === value) return;
+    setState((previous) => ({
+      ...previous,
+      settings: previous.settings
+        ? { ...previous.settings, [key]: value }
+        : null,
+    }));
+    postUISettingsChangingMessage(key, value, { targetOrigin: "*" });
   };
   const handleDownloadProject = (format: DownloadProjectFormat) => {
     if (state.isDownloadingProject) {
@@ -209,22 +214,20 @@ export default function App() {
     );
   };
 
-  const darkMode = isDarkFigmaBackground(figmaColorBgValue);
-
-  useEffect(() => {
-    document.documentElement.classList.toggle("dark", darkMode);
-
-    return () => {
-      document.documentElement.classList.remove("dark");
-    };
-  }, [darkMode]);
-
   return (
-    <div
-      className={`${darkMode ? "dark" : ""} h-full bg-background text-foreground`}
-    >
+    <div className="h-full bg-background text-foreground">
       <PluginUI
-        isLoading={state.isLoading}
+        status={state.status}
+        onCopySelectionJson={() =>
+          new Promise<boolean>((resolve) => {
+            jsonCopy.current?.(false);
+            jsonCopy.current = resolve;
+            parent.postMessage(
+              { pluginMessage: { type: "get-selection-json" } },
+              "*",
+            );
+          })
+        }
         code={state.code}
         warnings={state.warnings}
         selectedFramework={state.selectedFramework}

@@ -1,3 +1,6 @@
+import { numberToFixedString } from "../common/numToAutoFixed";
+import type { NormalizedNode } from "../normalizedNode";
+import { encode } from "html-entities";
 import {
   formatMultipleJSX,
   formatWithJSX,
@@ -9,16 +12,17 @@ import {
   commonLetterSpacing,
   commonLineHeight,
 } from "../common/commonTextHeightSpacing";
-import { HTMLSettings, StyledTextSegmentSubset } from "types";
 import {
-  cssCollection,
+  type HtmlRenderContext,
   generateUniqueClassName,
   stylesToCSS,
   getComponentName,
-} from "./htmlMain";
+} from "./htmlStyles";
 
-export class HtmlTextBuilder extends HtmlDefaultBuilder {
-  constructor(node: TextNode, settings: HTMLSettings) {
+export class HtmlTextBuilder extends HtmlDefaultBuilder<
+  NormalizedNode<"TEXT">
+> {
+  constructor(node: NormalizedNode<"TEXT">, settings: HtmlRenderContext) {
     super(node, settings);
   }
 
@@ -27,15 +31,14 @@ export class HtmlTextBuilder extends HtmlDefaultBuilder {
     return "p";
   }
 
-  getTextSegments(node: TextNode): {
+  getTextSegments(node: NormalizedNode<"TEXT">): {
     style: string;
     text: string;
     openTypeFeatures: { [key: string]: boolean };
     className?: string;
     componentName?: string;
   }[] {
-    const segments = (node as any)
-      .styledTextSegments as StyledTextSegmentSubset[];
+    const segments = node.styledTextSegments;
     if (!segments) {
       return [];
     }
@@ -74,10 +77,9 @@ export class HtmlTextBuilder extends HtmlDefaultBuilder {
         this.isJSX,
       );
 
-      let chars = segment.characters;
-      if (this.needsJSXTextEscaping) {
-        chars = escapeJSXText(chars);
-      }
+      const chars = this.needsJSXTextEscaping
+        ? escapeJSXText(segment.characters)
+        : encode(segment.characters);
       const charsWithLineBreak = chars.split("\n").join("<br/>");
       const result: any = {
         style: styleAttributes,
@@ -97,7 +99,10 @@ export class HtmlTextBuilder extends HtmlDefaultBuilder {
           (segment as any).uniqueId ||
           `${((node as any).uniqueName || node.name || "text").replace(/[^a-zA-Z0-9_-]/g, "").toLowerCase()}_text_${(index + 1).toString().padStart(2, "0")}`;
 
-        const className = generateUniqueClassName(segmentName);
+        const className = generateUniqueClassName(
+          this.settings.classNameCounters,
+          segmentName,
+        );
         result.className = className;
 
         // Convert styles to CSS format
@@ -113,13 +118,14 @@ export class HtmlTextBuilder extends HtmlDefaultBuilder {
         const elementTag = "span";
 
         const componentName = getComponentName(
+          this.settings.componentNameCounters,
           segmentName,
           className,
           elementTag,
         );
 
         // Store in cssCollection with consistent metadata
-        cssCollection[className] = {
+        this.settings.cssCollection[className] = {
           styles: cssStyles,
           nodeType: "TEXT",
           element: elementTag,
@@ -135,8 +141,8 @@ export class HtmlTextBuilder extends HtmlDefaultBuilder {
     });
   }
 
-  fontSize(node: TextNode, isUI = false): this {
-    if (node.fontSize !== figma.mixed) {
+  fontSize(node: NormalizedNode<"TEXT">, isUI = false): this {
+    if (typeof node.fontSize === "number") {
       const value = isUI ? Math.min(node.fontSize, 24) : node.fontSize;
       this.addStyles(formatWithJSX("font-size", this.isJSX, value));
     }
@@ -182,16 +188,16 @@ export class HtmlTextBuilder extends HtmlDefaultBuilder {
 
   letterSpacing(letterSpacing: LetterSpacing, fontSize: number): number | null {
     const letterSpacingProp = commonLetterSpacing(letterSpacing, fontSize);
-    if (letterSpacingProp > 0) {
+    if (letterSpacingProp !== 0) {
       return letterSpacingProp;
     }
     return null;
   }
 
-  lineHeight(lineHeight: LineHeight, fontSize: number): number | null {
+  lineHeight(lineHeight: LineHeight, fontSize: number): string | null {
     const lineHeightProp = commonLineHeight(lineHeight, fontSize);
     if (lineHeightProp > 0) {
-      return lineHeightProp;
+      return `${numberToFixedString(lineHeightProp)}px`;
     }
     return null;
   }
@@ -209,7 +215,7 @@ export class HtmlTextBuilder extends HtmlDefaultBuilder {
   }
 
   textAlignHorizontal(): this {
-    const node = this.node as TextNode;
+    const node = this.node;
     // if alignHorizontal is LEFT, don't do anything because that is native
 
     // only undefined in testing
@@ -233,7 +239,7 @@ export class HtmlTextBuilder extends HtmlDefaultBuilder {
   }
 
   textAlignVertical(): this {
-    const node = this.node as TextNode;
+    const node = this.node;
     if (node.textAlignVertical && node.textAlignVertical !== "TOP") {
       let alignItems = "";
       switch (node.textAlignVertical) {
@@ -259,15 +265,15 @@ export class HtmlTextBuilder extends HtmlDefaultBuilder {
    * Returns a CSS filter value for layer blur.
    */
   private getLayerBlurStyle(): string {
-    if (this.node && (this.node as TextNode).effects) {
-      const effects = (this.node as TextNode).effects;
+    if (this.node && this.node.effects) {
+      const effects = this.node.effects;
       const blurEffect = effects.find(
         (effect) =>
           effect.type === "LAYER_BLUR" &&
           effect.visible !== false &&
           effect.radius > 0,
       );
-      if (blurEffect && blurEffect.radius) {
+      if (blurEffect && "radius" in blurEffect && blurEffect.radius) {
         return `blur(${blurEffect.radius}px)`;
       }
     }
@@ -278,8 +284,8 @@ export class HtmlTextBuilder extends HtmlDefaultBuilder {
    * Returns a CSS text-shadow value if a drop shadow effect is applied.
    */
   private getTextShadowStyle(): string {
-    if (this.node && (this.node as TextNode).effects) {
-      const effects = (this.node as TextNode).effects;
+    if (this.node && this.node.effects) {
+      const effects = this.node.effects;
       const dropShadow = effects.find(
         (effect) => effect.type === "DROP_SHADOW" && effect.visible !== false,
       );

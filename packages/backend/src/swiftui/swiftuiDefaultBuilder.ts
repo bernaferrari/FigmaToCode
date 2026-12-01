@@ -1,3 +1,4 @@
+import type { NormalizedNode } from "../normalizedNode";
 import { numberToFixedString } from "./../common/numToAutoFixed";
 import { swiftuiBlur, swiftuiShadow } from "./builderImpl/swiftuiEffects";
 import {
@@ -36,15 +37,13 @@ export class SwiftuiDefaultBuilder {
     });
   }
 
-  commonPositionStyles(node: SceneNode): this {
+  commonPositionStyles(node: NormalizedNode): this {
     this.position(node);
-    if ("layoutAlign" in node && "opacity" in node) {
-      this.blend(node);
-    }
+    this.blend(node);
     return this;
   }
 
-  blend(node: SceneNode & LayoutMixin & MinimalBlendMixin): this {
+  blend(node: NormalizedNode): this {
     this.pushModifier(
       swiftuiVisibility(node),
       swiftuiRotation(node),
@@ -58,8 +57,8 @@ export class SwiftuiDefaultBuilder {
   topLeftToCenterOffset(
     x: number,
     y: number,
-    node: SceneNode,
-    parent: (BaseNode & ChildrenMixin) | null,
+    node: NormalizedNode,
+    parent: NormalizedNode | undefined,
   ): { centerX: number; centerY: number } {
     if (!parent || !("width" in parent)) {
       return { centerX: 0, centerY: 0 };
@@ -75,7 +74,7 @@ export class SwiftuiDefaultBuilder {
     return { centerX: centerBasedX, centerY: centerBasedY };
   }
 
-  position(node: SceneNode): this {
+  position(node: NormalizedNode): this {
     if (commonIsAbsolutePosition(node)) {
       const { x, y } = getCommonPositionValue(node);
       const { centerX, centerY } = this.topLeftToCenterOffset(
@@ -93,7 +92,7 @@ export class SwiftuiDefaultBuilder {
     return this;
   }
 
-  shapeBorder(node: SceneNode): this {
+  shapeBorder(node: NormalizedNode): this {
     const borders = swiftuiBorder(node);
     if (borders) {
       borders.forEach((border) => {
@@ -103,7 +102,7 @@ export class SwiftuiDefaultBuilder {
     return this;
   }
 
-  shapeBackground(node: SceneNode): this {
+  shapeBackground(node: NormalizedNode): this {
     if ("fills" in node) {
       const background = swiftuiSolidColor(node, "fills");
       if (background) {
@@ -113,14 +112,14 @@ export class SwiftuiDefaultBuilder {
     return this;
   }
 
-  shapeForeground(node: SceneNode): this {
+  shapeForeground(node: NormalizedNode): this {
     if (!("children" in node) || node.children.length === 0) {
       this.pushModifier([`foregroundColor`, ".clear"]);
     }
     return this;
   }
 
-  cornerRadius(node: SceneNode): this {
+  cornerRadius(node: NormalizedNode): this {
     const corner = swiftuiCornerRadius(node);
     if (corner) {
       this.pushModifier([`cornerRadius`, corner]);
@@ -133,7 +132,7 @@ export class SwiftuiDefaultBuilder {
     return this;
   }
 
-  effects(node: SceneNode): this {
+  effects(node: NormalizedNode): this {
     if (node.type === "GROUP") {
       return this;
     }
@@ -143,7 +142,7 @@ export class SwiftuiDefaultBuilder {
     return this;
   }
 
-  size(node: SceneNode): this {
+  size(node: NormalizedNode): this {
     const { width, height, constraints } = swiftuiSize(node);
     if (width || height) {
       this.pushModifier([`frame`, [width, height].filter(Boolean).join(", ")]);
@@ -157,7 +156,7 @@ export class SwiftuiDefaultBuilder {
     return this;
   }
 
-  autoLayoutPadding(node: SceneNode): this {
+  autoLayoutPadding(node: NormalizedNode): this {
     if ("paddingLeft" in node) {
       this.pushModifier(swiftuiPadding(node));
     }

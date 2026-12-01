@@ -1,7 +1,7 @@
-import { AltNode, ExportableNode } from "types";
-import { btoa } from "js-base64";
+import type { NormalizedNode } from "../normalizedNode";
+import type { ImagePaint, Paint } from "../api_types";
 import { addWarning } from "./commonConversionWarnings";
-import { exportAsyncProxy } from "./exportAsyncProxy";
+import { getExportNode } from "./exportAsyncProxy";
 
 export const PLACEHOLDER_IMAGE_DOMAIN = "https://placehold.co";
 
@@ -21,97 +21,82 @@ export const getPlaceholderImage = (
   return `${PLACEHOLDER_IMAGE_DOMAIN}/${_w}x${_h}`;
 };
 
-const fillIsImage = ({ type }: Paint) => type === "IMAGE";
+type ImageLayer = { fills: readonly Paint[] };
+export const getImageFills = (node: ImageLayer): ImagePaint[] =>
+  (node.fills ?? []).filter((paint) => paint.type === "IMAGE");
 
-export const getImageFills = (node: MinimalFillsMixin): ImagePaint[] => {
-  try {
-    return (node.fills as ImagePaint[]).filter(fillIsImage);
-  } catch {
-    return [];
-  }
-};
-
-export const nodeHasImageFill = (node: MinimalFillsMixin): boolean =>
+export const nodeHasImageFill = (node: ImageLayer) =>
   getImageFills(node).length > 0;
+export const nodeHasMultipleFills = (node: ImageLayer) =>
+  node.fills?.length > 1;
 
-export const nodeHasMultipleFills = (node: MinimalFillsMixin) =>
-  Array.isArray(node.fills) && node.fills.length > 1;
+// Figma batches document changes, including the temporary visibility writes below.
+const exportVisibility = new Map<string, boolean>();
+export function isExportVisibilityChange(change: DocumentChange): boolean {
+  if (
+    change.type !== "PROPERTY_CHANGE" ||
+    change.origin !== "LOCAL" ||
+    change.node.removed ||
+    !("visible" in change.node) ||
+    !change.properties.every((property) => property === "visible")
+  )
+    return false;
+  const expected = exportVisibility.get(change.id);
+  if (expected === undefined) return false;
+  if (expected || expected !== change.node.visible)
+    exportVisibility.delete(change.id);
+  return expected === change.node.visible;
+}
 
-const imageBytesToBase64 = (bytes: Uint8Array): string => {
-  // Convert Uint8Array to binary string
-  const binaryString = bytes.reduce((data, byte) => {
-    return data + String.fromCharCode(byte);
-  }, "");
-
-  // Encode binary string to base64
-  const b64 = btoa(binaryString);
-
-  return `data:image/png;base64,${b64}`;
-};
-
-const exportWithHiddenChildren = async <T>(
-  node: SceneNode,
-  excludeChildren: boolean,
-  exportNode: () => Promise<T>,
-): Promise<T> => {
-  const parent = node as SceneNode & Partial<ChildrenMixin>;
-  const children =
-    excludeChildren && "children" in parent && parent.children
-      ? [...parent.children]
-      : [];
-  const originalVisibility = new Map(
-    children.map((child) => [child, child.visible]),
-  );
-
-  try {
-    for (const child of children) {
-      child.visible = false;
-    }
-    return await exportNode();
-  } finally {
-    for (const child of children) {
-      child.visible = originalVisibility.get(child) ?? false;
-    }
-  }
-};
-
-export const exportNodeAsBase64PNG = async <T extends ExportableNode>(
-  node: AltNode<T>,
+export const exportNodeAsBase64PNG = async (
+  node: NormalizedNode,
   excludeChildren: boolean,
 ) => {
-  // Shorcut export if the node has already been converted.
-  if (node.base64 !== undefined && node.base64 !== "") {
-    return node.base64;
-  }
-
-  const n: ExportableNode = node;
-
-  // export the image as bytes
-  const exportSettings: ExportSettingsImage = {
-    format: "PNG",
-    constraint: { type: "SCALE", value: 1 },
-  };
-  const bytes = await exportWithHiddenChildren(n, excludeChildren, () =>
-    exportAsyncProxy(n, exportSettings),
-  );
-
+  if (node.base64) return node.base64;
+  const liveNode = await getExportNode(node.id);
+  const bytes = await exportNodeAsPNG(liveNode, excludeChildren);
   addWarning("Some images exported as Base64 PNG");
-
-  // Encode binary string to base64
-  const base64 = imageBytesToBase64(bytes);
-  // Save the value so it's only calculated once.
-  node.base64 = base64;
-  return base64;
+  node.base64 = `data:image/png;base64,${figma.base64Encode(bytes)}`;
+  return node.base64;
 };
 
-export const exportNodeAsPNG = async (
+// Figma can stop the plugin before an awaited PNG export settles. The close
+// event is the last synchronous opportunity to restore the source layers.
+const activeRestores = new Set<() => void>();
+export function restoreExportVisibility() {
+  for (const restore of activeRestores) restore();
+}
+
+export async function exportNodeAsPNG(
   node: SceneNode & ExportMixin,
   excludeChildren: boolean,
-): Promise<Uint8Array> => {
-  return exportWithHiddenChildren(node, excludeChildren, () =>
-    node.exportAsync({
+) {
+  const hidden: SceneNode[] = [];
+  const restore = () => {
+    for (const child of hidden.splice(0)) {
+      if (!child.removed && !child.visible) {
+        child.visible = true;
+        exportVisibility.set(child.id, true);
+      }
+    }
+    activeRestores.delete(restore);
+  };
+  if (excludeChildren) activeRestores.add(restore);
+  try {
+    if (excludeChildren && "children" in node) {
+      for (const child of node.children) {
+        if (!child.visible) continue;
+        child.visible = false;
+        exportVisibility.set(child.id, false);
+        hidden.push(child);
+      }
+    }
+    return await node.exportAsync({
       format: "PNG",
+      colorProfile: "SRGB",
       constraint: { type: "SCALE", value: 1 },
-    }),
-  );
-};
+    });
+  } finally {
+    restore();
+  }
+}

@@ -1,9 +1,10 @@
+import type { NormalizedNode } from "../../normalizedNode";
 /**
  * Large (Default)
  * https://developer.apple.com/design/human-interface-guidelines/ios/visual-design/typography/
  */
-export const swiftuiFontMatcher = (node: TextNode): string => {
-  if (node.fontSize === figma.mixed) {
+export const swiftuiFontMatcher = (node: NormalizedNode<"TEXT">): string => {
+  if (typeof node.fontSize !== "number") {
     return "";
   }
 

@@ -1,12 +1,12 @@
+import type { NormalizedNode } from "../../normalizedNode";
 import { SwiftUIModifier } from "types";
 import { numberToFixedString } from "../../common/numToAutoFixed";
-import { AltNode } from "../../alt_api_types";
 
 /**
  * https://developer.apple.com/documentation/swiftui/view/opacity(_:)
  */
 export const swiftuiOpacity = (
-  node: MinimalBlendMixin,
+  node: NormalizedNode,
 ): SwiftUIModifier | null => {
   if (node.opacity !== undefined && node.opacity !== 1) {
     return ["opacity", numberToFixedString(node.opacity)];
@@ -18,7 +18,7 @@ export const swiftuiOpacity = (
  * https://developer.apple.com/documentation/swiftui/view/hidden()
  */
 export const swiftuiVisibility = (
-  node: SceneNodeMixin,
+  node: NormalizedNode,
 ): SwiftUIModifier | null => {
   // [when testing] node.visible can be undefined
   if (node.visible !== undefined && !node.visible) {
@@ -30,7 +30,9 @@ export const swiftuiVisibility = (
 /**
  * https://developer.apple.com/documentation/swiftui/modifiedcontent/rotationeffect(_:anchor:)
  */
-export const swiftuiRotation = (node: AltNode): SwiftUIModifier | null => {
+export const swiftuiRotation = (
+  node: NormalizedNode,
+): SwiftUIModifier | null => {
   const rotation = (node.rotation || 0) + (node.cumulativeRotation || 0);
   if (Math.round(rotation) !== 0) {
     return ["rotationEffect", `.degrees(${numberToFixedString(rotation)})`];
@@ -42,7 +44,7 @@ export const swiftuiRotation = (node: AltNode): SwiftUIModifier | null => {
  * https://developer.apple.com/documentation/swiftui/blendmode
  */
 export const swiftuiBlendMode = (
-  node: MinimalBlendMixin,
+  node: NormalizedNode,
 ): SwiftUIModifier | null => {
   const fromBlendEnum = blendModeEnum(node);
   if (fromBlendEnum) {
@@ -52,7 +54,7 @@ export const swiftuiBlendMode = (
   return null;
 };
 
-const blendModeEnum = (node: MinimalBlendMixin): string => {
+const blendModeEnum = (node: NormalizedNode): string => {
   switch (node.blendMode) {
     case "COLOR":
       return ".color";

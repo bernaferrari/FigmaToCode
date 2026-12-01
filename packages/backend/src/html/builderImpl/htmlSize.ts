@@ -1,12 +1,13 @@
+import type { NormalizedNode } from "../../normalizedNode";
 import { nodeSize } from "../../common/nodeWidthHeight";
 import { formatWithJSX } from "../../common/parseJSX";
-import { isPreviewGlobal } from "../htmlMain";
 
 export const htmlSizePartial = (
-  node: SceneNode,
+  node: NormalizedNode,
   isJsx: boolean,
+  preview: boolean,
 ): { width: string; height: string; constraints: string[] } => {
-  if (isPreviewGlobal && node.parent === undefined) {
+  if (preview && node.parent === undefined) {
     return {
       width: formatWithJSX("width", isJsx, "100%"),
       height: formatWithJSX("height", isJsx, "100%"),
@@ -20,6 +21,8 @@ export const htmlSizePartial = (
   let w = "";
   if (typeof size.width === "number") {
     w = formatWithJSX("width", isJsx, size.width);
+  } else if (size.width === "fill" && nodeParent?.layoutMode === "GRID") {
+    w = formatWithJSX("width", isJsx, "100%");
   } else if (size.width === "fill") {
     if (
       nodeParent &&
@@ -39,7 +42,9 @@ export const htmlSizePartial = (
   let h = "";
   if (typeof size.height === "number") {
     h = formatWithJSX("height", isJsx, size.height);
-  } else if (typeof size.height === "string") {
+  } else if (size.height === "fill" && nodeParent?.layoutMode === "GRID") {
+    h = formatWithJSX("height", isJsx, "100%");
+  } else if (size.height === "fill") {
     if (
       nodeParent &&
       "layoutMode" in nodeParent &&

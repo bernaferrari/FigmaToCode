@@ -28,3 +28,11 @@ pnpm --filter plugin dev
 Then import the repository's `manifest.json` as a development plugin in Figma. Controller code lives in `plugin-src/`; the UI entry point is `ui-src/main.tsx`; compiled output is written to `dist/`.
 
 Run `pnpm build`, `pnpm lint`, `pnpm format:check`, and `pnpm test` from the repository root before publishing.
+
+The browser smoke test runs the built controller and UI across the nested frames used by Figma Desktop. It checks a selection change, measures the rendered rectangle, switches to Tailwind, and opens the downloaded archive.
+
+```sh
+pnpm --filter plugin build
+pnpm --filter plugin exec playwright-core install --only-shell chromium
+pnpm --filter plugin test:browser
+```

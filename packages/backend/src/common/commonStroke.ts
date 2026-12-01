@@ -1,7 +1,8 @@
+import type { NormalizedNode } from "../normalizedNode";
 import { BorderSide } from "types";
 
 export const commonStroke = (
-  node: SceneNode,
+  node: NormalizedNode,
   divideBy: number = 1,
 ): BorderSide | null => {
   if (!("strokes" in node) || !node.strokes || node.strokes.length === 0) {
@@ -23,7 +24,11 @@ export const commonStroke = (
       right: node.strokeRightWeight / divideBy,
       bottom: node.strokeBottomWeight / divideBy,
     };
-  } else if (node.strokeWeight !== figma.mixed && node.strokeWeight !== 0) {
+  } else if (
+    "strokeWeight" in node &&
+    typeof node.strokeWeight === "number" &&
+    node.strokeWeight !== 0
+  ) {
     return { all: node.strokeWeight / divideBy };
   }
 

@@ -1,3 +1,4 @@
+import type { NormalizedNode } from "../../normalizedNode";
 import { commonStroke } from "./../../common/commonStroke";
 import { getCommonRadius } from "../../common/commonRadius";
 import { numberToFixedString } from "../../common/numToAutoFixed";
@@ -5,7 +6,7 @@ import { swiftUISolidColor } from "./swiftuiColor";
 import { SwiftUIElement } from "./swiftuiParser";
 import { SwiftUIModifier } from "types";
 
-const swiftUIStroke = (node: SceneNode): number => {
+const swiftUIStroke = (node: NormalizedNode): number => {
   if (!("strokes" in node) || !node.strokes || node.strokes.length === 0) {
     return 0;
   }
@@ -32,7 +33,7 @@ const swiftUIStroke = (node: SceneNode): number => {
  * @param node with hopefully a fill object in [node.strokes].
  * @returns a string with overlay, when there node has a corner radius, or just border. If no color is found in node.strokes, return "".
  */
-export const swiftuiBorder = (node: SceneNode): string[] | null => {
+export const swiftuiBorder = (node: NormalizedNode): string[] | null => {
   if (!("strokes" in node) || !node.strokes || node.strokes.length === 0) {
     return null;
   }
@@ -65,7 +66,7 @@ export const swiftuiBorder = (node: SceneNode): string[] | null => {
     .filter((d) => d !== null) as string[];
 };
 
-const getViewType = (node: SceneNode): string => {
+const getViewType = (node: NormalizedNode): string => {
   if (node.type === "ELLIPSE") {
     return "Ellipse()";
   }
@@ -79,7 +80,7 @@ const getViewType = (node: SceneNode): string => {
 };
 
 const strokeInset = (
-  node: MinimalStrokesMixin,
+  node: NormalizedNode,
   width: number,
 ): [string, string | null] => {
   switch (node.strokeAlign) {
@@ -87,7 +88,7 @@ const strokeInset = (
       return ["inset", `by: ${numberToFixedString(width)}`];
     case "OUTSIDE":
       return ["inset", `by: -${numberToFixedString(width)}`];
-    case "CENTER":
+    default:
       return ["inset", null];
   }
 };
@@ -100,7 +101,7 @@ const strokeInset = (
  * @param node with cornerRadius and topLeftRadius properties.
  * @returns a string with RoundedRectangle, if node has a corner larger than zero; else "".
  */
-export const swiftuiCornerRadius = (node: SceneNode): string => {
+export const swiftuiCornerRadius = (node: NormalizedNode): string => {
   const radius = getCommonRadius(node);
   if ("all" in radius) {
     if (radius.all > 0) {
@@ -133,7 +134,7 @@ export const swiftuiCornerRadius = (node: SceneNode): string => {
  * @param node with cornerRadius and topLeftRadius properties.
  * @returns a string with RoundedRectangle, if node has a corner larger than zero; else "".
  */
-export const swiftuiRoundedRectangle = (node: SceneNode): string => {
+export const swiftuiRoundedRectangle = (node: NormalizedNode): string => {
   const corner = swiftuiCornerRadius(node);
   if (corner) {
     return `RoundedRectangle(cornerRadius: ${corner})`;

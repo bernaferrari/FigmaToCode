@@ -1,7 +1,8 @@
+import type { NormalizedNode } from "../../normalizedNode";
 import { numberToFixedString } from "../../common/numToAutoFixed";
 import { SwiftUIModifier } from "types";
 
-export const swiftuiShadow = (node: SceneNode): SwiftUIModifier | null => {
+export const swiftuiShadow = (node: NormalizedNode): SwiftUIModifier | null => {
   if (!("effects" in node) || node.effects.length === 0) {
     return null;
   }
@@ -46,7 +47,7 @@ export const swiftuiShadow = (node: SceneNode): SwiftUIModifier | null => {
   return ["shadow", comp.join(", ")];
 };
 
-export const swiftuiBlur = (node: SceneNode): SwiftUIModifier | null => {
+export const swiftuiBlur = (node: NormalizedNode): SwiftUIModifier | null => {
   if (!("effects" in node) || node.effects.length === 0) {
     return null;
   }

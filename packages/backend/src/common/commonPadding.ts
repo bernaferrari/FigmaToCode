@@ -1,7 +1,8 @@
+import type { NormalizedAutoLayout } from "../normalizedNode";
 import { PaddingType } from "types";
 
 export const commonPadding = (
-  node: InferredAutoLayoutResult,
+  node: NormalizedAutoLayout,
 ): PaddingType | null => {
   if ("layoutMode" in node && node.layoutMode !== "NONE") {
     const paddingLeft = parseFloat((node.paddingLeft ?? 0).toFixed(2));

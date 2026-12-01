@@ -1,3 +1,4 @@
+import { encode } from "html-entities";
 import { lowercaseFirstLetter } from "./lowercaseFirstLetter";
 
 export const getClassLabel = (isJSX: boolean = false) =>
@@ -14,19 +15,21 @@ export const formatStyleAttribute = (
 
   if (trimmedStyles === "") return "";
 
-  return ` style=${isJSX ? `{{${trimmedStyles}}}` : `"${trimmedStyles}"`}`;
+  return ` style=${isJSX ? `{{${trimmedStyles}}}` : `"${encode(trimmedStyles)}"`}`;
 };
 
 export const formatDataAttribute = (label: string, value?: string) =>
-  ` data-${lowercaseFirstLetter(label).replace(" ", "-")}${value === undefined ? `` : `="${value}"`}`;
+  ` data-${lowercaseFirstLetter(label).replace(/[^a-zA-Z0-9_-]+/g, "-")}${value === undefined ? `` : `="${encode(value)}"`}`;
 
 export const formatTwigAttribute = (label: string, value?: string) =>
   [".", "_"].includes(label.charAt(0))
     ? ""
-    : ` ${lowercaseFirstLetter(label).replace(" ", "-")}${value === undefined ? `` : `="${value}"`}`;
+    : ` ${lowercaseFirstLetter(label).replace(/[^a-zA-Z0-9_-]+/g, "-")}${value === undefined ? `` : `="${encode(value)}"`}`;
 
 export const formatClassAttribute = (
   classes: string[],
   isJSX: boolean,
 ): string =>
-  classes.length === 0 ? "" : ` ${getClassLabel(isJSX)}="${classes.join(" ")}"`;
+  classes.length === 0
+    ? ""
+    : ` ${getClassLabel(isJSX)}="${classes.join(" ").replaceAll("&", "&amp;").replaceAll('"', "&quot;")}"`;

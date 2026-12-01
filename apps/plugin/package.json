@@ -8,37 +8,35 @@
     "build:main": "esbuild plugin-src/code.ts --bundle --target=ES6 --outfile=dist/code.js",
     "build:ui": "vite build --minify esbuild --emptyOutDir=false",
     "build:watch": "concurrently -n backend,ui \"pnpm run build:main --watch\" \"pnpm run build:ui --watch\"",
-    "dev": "pnpm build:watch"
+    "dev": "pnpm build:watch",
+    "test": "node --test test/*.test.mjs",
+    "test:browser": "node --test test/browser/*.test.mjs"
   },
   "dependencies": {
-    "@figma/plugin-typings": "^1.132.0",
+    "@figma/plugin-typings": "^1.143.0",
     "backend": "workspace:*",
-    "clsx": "^2.1.1",
     "copy-to-clipboard": "^4.0.2",
-    "lucide-react": "^1.28.0",
-    "motion": "^12.43.0",
-    "nanoid": "^6.0.1",
     "plugin-ui": "workspace:*",
-    "react": "^19.2.8",
-    "react-dom": "^19.2.8",
-    "tailwind-merge": "^3.6.0"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "^4.3.3",
-    "@types/node": "^26.1.2",
-    "@types/react": "^19.2.18",
-    "@types/react-dom": "^19.2.4",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "@typescript/native": "npm:typescript@^7.0.2",
-    "@vitejs/plugin-react": "^6.0.5",
     "@vitejs/plugin-react-swc": "^4.3.3",
-    "concurrently": "^10.0.4",
-    "esbuild": "^0.28.1",
-    "postcss": "^8.5.25",
-    "tailwindcss": "4.3.3",
+    "concurrently": "^10.0.7",
+    "esbuild": "^0.28.2",
+    "fflate": "^0.8.3",
+    "playwright-core": "^1.65.1",
+    "postcss": "^8.5.34",
+    "tailwindcss": "4.3.5",
     "tsconfig": "workspace:*",
     "types": "workspace:*",
     "typescript": "^7.0.2",
-    "vite": "^8.2.0",
-    "vite-plugin-singlefile": "^2.3.3"
+    "vite": "^8.4.0",
+    "vite-plugin-singlefile": "^2.3.4"
   }
 }

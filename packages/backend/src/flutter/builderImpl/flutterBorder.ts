@@ -1,3 +1,4 @@
+import type { NormalizedNode } from "../../normalizedNode";
 import { commonStroke } from "../../common/commonStroke";
 import { getStrokeAlign } from "../flutterContainer";
 import {
@@ -6,7 +7,7 @@ import {
 } from "./../../common/numToAutoFixed";
 import { flutterColorFromFills } from "./flutterColor";
 
-export const flutterBorder = (node: SceneNode): string => {
+export const flutterBorder = (node: NormalizedNode): string => {
   if (!("strokes" in node)) {
     return "";
   }

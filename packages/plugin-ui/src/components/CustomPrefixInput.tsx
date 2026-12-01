@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useId } from "react";
 import { HelpCircle, Check } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
@@ -50,6 +50,7 @@ const FormField = React.memo(
     const [showSuccess, setShowSuccess] = useState(false);
     const [hasError, setHasError] = useState(false);
     const [errorMessage, setErrorMessage] = useState("");
+    const inputId = useId();
     const inputRef = useRef<HTMLInputElement>(null);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -240,7 +241,10 @@ const FormField = React.memo(
     return (
       <div className="mt-2 mb-1">
         <div className="flex items-center gap-1.5 mb-1.5">
-          <label className="text-xs font-medium text-gray-700 dark:text-gray-300">
+          <label
+            htmlFor={inputId}
+            className="text-xs font-medium text-gray-700 dark:text-gray-300"
+          >
             {label}
           </label>
 
@@ -267,6 +271,8 @@ const FormField = React.memo(
             <div className="flex items-center">
               {type === "json" ? (
                 <textarea
+                  id={inputId}
+                  aria-invalid={hasError}
                   ref={textareaRef}
                   value={inputValue}
                   onChange={handleTextareaChange}
@@ -286,6 +292,8 @@ const FormField = React.memo(
                 />
               ) : (
                 <input
+                  id={inputId}
+                  aria-invalid={hasError}
                   ref={inputRef}
                   type="text"
                   value={inputValue}

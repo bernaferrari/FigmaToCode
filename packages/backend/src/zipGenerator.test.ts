@@ -114,16 +114,15 @@ describe("generated project archives", () => {
     }>("package.json");
     expect(vitePackage.engines).toEqual({ node: ">=24", pnpm: "^11" });
     expect(vitePackage.dependencies).toMatchObject({
-      react: "^19.2.8",
-      "react-dom": "^19.2.8",
+      react: "^19.3.1",
+      "react-dom": "^19.3.1",
     });
     expect(vitePackage.devDependencies).toMatchObject({
-      "@tailwindcss/vite": "^4.3.3",
-      "@typescript/native": "npm:typescript@^7.0.2",
-      "@vitejs/plugin-react": "^6.0.5",
-      tailwindcss: "4.3.3",
-      typescript: "npm:@typescript/typescript6@^6.0.2",
-      vite: "^8.2.0",
+      "@tailwindcss/vite": "^4.3.5",
+      "@vitejs/plugin-react": "^6.3.0",
+      tailwindcss: "4.3.5",
+      typescript: "^7.0.2",
+      vite: "^8.4.0",
     });
     expect(vitePackage.scripts.typecheck).toBe("tsc --noEmit");
     expect(vite.text("README.md")).toContain("pnpm typecheck");
@@ -137,23 +136,67 @@ describe("generated project archives", () => {
     }>("package.json");
     expect(nextPackage.engines).toEqual({ node: ">=24", pnpm: "^11" });
     expect(nextPackage.dependencies).toMatchObject({
-      next: "^16.2.12",
-      react: "^19.2.8",
-      "react-dom": "^19.2.8",
+      next: "^16.4.6",
+      react: "^19.3.1",
+      "react-dom": "^19.3.1",
     });
     expect(nextPackage.devDependencies).toMatchObject({
-      "@tailwindcss/postcss": "^4.3.3",
-      "@types/node": "^26.1.2",
-      "@typescript/native": "npm:typescript@^7.0.2",
-      postcss: "^8.5.25",
-      tailwindcss: "4.3.3",
-      typescript: "npm:@typescript/typescript6@^6.0.2",
+      "@tailwindcss/postcss": "^4.3.5",
+      "@types/node": "^26.6.11",
+      postcss: "^8.5.34",
+      tailwindcss: "4.3.5",
+      typescript: "^7.0.2",
     });
     expect(nextPackage.scripts.typecheck).toBe("tsc --noEmit");
     expect(next.text("README.md")).toContain("pnpm build");
     expect(next.text("pnpm-workspace.yaml")).toContain("sharp: true");
     expect(next.text("tsconfig.json")).toContain('"jsx": "react-jsx"');
     expect(next.text("tsconfig.json")).toContain(".next/dev/types/**/*.ts");
+  });
+
+  function prefixedProject(
+    format: "vite" | "nextjs" | "html",
+    useTailwind4: boolean,
+  ) {
+    return unzipProject(
+      generateProjectZip("", "Tailwind", [], format, "sample", {
+        useTailwind4,
+        customTailwindPrefix: "tw-",
+      }),
+    );
+  }
+
+  it("loads prefixed v4 CSS for every web starter", () => {
+    const css = '@import "tailwindcss" prefix(tw)';
+    expect(prefixedProject("html", true).text("sample/index.html")).toContain(
+      css,
+    );
+    expect(prefixedProject("nextjs", true).text("app/globals.css")).toContain(
+      css,
+    );
+    const vite = prefixedProject("vite", true);
+    expect(vite.text("src/index.css")).toContain(css);
+    expect(vite.text("vite.config.ts")).toContain("@tailwindcss/vite");
+  });
+
+  it("configures the v3 browser compiler with the same prefix", () => {
+    expect(prefixedProject("html", false).text("sample/index.html")).toContain(
+      'tailwind.config = { prefix: "tw-" }',
+    );
+  });
+
+  it.each([
+    ["vite", "src/index.css"],
+    ["nextjs", "app/globals.css"],
+  ] as const)("builds %s with the selected v3 prefix", (format, cssPath) => {
+    const project = prefixedProject(format, false);
+    expect(project.text(cssPath)).toContain("@tailwind utilities;");
+    expect(project.text("tailwind.config.cjs")).toContain('"prefix": "tw-"');
+    expect(project.text("postcss.config.mjs")).toContain('"tailwindcss"');
+    expect(
+      project.json<{ devDependencies: { tailwindcss: string } }>("package.json")
+        .devDependencies.tailwindcss,
+    ).toMatch(/^3\./);
   });
 
   it("creates Flutter and SwiftUI asset structures referenced by source", () => {

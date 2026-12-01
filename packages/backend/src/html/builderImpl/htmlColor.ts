@@ -238,12 +238,8 @@ export const htmlDiamondGradient = (fill: GradientPaint) => {
  * Build CSS background value from an array of paints
  */
 export const buildBackgroundValues = (
-  paintArray: ReadonlyArray<Paint> | PluginAPI["mixed"],
+  paintArray: ReadonlyArray<Paint>,
 ): string => {
-  if (paintArray === figma.mixed) {
-    return "";
-  }
-
   // If only one fill, use plain color or gradient
   if (paintArray.length === 1) {
     const paint = paintArray[0];
@@ -265,7 +261,7 @@ export const buildBackgroundValues = (
     if (paint.type === "SOLID") {
       // Convert solid colors to gradients for proper layering
       const color = htmlColorFromFills([paint]);
-      if (index === 0) {
+      if (index < paintArray.length - 1) {
         return `linear-gradient(0deg, ${color} 0%, ${color} 100%)`;
       }
       return color;

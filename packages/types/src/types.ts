@@ -39,7 +39,6 @@ export interface PluginSettings
     SwiftUISettings,
     ComposeSettings {
   framework: Framework;
-  useOldPluginVersion2025: boolean;
   responsiveRoot: boolean;
 }
 // Messaging
@@ -62,7 +61,7 @@ export interface UIMessage {
   pluginMessage: Message;
 }
 export type EmptyMessage = Message & { type: "empty" };
-export type ConversionStartMessage = Message & { type: "conversionStarted" };
+export type ConversionStartMessage = Message & { type: "conversionStart" };
 export type ConversionMessage = Message & {
   type: "code";
 } & ConversionData;
@@ -99,19 +98,6 @@ export type ProjectDownloadErrorMessage = Message & {
   type: "project-download-error";
   error: string;
 };
-
-// Nodes
-export type ParentNode = BaseNode & ChildrenMixin;
-
-export type AltNodeMetadata<T extends BaseNode> = {
-  originalNode: T;
-  canBeFlattened: boolean;
-  svg?: string;
-  base64?: string;
-};
-export type AltNode<T extends BaseNode> = T & AltNodeMetadata<T>;
-
-export type ExportableNode = SceneNode & ExportMixin & MinimalFillsMixin;
 
 // Styles & Conversions
 

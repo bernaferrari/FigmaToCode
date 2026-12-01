@@ -2,7 +2,8 @@
   "$schema": "https://turbo.build/schema.json",
   "tasks": {
     "build": {
-      "outputs": [".next/**", "!.next/cache/**", "dist/**"]
+      "outputs": [".next/**", "!.next/cache/**", "dist/**"],
+      "dependsOn": ["^build"]
     },
     "dev": {
       "cache": false,
@@ -11,7 +12,7 @@
     "test": {
       "outputs": [],
       "dependsOn": ["^build"],
-      "inputs": ["src/**/*.ts", "src/**/*.tsx"]
+      "inputs": ["$TURBO_DEFAULT$"]
     },
     "type-check": {}
   }

@@ -1,9 +1,10 @@
+import type { NormalizedNode } from "../normalizedNode";
 import { CornerRadius } from "types";
 
-export const getCommonRadius = (node: SceneNode): CornerRadius => {
-  if ("rectangleCornerRadii" in node) {
+export const getCommonRadius = (node: NormalizedNode): CornerRadius => {
+  if (node.rectangleCornerRadii?.length === 4) {
     const [topLeft, topRight, bottomRight, bottomLeft] =
-      node.rectangleCornerRadii as any;
+      node.rectangleCornerRadii;
     if (
       topLeft === topRight &&
       topLeft === bottomRight &&
@@ -22,7 +23,7 @@ export const getCommonRadius = (node: SceneNode): CornerRadius => {
 
   if (
     "cornerRadius" in node &&
-    node.cornerRadius !== figma.mixed &&
+    typeof node.cornerRadius === "number" &&
     node.cornerRadius
   ) {
     return { all: node.cornerRadius };

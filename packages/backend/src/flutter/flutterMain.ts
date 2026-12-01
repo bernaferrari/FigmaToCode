@@ -1,3 +1,5 @@
+import type { NormalizedAutoLayout } from "../normalizedNode";
+import type { NormalizedNode, NormalizedFrame } from "../normalizedNode";
 import {
   stringToClassName,
   generateWidgetCode,
@@ -17,8 +19,7 @@ import { PluginSettings } from "types";
 import { addWarning } from "../common/commonConversionWarnings";
 import { getVisibleNodes } from "../common/nodeVisibility";
 
-let localSettings: PluginSettings;
-let previousExecutionCache: string[];
+type RenderContext = { settings: PluginSettings; textStyles: string[] };
 
 const getFullAppTemplate = (name: string, injectCode: string): string =>
   `import 'package:flutter/material.dart';
@@ -62,33 +63,27 @@ const getStatelessTemplate = (name: string, injectCode: string): string =>
 }`;
 
 export const flutterMain = (
-  sceneNode: ReadonlyArray<SceneNode>,
+  sceneNode: ReadonlyArray<NormalizedNode>,
   settings: PluginSettings,
+  textStyles: string[] = [],
 ): string => {
-  localSettings = settings;
-  previousExecutionCache = [];
+  const context = { settings, textStyles };
 
-  let result = flutterWidgetGenerator(sceneNode);
-  switch (localSettings.flutterGenerationMode) {
-    case "snippet":
-      return result;
-    case "stateless":
-      if (!result.startsWith("Column")) {
-        result = generateWidgetCode("Column", { children: [result] });
-      }
-      return getStatelessTemplate(stringToClassName(sceneNode[0].name), result);
-    case "fullApp":
-      if (!result.startsWith("Column")) {
-        result = generateWidgetCode("Column", { children: [result] });
-      }
-      return getFullAppTemplate(stringToClassName(sceneNode[0].name), result);
-  }
+  const widgets = flutterWidgetGenerator(context, sceneNode);
+  if (settings.flutterGenerationMode === "snippet") return widgets;
 
-  return result;
+  const name = stringToClassName(sceneNode[0]?.name || "Layer") + "FigmaView";
+  const result = generateWidgetCode("Column", {
+    children: widgets ? [widgets] : [],
+  });
+  return settings.flutterGenerationMode === "fullApp"
+    ? getFullAppTemplate(name, result)
+    : getStatelessTemplate(name, result);
 };
 
 const flutterWidgetGenerator = (
-  sceneNode: ReadonlyArray<SceneNode>,
+  context: RenderContext,
+  sceneNode: ReadonlyArray<NormalizedNode>,
 ): string => {
   let comp: string[] = [];
 
@@ -96,29 +91,27 @@ const flutterWidgetGenerator = (
   const visibleSceneNode = getVisibleNodes(sceneNode);
 
   visibleSceneNode.forEach((node) => {
-    switch ((node as any).type) {
+    switch (node.type) {
       case "RECTANGLE":
       case "ELLIPSE":
       case "STAR":
       case "POLYGON":
       case "LINE":
-        comp.push(flutterContainer(node, ""));
+        comp.push(flutterContainer(context, node, ""));
         break;
       case "GROUP":
-        comp.push(flutterGroup(node));
+      case "SECTION":
+        comp.push(flutterGroup(context, node));
         break;
       case "FRAME":
       case "INSTANCE":
       case "COMPONENT":
       case "COMPONENT_SET":
       case "SLOT":
-        comp.push(flutterFrame(node));
-        break;
-      case "SECTION":
-        comp.push(flutterContainer(node, ""));
+        comp.push(flutterFrame(context, node));
         break;
       case "TEXT":
-        comp.push(flutterText(node));
+        comp.push(flutterText(context, node));
         break;
       case "VECTOR":
         addWarning("VectorNodes are not supported in Flutter");
@@ -132,9 +125,13 @@ const flutterWidgetGenerator = (
   return comp.join(",\n");
 };
 
-const flutterGroup = (node: GroupNode): string => {
-  const widget = flutterWidgetGenerator(node.children);
+const flutterGroup = (
+  context: RenderContext,
+  node: NormalizedNode<"GROUP" | "SECTION">,
+): string => {
+  const widget = flutterWidgetGenerator(context, node.children);
   return flutterContainer(
+    context,
     node,
     generateWidgetCode("Stack", {
       children: widget ? [widget] : [],
@@ -142,7 +139,11 @@ const flutterGroup = (node: GroupNode): string => {
   );
 };
 
-const flutterContainer = (node: SceneNode, child: string): string => {
+const flutterContainer = (
+  context: RenderContext,
+  node: NormalizedNode,
+  child: string,
+): string => {
   let propChild = "";
 
   if ("fills" in node && retrieveTopFill(node.fills)?.type === "IMAGE") {
@@ -155,7 +156,7 @@ const flutterContainer = (node: SceneNode, child: string): string => {
 
   const builder = new FlutterDefaultBuilder(
     propChild,
-    localSettings.imagePlaceholderMode,
+    context.settings.imagePlaceholderMode,
   )
     .createContainer(node)
     .blendAttr(node)
@@ -164,19 +165,24 @@ const flutterContainer = (node: SceneNode, child: string): string => {
   return builder.child;
 };
 
-const flutterText = (node: TextNode): string => {
+const flutterText = (
+  context: RenderContext,
+  node: NormalizedNode<"TEXT">,
+): string => {
   const builder = new FlutterTextBuilder().createText(node);
-  previousExecutionCache.push(builder.child);
+  context.textStyles.push(builder.child);
 
   return builder.blendAttr(node).textAutoSize(node).position(node).child;
 };
 
 const flutterFrame = (
-  node: SceneNode & BaseFrameMixin & MinimalBlendMixin,
+  context: RenderContext,
+  node: NormalizedFrame,
 ): string => {
   // Check if any direct children need absolute positioning
   const hasAbsoluteChildren = node.children.some(
-    (child: any) => (child as any).layoutPositioning === "ABSOLUTE",
+    (child) =>
+      "layoutPositioning" in child && child.layoutPositioning === "ABSOLUTE",
   );
 
   // Add warning if we need to use Stack due to absolute positioning
@@ -189,11 +195,12 @@ const flutterFrame = (
   }
 
   // Generate widget code for children
-  const children = flutterWidgetGenerator(node.children);
+  const children = flutterWidgetGenerator(context, node.children);
 
   // Force Stack for any frame that has absolute positioned children
   if (hasAbsoluteChildren) {
     return flutterContainer(
+      context,
       node,
       generateWidgetCode("Stack", {
         children: children !== "" ? [children] : [],
@@ -203,22 +210,27 @@ const flutterFrame = (
 
   if (node.layoutMode !== "NONE") {
     const rowColumnWrap = makeRowColumnWrap(node, children);
-    return flutterContainer(node, rowColumnWrap);
+    return flutterContainer(context, node, rowColumnWrap);
   } else {
     if (node.inferredAutoLayout) {
       const rowColumnWrap = makeRowColumnWrap(
         node.inferredAutoLayout,
         children,
       );
-      return flutterContainer(node, rowColumnWrap);
+      return flutterContainer(context, node, rowColumnWrap);
     }
 
     if (node.isAsset) {
-      return flutterContainer(node, generateWidgetCode("FlutterLogo", {}));
+      return flutterContainer(
+        context,
+        node,
+        generateWidgetCode("FlutterLogo", {}),
+      );
     }
 
     // Default to Stack for frames without any layout
     return flutterContainer(
+      context,
       node,
       generateWidgetCode("Stack", {
         children: children !== "" ? [children] : [],
@@ -228,7 +240,7 @@ const flutterFrame = (
 };
 
 const makeRowColumnWrap = (
-  autoLayout: InferredAutoLayoutResult,
+  autoLayout: NormalizedAutoLayout,
   children: string,
 ): string => {
   const rowOrColumn =
@@ -240,7 +252,7 @@ const makeRowColumnWrap = (
         : "Column";
 
   const widgetProps: Record<string, any> =
-    autoLayout.layoutWrap == "WRAP"
+    rowOrColumn === "Wrap"
       ? {
           alignment: getWrapAlignment(autoLayout),
           runAlignment: getWrapRunAlignment(autoLayout),
@@ -250,12 +262,16 @@ const makeRowColumnWrap = (
           // mainAxisSize: getFlex(node, autoLayout),
           mainAxisAlignment: getMainAxisAlignment(autoLayout),
           crossAxisAlignment: getCrossAxisAlignment(autoLayout),
+          textBaseline:
+            autoLayout.counterAxisAlignItems === "BASELINE"
+              ? "TextBaseline.alphabetic"
+              : "",
         };
 
   // Add spacing parameter if itemSpacing is set
-  if (autoLayout.layoutWrap == "WRAP") {
+  if (rowOrColumn === "Wrap") {
     if (
-      autoLayout.primaryAxisAlignItems != "SPACE_BETWEEN" &&
+      !autoLayout.primaryAxisAlignItems?.startsWith("SPACE_") &&
       autoLayout.itemSpacing != undefined
     ) {
       widgetProps.spacing = autoLayout.itemSpacing;
@@ -275,15 +291,4 @@ const makeRowColumnWrap = (
   widgetProps.children = [children];
 
   return generateWidgetCode(rowOrColumn, widgetProps);
-};
-
-export const flutterCodeGenTextStyles = () => {
-  const result = previousExecutionCache
-    .map((style) => `${style}`)
-    .join("\n// ---\n");
-
-  if (!result) {
-    return "// No text styles in this selection";
-  }
-  return result;
 };

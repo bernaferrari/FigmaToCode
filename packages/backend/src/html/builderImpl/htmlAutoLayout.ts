@@ -1,10 +1,12 @@
+import type { NormalizedAutoLayout } from "../../normalizedNode";
+import type { NormalizedNode } from "../../normalizedNode";
 import { HTMLSettings } from "types";
 import { formatMultipleJSXArray } from "../../common/parseJSX";
 
-const getFlexDirection = (node: InferredAutoLayoutResult): string =>
+const getFlexDirection = (node: NormalizedAutoLayout): string =>
   node.layoutMode === "HORIZONTAL" ? "" : "column";
 
-const getJustifyContent = (node: InferredAutoLayoutResult): string => {
+const getJustifyContent = (node: NormalizedAutoLayout): string => {
   switch (node.primaryAxisAlignItems) {
     case undefined:
     case "MIN":
@@ -13,12 +15,16 @@ const getJustifyContent = (node: InferredAutoLayoutResult): string => {
       return "center";
     case "MAX":
       return "flex-end";
+    case "SPACE_AROUND":
+      return "space-around";
+    case "SPACE_EVENLY":
+      return "space-evenly";
     case "SPACE_BETWEEN":
       return "space-between";
   }
 };
 
-const getAlignItems = (node: InferredAutoLayoutResult): string => {
+const getAlignItems = (node: NormalizedAutoLayout): string => {
   switch (node.counterAxisAlignItems) {
     case undefined:
     case "MIN":
@@ -32,16 +38,18 @@ const getAlignItems = (node: InferredAutoLayoutResult): string => {
   }
 };
 
-const getGap = (node: InferredAutoLayoutResult): string | number =>
-  node.itemSpacing > 0 && node.primaryAxisAlignItems !== "SPACE_BETWEEN"
+const getGap = (node: NormalizedAutoLayout): string | number =>
+  node.itemSpacing > 0 && !node.primaryAxisAlignItems?.startsWith("SPACE_")
     ? node.itemSpacing
     : "";
 
-const getFlexWrap = (node: InferredAutoLayoutResult): string =>
+const getFlexWrap = (node: NormalizedAutoLayout): string =>
   node.layoutWrap === "WRAP" ? "wrap" : "";
 
-const getAlignContent = (node: InferredAutoLayoutResult): string => {
+const getAlignContent = (node: NormalizedAutoLayout): string => {
   if (node.layoutWrap !== "WRAP") return "";
+
+  if (node.counterAxisAlignContent === "SPACE_BETWEEN") return "space-between";
 
   switch (node.counterAxisAlignItems) {
     case undefined:
@@ -59,8 +67,8 @@ const getAlignContent = (node: InferredAutoLayoutResult): string => {
 };
 
 const getFlex = (
-  node: SceneNode,
-  autoLayout: InferredAutoLayoutResult,
+  node: NormalizedNode,
+  autoLayout: NormalizedAutoLayout,
 ): string =>
   node.parent &&
   "layoutMode" in node.parent &&
@@ -69,7 +77,7 @@ const getFlex = (
     : "inline-flex";
 
 export const htmlAutoLayoutProps = (
-  node: SceneNode & InferredAutoLayoutResult,
+  node: NormalizedNode & NormalizedAutoLayout,
   settings: HTMLSettings,
 ): string[] =>
   formatMultipleJSXArray(
@@ -78,6 +86,12 @@ export const htmlAutoLayoutProps = (
       "justify-content": getJustifyContent(node),
       "align-items": getAlignItems(node),
       gap: getGap(node),
+      ...(node.layoutWrap === "WRAP" && node.counterAxisSpacing != null
+        ? {
+            [node.layoutMode === "HORIZONTAL" ? "row-gap" : "column-gap"]:
+              Math.max(0, node.counterAxisSpacing),
+          }
+        : {}),
       display: getFlex(node, node),
       "flex-wrap": getFlexWrap(node),
       "align-content": getAlignContent(node),

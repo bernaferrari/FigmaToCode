@@ -1,15 +1,16 @@
+import type { NormalizedNode } from "../../normalizedNode";
 import { nodeSize } from "../../common/nodeWidthHeight";
 import { numberToFixedString } from "../../common/numToAutoFixed";
 
 // Used in tests.
-export const flutterSizeWH = (node: SceneNode): string => {
+export const flutterSizeWH = (node: NormalizedNode): string => {
   const fSize = flutterSize(node);
   const size = fSize.width + fSize.height;
   return size;
 };
 
 export const flutterSize = (
-  node: SceneNode,
+  node: NormalizedNode,
 ): {
   width: string;
   height: string;

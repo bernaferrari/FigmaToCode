@@ -45,7 +45,7 @@ const ColorsPanel = (props: {
                 ? "ring-4 ring-primary ring-opacity-50 animate-pulse"
                 : "ring-0"
             }`}
-            style={{ backgroundColor: color.hex }}
+            style={{ backgroundColor: `#${color.hex}` }}
             onClick={() => {
               handleButtonClick(color.exportValue, idx);
             }}

@@ -98,5 +98,8 @@ export function stringToClassName(name: string): string {
     }
     return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
   });
-  return camelCaseWords.join("");
+  return (
+    camelCaseWords.join("").replace(/^[0-9]/, (digit) => "Layer" + digit) ||
+    "Layer"
+  );
 }

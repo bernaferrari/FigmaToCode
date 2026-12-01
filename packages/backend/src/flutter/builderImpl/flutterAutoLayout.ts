@@ -1,6 +1,5 @@
-export const getMainAxisAlignment = (
-  node: InferredAutoLayoutResult,
-): string => {
+import type { NormalizedAutoLayout } from "../../normalizedNode";
+export const getMainAxisAlignment = (node: NormalizedAutoLayout): string => {
   switch (node.primaryAxisAlignItems) {
     case undefined:
     case "MIN":
@@ -11,12 +10,14 @@ export const getMainAxisAlignment = (
       return "MainAxisAlignment.end";
     case "SPACE_BETWEEN":
       return "MainAxisAlignment.spaceBetween";
+    case "SPACE_EVENLY":
+      return "MainAxisAlignment.spaceEvenly";
+    case "SPACE_AROUND":
+      return "MainAxisAlignment.spaceAround";
   }
 };
 
-export const getCrossAxisAlignment = (
-  node: InferredAutoLayoutResult,
-): string => {
+export const getCrossAxisAlignment = (node: NormalizedAutoLayout): string => {
   switch (node.counterAxisAlignItems) {
     case undefined:
     case "MIN":
@@ -30,7 +31,7 @@ export const getCrossAxisAlignment = (
   }
 };
 
-export const getWrapAlignment = (node: InferredAutoLayoutResult): string => {
+export const getWrapAlignment = (node: NormalizedAutoLayout): string => {
   switch (node.primaryAxisAlignItems) {
     case undefined:
     case "MIN":
@@ -41,10 +42,14 @@ export const getWrapAlignment = (node: InferredAutoLayoutResult): string => {
       return "WrapAlignment.end";
     case "SPACE_BETWEEN":
       return "WrapAlignment.spaceBetween";
+    case "SPACE_EVENLY":
+      return "WrapAlignment.spaceEvenly";
+    case "SPACE_AROUND":
+      return "WrapAlignment.spaceAround";
   }
 };
 
-export const getWrapRunAlignment = (node: InferredAutoLayoutResult): string => {
+export const getWrapRunAlignment = (node: NormalizedAutoLayout): string => {
   if (node.counterAxisAlignContent == "SPACE_BETWEEN") {
     return "WrapAlignment.spaceBetween";
   }

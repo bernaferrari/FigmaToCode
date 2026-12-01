@@ -1,8 +1,9 @@
+import type { NormalizedNode } from "../../normalizedNode";
 import { nodeSize } from "../../common/nodeWidthHeight";
 import { numberToFixedString } from "../../common/numToAutoFixed";
 
 export const swiftuiSize = (
-  node: SceneNode,
+  node: NormalizedNode,
 ): { width: string; height: string; constraints: string[] } => {
   const size = nodeSize(node);
 

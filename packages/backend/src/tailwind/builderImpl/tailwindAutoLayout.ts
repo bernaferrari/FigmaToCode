@@ -1,9 +1,12 @@
+import type { TailwindSettings } from "types";
+import type { NormalizedAutoLayout } from "../../normalizedNode";
+import type { NormalizedNode } from "../../normalizedNode";
 import { pxToLayoutSize } from "../conversionTables";
 
-const getFlexDirection = (node: InferredAutoLayoutResult): string =>
+const getFlexDirection = (node: NormalizedAutoLayout): string =>
   node.layoutMode === "HORIZONTAL" ? "" : "flex-col";
 
-const getJustifyContent = (node: InferredAutoLayoutResult): string => {
+const getJustifyContent = (node: NormalizedAutoLayout): string => {
   switch (node.primaryAxisAlignItems) {
     case undefined:
     case "MIN":
@@ -12,12 +15,16 @@ const getJustifyContent = (node: InferredAutoLayoutResult): string => {
       return "justify-center";
     case "MAX":
       return "justify-end";
+    case "SPACE_AROUND":
+      return "justify-around";
+    case "SPACE_EVENLY":
+      return "justify-evenly";
     case "SPACE_BETWEEN":
       return "justify-between";
   }
 };
 
-const getAlignItems = (node: InferredAutoLayoutResult): string => {
+const getAlignItems = (node: NormalizedAutoLayout): string => {
   switch (node.counterAxisAlignItems) {
     case undefined:
     case "MIN":
@@ -31,16 +38,22 @@ const getAlignItems = (node: InferredAutoLayoutResult): string => {
   }
 };
 
-const getGap = (node: InferredAutoLayoutResult): string =>
-  node.itemSpacing > 0 && node.primaryAxisAlignItems !== "SPACE_BETWEEN"
-    ? `gap-${pxToLayoutSize(node.itemSpacing)}`
+const getGap = (
+  settings: TailwindSettings,
+  node: NormalizedAutoLayout,
+): string =>
+  node.itemSpacing > 0 && !node.primaryAxisAlignItems?.startsWith("SPACE_")
+    ? `gap-${pxToLayoutSize(settings, node.itemSpacing)}`
     : "";
 
-const getFlexWrap = (node: InferredAutoLayoutResult): string =>
+const getFlexWrap = (node: NormalizedAutoLayout): string =>
   node.layoutWrap === "WRAP" ? "flex-wrap" : "";
 
-const getAlignContent = (node: InferredAutoLayoutResult): string => {
+const getAlignContent = (node: NormalizedAutoLayout): string => {
   if (node.layoutWrap !== "WRAP") return "";
+
+  if (node.counterAxisAlignContent === "SPACE_BETWEEN")
+    return "content-between";
 
   switch (node.counterAxisAlignItems) {
     case undefined:
@@ -58,8 +71,8 @@ const getAlignContent = (node: InferredAutoLayoutResult): string => {
 };
 
 const getFlex = (
-  node: SceneNode,
-  autoLayout: InferredAutoLayoutResult,
+  node: NormalizedNode,
+  autoLayout: NormalizedAutoLayout,
 ): string =>
   node.parent &&
   "layoutMode" in node.parent &&
@@ -68,15 +81,19 @@ const getFlex = (
     : "inline-flex";
 
 export const tailwindAutoLayoutProps = (
-  node: SceneNode,
-  autoLayout: InferredAutoLayoutResult,
+  settings: TailwindSettings,
+  node: NormalizedNode,
+  autoLayout: NormalizedAutoLayout,
 ): string => {
   const classes = [
     getFlex(node, autoLayout),
     getFlexDirection(autoLayout),
     getJustifyContent(autoLayout),
     getAlignItems(autoLayout),
-    getGap(autoLayout),
+    getGap(settings, autoLayout),
+    autoLayout.layoutWrap === "WRAP" && autoLayout.counterAxisSpacing != null
+      ? `gap-${autoLayout.layoutMode === "HORIZONTAL" ? "y" : "x"}-${pxToLayoutSize(settings, Math.max(0, autoLayout.counterAxisSpacing))}`
+      : "",
     getFlexWrap(autoLayout),
     getAlignContent(autoLayout),
   ].filter(Boolean);

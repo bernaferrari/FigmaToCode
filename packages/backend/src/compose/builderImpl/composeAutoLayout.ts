@@ -1,24 +1,28 @@
-export const getMainAxisAlignment = (
-  node: InferredAutoLayoutResult,
-): string => {
-  switch (node.primaryAxisAlignItems) {
-    case undefined:
-    case "MIN":
-      return "Arrangement.Start";
-    case "CENTER":
-      return "Arrangement.Center";
-    case "MAX":
-      return "Arrangement.End";
-    case "SPACE_BETWEEN":
-      return "Arrangement.SpaceBetween";
-    default:
-      return "Arrangement.Start";
+import type { NormalizedAutoLayout } from "../../normalizedNode";
+export const getMainAxisAlignment = (node: NormalizedAutoLayout): string => {
+  const row = node.layoutMode === "HORIZONTAL";
+  if (node.primaryAxisAlignItems === "SPACE_BETWEEN") {
+    return "Arrangement.SpaceBetween";
   }
+  if (node.primaryAxisAlignItems === "SPACE_EVENLY")
+    return "Arrangement.SpaceEvenly";
+  if (node.primaryAxisAlignItems === "SPACE_AROUND")
+    return "Arrangement.SpaceAround";
+  const center = node.primaryAxisAlignItems === "CENTER";
+  const end = node.primaryAxisAlignItems === "MAX";
+  const edge = row ? (end ? "End" : "Start") : end ? "Bottom" : "Top";
+  if (node.itemSpacing) {
+    const alignment = center
+      ? row
+        ? "CenterHorizontally"
+        : "CenterVertically"
+      : edge;
+    return `Arrangement.spacedBy(${node.itemSpacing}.dp, Alignment.${alignment})`;
+  }
+  return `Arrangement.${center ? "Center" : edge}`;
 };
 
-export const getCrossAxisAlignment = (
-  node: InferredAutoLayoutResult,
-): string => {
+export const getCrossAxisAlignment = (node: NormalizedAutoLayout): string => {
   // For Row (horizontal layout), cross axis is vertical
   // For Column (vertical layout), cross axis is horizontal
   if (node.layoutMode === "HORIZONTAL") {
@@ -53,7 +57,7 @@ export const getCrossAxisAlignment = (
   }
 };
 
-export const getWrapAlignment = (node: InferredAutoLayoutResult): string => {
+export const getWrapAlignment = (node: NormalizedAutoLayout): string => {
   switch (node.primaryAxisAlignItems) {
     case undefined:
     case "MIN":
@@ -69,7 +73,7 @@ export const getWrapAlignment = (node: InferredAutoLayoutResult): string => {
   }
 };
 
-export const getWrapRunAlignment = (node: InferredAutoLayoutResult): string => {
+export const getWrapRunAlignment = (node: NormalizedAutoLayout): string => {
   if (node.counterAxisAlignContent === "SPACE_BETWEEN") {
     return "Arrangement.SpaceBetween";
   }

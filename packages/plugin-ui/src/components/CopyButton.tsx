@@ -31,10 +31,9 @@ export function CopyButton({
     return () => clearTimeout(timer);
   }, [isCopied, successDuration]);
 
-  const handleCopy = useCallback(() => {
+  const handleCopy = useCallback(async () => {
     try {
-      copy(value);
-      setIsCopied(true);
+      setIsCopied(await copy(value));
     } catch (error) {
       console.error("Failed to copy text: ", error);
     }

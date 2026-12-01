@@ -1,5 +1,6 @@
 import { PluginSettings } from "types";
-import FormField from "./CustomPrefixInput"; // Still importing from the same file
+import { prefixUtilities } from "types/src/tailwindPrefix";
+import FormField from "./CustomPrefixInput";
 
 interface TailwindSettingsProps {
   settings: PluginSettings | null;
@@ -61,13 +62,31 @@ export const TailwindSettings: React.FC<TailwindSettingsProps> = ({
             onValueChange={(d) => {
               handleCustomPrefixChange(d as any);
             }}
-            placeholder="e.g., tw-"
+            placeholder={settings.useTailwind4 ? "e.g., tw" : "e.g., tw-"}
+            disallowedPattern={
+              settings.useTailwind4 ? /^(?!$|[a-z]+[-:]?$)/ : /[^a-zA-Z0-9_-]/
+            }
+            disallowedMessage={
+              settings.useTailwind4
+                ? "Use lowercase letters for a Tailwind 4 prefix."
+                : "Use letters, digits, dashes, or underscores."
+            }
+            previewTransform={(value, example) => (
+              <code>
+                {prefixUtilities(example, {
+                  ...settings,
+                  customTailwindPrefix: value,
+                })}
+              </code>
+            )}
             helpText="Add a prefix to all generated Tailwind classes. Useful for avoiding conflicts with existing CSS. Default is empty."
             type="text"
             showPreview={true}
           />
           <p className="text-xs text-neutral-500 mt-1">
-            Add a custom prefix to all Tailwind classes (e.g. &quot;tw-&quot;)
+            {settings.useTailwind4
+              ? "For example, tw produces tw:flex."
+              : "For example, tw- produces tw-flex."}
           </p>
         </div>
 
@@ -94,7 +113,7 @@ export const TailwindSettings: React.FC<TailwindSettingsProps> = ({
         <div className="mb-3">
           <FormField
             label="Rounding Threshold"
-            initialValue={settings.thresholdPercent || 15}
+            initialValue={settings.thresholdPercent ?? 15}
             onValueChange={(d) => {
               handleThresholdPercentChange(d as any);
             }}
@@ -140,7 +159,7 @@ export const TailwindSettings: React.FC<TailwindSettingsProps> = ({
             placeholder="Your custom config"
             helpText="Paste your tailwind custom font family config"
           />
-          <p className="text-xs text-neutral-500 mt-1">
+          <div className="text-xs text-neutral-500 mt-1">
             {`This allow to override the custom font handling e.g. "font-comic"`}
             <pre>
               {`{
@@ -149,7 +168,7 @@ export const TailwindSettings: React.FC<TailwindSettingsProps> = ({
   "comic":["Comic Sans MS"]
 }`}
             </pre>
-          </p>
+          </div>
         </div>
       </div>
     </div>

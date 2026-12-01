@@ -1,3 +1,6 @@
+import { webGridStyles } from "../common/webGrid";
+import { prefixUtilities } from "types/src/tailwindPrefix";
+import type { NormalizedNode } from "../normalizedNode";
 import {
   stringToClassName,
   numberToFixedString,
@@ -28,20 +31,20 @@ import { pxToBlur } from "./conversionTables";
 import {
   formatDataAttribute,
   formatTwigAttribute,
-  getClassLabel,
+  formatClassAttribute,
 } from "../common/commonFormatAttributes";
 import { TailwindColorType, TailwindSettings } from "types";
-import { MinimalFillsTrait, MinimalStrokesTrait, Paint } from "../api_types";
+import { Paint } from "../api_types";
 
 const isNotEmpty = (s: string) => s !== "" && s !== null && s !== undefined;
 const dropEmptyStrings = (strings: string[]) => strings.filter(isNotEmpty);
 
-export class TailwindDefaultBuilder {
+export class TailwindDefaultBuilder<T extends NormalizedNode = NormalizedNode> {
   attributes: string[] = [];
   style: string;
   data: string[];
   styleSeparator: string = "";
-  node: SceneNode;
+  node: T;
   settings: TailwindSettings;
 
   get name() {
@@ -65,7 +68,7 @@ export class TailwindDefaultBuilder {
     );
   }
 
-  constructor(node: SceneNode, settings: TailwindSettings) {
+  constructor(node: T, settings: TailwindSettings) {
     this.node = node;
     this.settings = settings;
     this.styleSeparator = this.isJSX ? "," : ";";
@@ -79,18 +82,12 @@ export class TailwindDefaultBuilder {
     this.attributes.push(...cleanedStyles);
   };
 
-  prependAttributes = (...newStyles: string[]) => {
-    // Filter out empty strings and trim any extra spaces
-    const cleanedStyles = dropEmptyStrings(newStyles).map((s) => s.trim());
-    this.attributes.unshift(...cleanedStyles);
-  };
-
   blend(): this {
     this.addAttributes(
       tailwindVisibility(this.node),
-      tailwindRotation(this.node as LayoutMixin),
-      tailwindOpacity(this.node as MinimalBlendMixin),
-      tailwindBlendMode(this.node as MinimalBlendMixin),
+      tailwindRotation(this.node),
+      tailwindOpacity(this.node),
+      tailwindBlendMode(this.node),
     );
 
     return this;
@@ -105,7 +102,7 @@ export class TailwindDefaultBuilder {
   }
 
   commonShapeStyles(): this {
-    this.customColor((this.node as MinimalFillsTrait).fills, "bg");
+    this.customColor(this.node.fills, "bg");
     this.radius();
     this.shadow();
     this.border();
@@ -117,19 +114,19 @@ export class TailwindDefaultBuilder {
     if (this.node.type === "ELLIPSE") {
       this.addAttributes("rounded-full");
     } else {
-      this.addAttributes(tailwindBorderRadius(this.node));
+      this.addAttributes(tailwindBorderRadius(this.settings, this.node));
     }
     return this;
   }
 
   border(): this {
     if ("strokes" in this.node) {
-      const { isOutline, property } = tailwindBorderWidth(this.node);
-      this.addAttributes(property);
-      this.customColor(
-        this.node.strokes as MinimalStrokesTrait,
-        isOutline ? "outline" : "border",
+      const { isOutline, property } = tailwindBorderWidth(
+        this.settings,
+        this.node,
       );
+      this.addAttributes(property);
+      this.customColor(this.node.strokes, isOutline ? "outline" : "border");
     }
 
     return this;
@@ -137,6 +134,13 @@ export class TailwindDefaultBuilder {
 
   position(): this {
     const { node } = this;
+    for (const [property, value] of Object.entries(webGridStyles(node))) {
+      this.addAttributes(
+        property === "display"
+          ? "grid"
+          : `[${property}:${value.replaceAll(" ", "_")}]`,
+      );
+    }
     if (commonIsAbsolutePosition(node)) {
       const { x, y } = getCommonPositionValue(node, this.settings);
 
@@ -170,7 +174,7 @@ export class TailwindDefaultBuilder {
     if (this.visible) {
       let gradient = "";
       if (kind === "bg") {
-        gradient = tailwindGradientFromFills(paint);
+        gradient = tailwindGradientFromFills(this.settings, paint);
 
         // Add background blend mode class if applicable
         const blendModeClass = tailwindBackgroundBlendMode(paint);
@@ -181,7 +185,7 @@ export class TailwindDefaultBuilder {
       if (gradient) {
         this.addAttributes(gradient);
       } else {
-        this.addAttributes(tailwindColorFromFills(paint, kind));
+        this.addAttributes(tailwindColorFromFills(this.settings, paint, kind));
       }
     }
     return this;
@@ -192,14 +196,17 @@ export class TailwindDefaultBuilder {
    * example: shadow
    */
   shadow(): this {
-    this.addAttributes(...tailwindShadow(this.node as BlendMixin));
+    this.addAttributes(...tailwindShadow(this.settings, this.node));
     return this;
   }
 
   // must be called before Position, because of the hasFixedSize attribute.
   size(): this {
     const { node } = this;
-    const { width, height, constraints } = tailwindSizePartial(node);
+    const { width, height, constraints } = tailwindSizePartial(
+      this.settings,
+      node,
+    );
 
     if (node.type === "TEXT") {
       switch (node.textAutoResize) {
@@ -227,7 +234,7 @@ export class TailwindDefaultBuilder {
 
   autoLayoutPadding(): this {
     if ("paddingLeft" in this.node) {
-      this.addAttributes(...tailwindPadding(this.node));
+      this.addAttributes(...tailwindPadding(this.settings, this.node));
     }
     return this;
   }
@@ -238,8 +245,8 @@ export class TailwindDefaultBuilder {
       const blur = node.effects.find(
         (e) => e.type === "LAYER_BLUR" && e.visible,
       );
-      if (blur) {
-        const blurValue = pxToBlur(blur.radius / 2);
+      if (blur && "radius" in blur) {
+        const blurValue = pxToBlur(this.settings, blur.radius / 2);
         if (blurValue) {
           this.addAttributes(
             blurValue === "blur" ? "blur" : `blur-${blurValue}`,
@@ -250,8 +257,11 @@ export class TailwindDefaultBuilder {
       const backgroundBlur = node.effects.find(
         (e) => e.type === "BACKGROUND_BLUR" && e.visible,
       );
-      if (backgroundBlur) {
-        const backgroundBlurValue = pxToBlur(backgroundBlur.radius / 2);
+      if (backgroundBlur && "radius" in backgroundBlur) {
+        const backgroundBlurValue = pxToBlur(
+          this.settings,
+          backgroundBlur.radius / 2,
+        );
         if (backgroundBlurValue) {
           this.addAttributes(
             `backdrop-blur${
@@ -274,9 +284,6 @@ export class TailwindDefaultBuilder {
       this.addAttributes(additionalAttr);
     }
 
-    if (this.name !== "") {
-      this.prependAttributes(stringToClassName(this.name));
-    }
     if (this.name) {
       this.addData("layer", this.name.trim());
     }
@@ -305,11 +312,11 @@ export class TailwindDefaultBuilder {
         .forEach((d) => this.data.push(d));
     }
 
-    const classLabel = getClassLabel(this.isJSX);
-    const classNames =
-      this.attributes.length > 0
-        ? ` ${classLabel}="${this.attributes.filter(Boolean).join(" ")}"`
-        : "";
+    const classes = [
+      this.name && stringToClassName(this.name),
+      prefixUtilities(this.attributes.filter(Boolean).join(" "), this.settings),
+    ].filter(Boolean);
+    const classNames = formatClassAttribute(classes, this.isJSX);
     const styles = this.style.length > 0 ? ` style="${this.style}"` : "";
     const dataAttributes = this.data.join("");
 

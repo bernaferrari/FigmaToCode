@@ -1,10 +1,14 @@
-import { localTailwindSettings } from "../tailwindMain";
+import type { TailwindSettings } from "types";
+import type { NormalizedNode } from "../../normalizedNode";
 
 /**
  * https://tailwindcss.com/docs/box-shadow/
  * example: shadow
  */
-export const tailwindShadow = (node: BlendMixin): string[] => {
+export const tailwindShadow = (
+  settings: TailwindSettings,
+  node: NormalizedNode,
+): string[] => {
   // [when testing] node.effects can be undefined
   if (node.effects && node.effects.length > 0) {
     const EPSILON = 0.0001; // Small tolerance for floating-point comparison
@@ -23,9 +27,7 @@ export const tailwindShadow = (node: BlendMixin): string[] => {
             Math.abs(d.color?.a - 0.05) < EPSILON
           ) {
             // shadow-sm → shadow-xs in v4
-            return localTailwindSettings.useTailwind4
-              ? "shadow-xs"
-              : "shadow-sm";
+            return settings.useTailwind4 ? "shadow-xs" : "shadow-sm";
           } else if (
             d.offset?.x === 0 &&
             d.offset?.y === 1 &&
@@ -37,7 +39,7 @@ export const tailwindShadow = (node: BlendMixin): string[] => {
             Math.abs(d.color?.a - 0.1) < EPSILON
           ) {
             // shadow → shadow-sm in v4
-            return localTailwindSettings.useTailwind4 ? "shadow-sm" : "shadow";
+            return settings.useTailwind4 ? "shadow-sm" : "shadow";
           } else if (
             d.offset?.x === 0 &&
             d.offset?.y === 4 &&

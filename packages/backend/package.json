@@ -13,22 +13,17 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@figma/plugin-typings": "^1.132.0",
+    "@figma/plugin-typings": "^1.143.0",
     "fflate": "^0.8.3",
     "html-entities": "^2.6.0",
-    "js-base64": "^3.9.2",
-    "nanoid": "^6.0.1",
-    "react": "19.2.8",
-    "react-dom": "19.2.8",
     "types": "workspace:*"
   },
   "devDependencies": {
-    "@types/react": "^19.2.18",
-    "@types/react-dom": "^19.2.4",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "@typescript/native": "npm:typescript@^7.0.2",
     "tsconfig": "workspace:*",
-    "tsup": "^8.5.1",
     "typescript": "^7.0.2",
-    "vitest": "^4.1.10"
+    "vitest": "^5.1.2"
   }
 }

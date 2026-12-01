@@ -254,9 +254,9 @@ export default function Web() {
               </h2>
             </div>
             <p>
-              Switch frameworks, output modes and edge cases. This is the real
-              plugin interface running here on the website, outside Figma; only
-              the sample selection is simulated.
+              Choose a sample layer, then switch frameworks or change its
+              settings. The same generators used in Figma produce the code
+              below.
             </p>
           </div>
           <PreviewLab />

@@ -1,3 +1,4 @@
+import type { NormalizedAutoLayout } from "../../normalizedNode";
 import { numberToFixedString } from "../../common/numToAutoFixed";
 import { commonPadding } from "../../common/commonPadding";
 
@@ -9,7 +10,7 @@ import { commonPadding } from "../../common/commonPadding";
  * - padding(horizontal = X.dp, vertical = Y.dp) for symmetric padding
  * - padding(start = X.dp, end = Y.dp, top = Z.dp, bottom = W.dp) for individual padding
  */
-export const composePadding = (node: InferredAutoLayoutResult): string => {
+export const composePadding = (node: NormalizedAutoLayout): string => {
   if (!("layoutMode" in node)) {
     return "";
   }

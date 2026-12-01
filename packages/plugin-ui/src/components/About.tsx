@@ -9,45 +9,28 @@ import {
   Zap,
   Copy,
   CheckCircle,
-  ToggleLeft,
-  ToggleRight,
 } from "lucide-react";
-import { PluginSettings } from "types";
 import { Button, buttonVariants } from "./ui/button";
 import { Card, CardContent } from "./ui/card";
 import { cn } from "../lib/utils";
 
-type AboutProps = {
-  useOldPluginVersion?: boolean;
-  onPreferenceChanged: (
-    key: keyof PluginSettings,
-    value: PluginSettings[keyof PluginSettings],
-  ) => void;
-};
-
 const About = ({
-  useOldPluginVersion = false,
-  onPreferenceChanged,
-}: AboutProps) => {
-  const [copied, setCopied] = useState(false);
+  onCopySelectionJson,
+}: {
+  onCopySelectionJson?: () => Promise<boolean>;
+}) => {
+  const [copyState, setCopyState] = useState<
+    "idle" | "copying" | "copied" | "failed"
+  >("idle");
 
   const copySelectionJson = async () => {
+    if (!onCopySelectionJson) return;
+    setCopyState("copying");
     try {
-      // Send message to the plugin to get selection JSON
-      parent.postMessage(
-        { pluginMessage: { type: "get-selection-json" } },
-        "*",
-      );
-
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch (error) {
-      console.error("Failed to copy selection JSON:", error);
+      setCopyState((await onCopySelectionJson()) ? "copied" : "failed");
+    } catch {
+      setCopyState("failed");
     }
-  };
-
-  const togglePluginVersion = () => {
-    onPreferenceChanged("useOldPluginVersion2025", !useOldPluginVersion);
   };
 
   return (
@@ -183,7 +166,7 @@ const About = ({
             </p>
             <div className="space-y-2">
               <a
-                href="https://github.com/bernaferrari/figmato-code/issues"
+                href="https://github.com/bernaferrari/FigmaToCode/issues"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center gap-2 text-green-600 dark:text-green-400 hover:underline"
@@ -195,64 +178,56 @@ const About = ({
           </CardContent>
         </Card>
 
-        {/* Debug Helper Card */}
-        <Card className="border-neutral-200 py-0 transition-colors hover:border-green-300 dark:border-neutral-700 dark:hover:border-green-700">
-          <CardContent className="p-5">
-            <div className="flex items-center gap-3 mb-3">
-              <div className="p-2 bg-rose-100 dark:bg-rose-900/40 rounded-lg">
-                <Code size={20} className="text-rose-600 dark:text-rose-400" />
+        {onCopySelectionJson && (
+          <Card className="border-neutral-200 py-0 transition-colors hover:border-green-300 dark:border-neutral-700 dark:hover:border-green-700">
+            <CardContent className="p-5">
+              <div className="flex items-center gap-3 mb-3">
+                <div className="p-2 bg-rose-100 dark:bg-rose-900/40 rounded-lg">
+                  <Code
+                    size={20}
+                    className="text-rose-600 dark:text-rose-400"
+                  />
+                </div>
+                <h3 className="font-semibold text-base">Debug Helper</h3>
               </div>
-              <h3 className="font-semibold text-base">Debug Helper</h3>
-            </div>
-            <p className="text-neutral-600 dark:text-neutral-300 leading-relaxed mb-4">
-              Having an issue? Help me debug by copying the JSON of your
-              selected elements. This can be attached when reporting issues.
-            </p>
-            <Button
-              onClick={copySelectionJson}
-              className="mb-3 bg-muted text-blue-600 hover:bg-blue-100 dark:text-blue-400 dark:hover:bg-blue-900/30"
-            >
-              {copied ? (
-                <>
-                  <CheckCircle size={16} />
-                  <span>Copied!</span>
-                </>
-              ) : (
-                <>
-                  <Copy size={16} />
-                  <span>Copy Selection JSON</span>
-                </>
-              )}
-            </Button>
-
-            {/* Hidden setting for using old plugin version */}
-            <div className="mt-3 pt-3 border-t border-neutral-200 dark:border-neutral-700">
-              <button
-                onClick={togglePluginVersion}
-                className="inline-flex items-center gap-2 w-full text-left text-neutral-600 dark:text-neutral-400 text-xs hover:text-neutral-800 dark:hover:text-neutral-300 transition-colors"
-              >
-                {useOldPluginVersion ? (
-                  <ToggleRight size={16} className="text-green-500" />
-                ) : (
-                  <ToggleLeft size={16} />
-                )}
-                <span>Use previous plugin version</span>
-              </button>
-              <p className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">
-                The new version is up to 100x faster, but might still cause some
-                issues. If you encounter problems, you can switch to the old
-                version (and please report issues so they can be fixed).
+              <p className="text-neutral-600 dark:text-neutral-300 leading-relaxed mb-4">
+                Having an issue? Help me debug by copying the JSON of your
+                selected elements. This can be attached when reporting issues.
               </p>
-            </div>
-          </CardContent>
-        </Card>
+              <Button
+                onClick={copySelectionJson}
+                disabled={copyState === "copying"}
+                className="mb-3 bg-muted text-blue-600 hover:bg-blue-100 dark:text-blue-400 dark:hover:bg-blue-900/30"
+              >
+                {copyState === "copied" ? (
+                  <>
+                    <CheckCircle size={16} />
+                    <span>Copied!</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy size={16} />
+                    <span>
+                      {copyState === "copying"
+                        ? "Copying…"
+                        : "Copy Selection JSON"}
+                    </span>
+                  </>
+                )}
+              </Button>
+              {copyState === "failed" && (
+                <p role="alert">
+                  Could not copy the selection to your clipboard.
+                </p>
+              )}
+            </CardContent>
+          </Card>
+        )}
       </div>
 
       {/* Footer */}
       <div className="mt-2 text-center text-neutral-500 dark:text-neutral-400 text-xs">
-        <p>
-          © {new Date().getFullYear()} Bernardo Ferrari. All rights reserved.
-        </p>
+        <p>© Bernardo Ferrari</p>
       </div>
     </div>
   );

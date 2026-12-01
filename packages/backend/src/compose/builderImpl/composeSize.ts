@@ -1,6 +1,7 @@
+import type { NormalizedNode } from "../../normalizedNode";
 import { numberToFixedString } from "../../common/numToAutoFixed";
 
-export const composeSize = (node: SceneNode): string | null => {
+export const composeSize = (node: NormalizedNode): string | null => {
   const modifiers: string[] = [];
 
   if ("width" in node && "height" in node) {
@@ -13,7 +14,7 @@ export const composeSize = (node: SceneNode): string | null => {
       node.layoutSizingHorizontal === "FILL"
     ) {
       modifiers.push("fillMaxWidth()");
-    } else if (width > 0) {
+    } else if (node.width > 0) {
       modifiers.push(`width(${width}.dp)`);
     }
 
@@ -22,7 +23,7 @@ export const composeSize = (node: SceneNode): string | null => {
       node.layoutSizingVertical === "FILL"
     ) {
       modifiers.push("fillMaxHeight()");
-    } else if (height > 0) {
+    } else if (node.height > 0) {
       modifiers.push(`height(${height}.dp)`);
     }
 

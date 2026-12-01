@@ -27,6 +27,10 @@ import { Button } from "./components/ui/button";
 import { ScrollArea } from "./components/ui/scroll-area";
 import { TooltipProvider } from "./components/ui/tooltip";
 
+export type ConversionStatus =
+  | { type: "loading" | "empty" | "complete" }
+  | { type: "error"; message: string };
+
 type PluginUIProps = {
   code: string;
   htmlPreview: HTMLPreview;
@@ -40,7 +44,8 @@ type PluginUIProps = {
   ) => void;
   colors: SolidColorConversion[];
   gradients: LinearGradientConversion[];
-  isLoading: boolean;
+  status: ConversionStatus;
+  onCopySelectionJson?: () => Promise<boolean>;
   onDownloadProject?: (format: DownloadProjectFormat) => void;
   isDownloadingProject?: boolean;
   projectDownloadError?: string | null;
@@ -107,18 +112,14 @@ export const PluginUI = (props: PluginUIProps) => {
   const [showAbout, setShowAbout] = useState(false);
 
   const [previewExpanded, setPreviewExpanded] = useState(false);
-  const [previewViewMode, setPreviewViewMode] = useState<
-    "desktop" | "mobile" | "precision"
-  >("precision");
   const [previewBgColor, setPreviewBgColor] = useState<"white" | "black">(
     "white",
   );
 
-  if (props.isLoading) {
+  if (props.status.type === "loading") {
     return <DelayedLoading />;
   }
 
-  const isEmpty = props.code === "";
   const warnings = props.warnings ?? [];
 
   return (
@@ -160,23 +161,29 @@ export const PluginUI = (props: PluginUIProps) => {
         ></div>
         <ScrollArea className="min-h-0 flex-1 overflow-hidden">
           {showAbout ? (
-            <About
-              useOldPluginVersion={props.settings?.useOldPluginVersion2025}
-              onPreferenceChanged={props.onPreferenceChanged}
-            />
-          ) : isEmpty ? (
+            <About onCopySelectionJson={props.onCopySelectionJson} />
+          ) : props.status.type === "empty" ? (
             <div className="flex min-h-full items-center justify-center">
               <EmptyState />
             </div>
           ) : (
             <div className="flex flex-col items-center px-4 pt-3 pb-2 gap-2 dark:bg-transparent">
-              {props.htmlPreview && (
+              {props.status.type === "error" && (
+                <div
+                  role="alert"
+                  className="w-full rounded-lg border border-destructive/35 bg-destructive/5 p-3"
+                >
+                  <h3 className="text-sm font-semibold">Conversion failed</h3>
+                  <p className="mt-1 break-words text-sm">
+                    {props.status.message}
+                  </p>
+                </div>
+              )}
+              {props.htmlPreview.content && (
                 <Preview
                   htmlPreview={props.htmlPreview}
                   expanded={previewExpanded}
                   setExpanded={setPreviewExpanded}
-                  viewMode={previewViewMode}
-                  setViewMode={setPreviewViewMode}
                   bgColor={previewBgColor}
                   setBgColor={setPreviewBgColor}
                 />
@@ -186,6 +193,7 @@ export const PluginUI = (props: PluginUIProps) => {
 
               <CodePanel
                 code={props.code}
+                conversionFailed={props.status.type === "error"}
                 selectedFramework={props.selectedFramework}
                 preferenceOptions={preferenceOptions}
                 selectPreferenceOptions={selectPreferenceOptions}

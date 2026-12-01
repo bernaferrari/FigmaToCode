@@ -1,3 +1,4 @@
+import type { NormalizedAutoLayout } from "../../normalizedNode";
 import {
   generateWidgetCode,
   skipDefaultProperty,
@@ -6,7 +7,7 @@ import {
 import { commonPadding } from "../../common/commonPadding";
 
 // This must happen before Stack or after the Positioned, but not before.
-export const flutterPadding = (node: InferredAutoLayoutResult): string => {
+export const flutterPadding = (node: NormalizedAutoLayout): string => {
   if (!("layoutMode" in node)) {
     return "";
   }

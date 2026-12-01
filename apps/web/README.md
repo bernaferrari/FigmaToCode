@@ -1,6 +1,6 @@
 # Interface lab and product showcase
 
-This Next.js app presents Figma to Code in a browser and doubles as a visual test harness for the shared plugin UI. Its focused preview supports light and dark themes plus ready, warning, and empty states without reopening Figma.
+This Next.js app runs the shared plugin UI in a browser. The library card and vector icon each use the same sample layers to generate the code, HTML preview, and color palette.
 
 ## Requirements
 
@@ -19,7 +19,7 @@ Start only the website:
 pnpm --filter web dev
 ```
 
-Open <http://localhost:3000>. Use the preview controls to change the theme and UI state, then switch frameworks inside the plugin. The page entry point is [`app/page.tsx`](app/page.tsx), page styling is in [`styles/globals.css`](styles/globals.css), and the reusable plugin interface lives in `packages/plugin-ui`.
+Open <http://localhost:3000>. Choose a layer, then switch frameworks or change export settings to see how the output changes. Choose **No selection** to check the empty state. The page starts in [`app/page.tsx`](app/page.tsx), and the sample designs live in [`app/sampleSelection.ts`](app/sampleSelection.ts).
 
 ## Production check
 

@@ -1,3 +1,6 @@
+import { prefixUtilities } from "types/src/tailwindPrefix";
+import { formatClassAttribute } from "../common/commonFormatAttributes";
+import type { NormalizedNode, NormalizedFrame } from "../normalizedNode";
 import { retrieveTopFill } from "../common/retrieveFill";
 import { indentString } from "../common/indentString";
 import { addWarning } from "../common/commonConversionWarnings";
@@ -7,24 +10,21 @@ import { TailwindTextBuilder } from "./tailwindTextBuilder";
 import { TailwindDefaultBuilder } from "./tailwindDefaultBuilder";
 import { tailwindAutoLayoutProps } from "./builderImpl/tailwindAutoLayout";
 import { renderAndAttachSVG } from "../altNodes/altNodeUtils";
-import { AltNode, PluginSettings, TailwindSettings } from "types";
+import { PluginSettings, TailwindSettings } from "types";
 
-export let localTailwindSettings: PluginSettings;
-let previousExecutionCache: {
-  style: string;
-  text: string;
-  openTypeFeatures: Record<string, boolean>;
-}[] = [];
+export type TailwindTextStyle = { style: string; text: string };
+type RenderContext = TailwindSettings & { textStyles: TailwindTextStyle[] };
 const SELF_CLOSING_TAGS = ["img"];
 
 export const tailwindMain = async (
-  sceneNode: Array<SceneNode>,
+  sceneNode: Array<NormalizedNode>,
   settings: PluginSettings,
+  textStyles: TailwindTextStyle[] = [],
 ): Promise<string> => {
-  localTailwindSettings = settings;
-  previousExecutionCache = [];
-
-  let result = await tailwindWidgetGenerator(sceneNode, settings);
+  let result = await tailwindWidgetGenerator(sceneNode, {
+    ...settings,
+    textStyles,
+  });
 
   // Remove the initial newline that is made in Container
   if (result.startsWith("\n")) {
@@ -35,8 +35,8 @@ export const tailwindMain = async (
 };
 
 const tailwindWidgetGenerator = async (
-  sceneNode: ReadonlyArray<SceneNode>,
-  settings: TailwindSettings,
+  sceneNode: ReadonlyArray<NormalizedNode>,
+  settings: RenderContext,
 ): Promise<string> => {
   const visibleNodes = getVisibleNodes(sceneNode);
   const promiseOfConvertedCode = visibleNodes.map(convertNode(settings));
@@ -45,21 +45,26 @@ const tailwindWidgetGenerator = async (
 };
 
 const convertNode =
-  (settings: TailwindSettings) =>
-  async (node: SceneNode): Promise<string> => {
-    if (settings.embedVectors && (node as any).canBeFlattened) {
+  (settings: RenderContext) =>
+  async (node: NormalizedNode): Promise<string> => {
+    if (settings.embedVectors && node.canBeFlattened) {
       const altNode = await renderAndAttachSVG(node);
       if (altNode.svg) {
         return tailwindWrapSVG(altNode, settings);
       }
     }
 
-    switch ((node as any).type) {
+    switch (node.type) {
       case "RECTANGLE":
       case "ELLIPSE":
         return tailwindContainer(node, "", "", settings);
       case "GROUP":
-        return tailwindGroup(node, settings);
+        return tailwindContainer(
+          node,
+          await tailwindWidgetGenerator(node.children, settings),
+          "",
+          settings,
+        );
       case "FRAME":
       case "COMPONENT":
       case "INSTANCE":
@@ -89,8 +94,8 @@ const convertNode =
   };
 
 const tailwindWrapSVG = (
-  node: AltNode<SceneNode>,
-  settings: TailwindSettings,
+  node: NormalizedNode,
+  settings: RenderContext,
 ): string => {
   if (!node.svg) return "";
 
@@ -101,32 +106,9 @@ const tailwindWrapSVG = (
   return `\n<div${builder.build()}>\n${indentString(node.svg ?? "")}</div>`;
 };
 
-const tailwindGroup = async (
-  node: GroupNode,
-  settings: TailwindSettings,
-): Promise<string> => {
-  // Ignore the view when size is zero or less or if there are no children
-  if (node.width < 0 || node.height <= 0 || node.children.length === 0) {
-    return "";
-  }
-
-  const builder = new TailwindDefaultBuilder(node, settings)
-    .blend()
-    .size()
-    .position();
-
-  if (builder.attributes || builder.style) {
-    const attr = builder.build("");
-    const generator = await tailwindWidgetGenerator(node.children, settings);
-    return `\n<div${attr}>${indentString(generator)}\n</div>`;
-  }
-
-  return await tailwindWidgetGenerator(node.children, settings);
-};
-
 export const tailwindText = (
-  node: TextNode,
-  settings: TailwindSettings,
+  node: NormalizedNode<"TEXT">,
+  settings: RenderContext,
 ): string => {
   const layoutBuilder = new TailwindTextBuilder(node, settings)
     .commonPositionStyles()
@@ -134,7 +116,12 @@ export const tailwindText = (
     .textAlignVertical();
 
   const styledHtml = layoutBuilder.getTextSegments(node);
-  previousExecutionCache.push(...styledHtml);
+  settings.textStyles.push(
+    ...styledHtml.map((segment) => ({
+      ...segment,
+      style: prefixUtilities(segment.style, settings),
+    })),
+  );
 
   let content = "";
   if (styledHtml.length === 1) {
@@ -161,7 +148,11 @@ export const tailwindText = (
               ? "sup"
               : "span";
 
-        return `<${tag} class="${style.style}">${style.text}</${tag}>`;
+        const classes = formatClassAttribute(
+          [prefixUtilities(style.style, settings)],
+          layoutBuilder.isJSX,
+        );
+        return `<${tag}${classes}>${style.text}</${tag}>`;
       })
       .join("");
   }
@@ -170,11 +161,11 @@ export const tailwindText = (
 };
 
 const tailwindFrame = async (
-  node: FrameNode | InstanceNode | ComponentNode | ComponentSetNode,
-  settings: TailwindSettings,
+  node: NormalizedFrame,
+  settings: RenderContext,
 ): Promise<string> => {
   // Check if this is an instance and should be rendered as a Twig component
-  if (node.type === "INSTANCE" && isTwigComponentNode(node)) {
+  if (node.type === "INSTANCE" && isTwigComponentNode(node, settings)) {
     return tailwindTwigComponentInstance(node, settings);
   }
 
@@ -186,8 +177,8 @@ const tailwindFrame = async (
       : "";
   let layoutProps = "";
 
-  if (node.layoutMode !== "NONE") {
-    layoutProps = tailwindAutoLayoutProps(node, node);
+  if (node.layoutMode === "HORIZONTAL" || node.layoutMode === "VERTICAL") {
+    layoutProps = tailwindAutoLayoutProps(settings, node, node);
   }
 
   // Combine classes properly, ensuring no extra spaces
@@ -200,8 +191,8 @@ const tailwindFrame = async (
 
 // Helper function to generate Twig component syntax for component instances
 const tailwindTwigComponentInstance = async (
-  node: InstanceNode,
-  settings: TailwindSettings,
+  node: NormalizedNode<"INSTANCE">,
+  settings: RenderContext,
 ): Promise<string> => {
   // Extract component name from the instance
   const componentName = extractComponentName(node);
@@ -229,40 +220,32 @@ const tailwindTwigComponentInstance = async (
   }
 };
 
-const isTwigComponentNode = (node: SceneNode): boolean => {
+const isTwigComponentNode = (
+  node: NormalizedNode,
+  settings: TailwindSettings,
+): boolean => {
   return (
-    localTailwindSettings.tailwindGenerationMode === "twig" &&
+    settings.tailwindGenerationMode === "twig" &&
     node.type === "INSTANCE" &&
     !extractComponentName(node).startsWith("HTML:") &&
     !isTwigContentNode(node)
   );
 };
 
-const isTwigContentNode = (node: SceneNode): boolean => {
+const isTwigContentNode = (node: NormalizedNode): boolean => {
   return node.type === "INSTANCE" && node.name.startsWith("TwigContent");
 };
 
 // Helper function to extract component name from an instance
-const extractComponentName = (node: InstanceNode): string => {
-  // Try to get name from mainComponent if available
-  if (node.mainComponent) {
-    return node.mainComponent.name;
-  }
-
-  // Fallback to node name if mainComponent is not available
+const extractComponentName = (node: NormalizedNode<"INSTANCE">): string => {
   return node.name;
 };
 
 export const tailwindContainer = (
-  node: SceneNode &
-    SceneNodeMixin &
-    BlendMixin &
-    LayoutMixin &
-    GeometryMixin &
-    MinimalBlendMixin,
+  node: NormalizedNode,
   children: string,
   additionalAttr: string,
-  settings: TailwindSettings,
+  settings: RenderContext,
 ): string => {
   // Ignore the view when size is zero or less
   if (node.width < 0 || node.height < 0) {
@@ -273,19 +256,15 @@ export const tailwindContainer = (
     .commonPositionStyles()
     .commonShapeStyles();
 
-  if (!builder.attributes && !additionalAttr) {
-    return children;
-  }
-
-  const build = builder.build(additionalAttr);
-
   // Determine if we should use img tag
   let tag = "div";
   let src = "";
   const topFill = retrieveTopFill(node.fills);
 
   if (topFill?.type === "IMAGE") {
-    addWarning("Image fills are replaced with placeholders");
+    if (settings.imagePlaceholderMode !== "asset") {
+      addWarning("Image fills are replaced with placeholders");
+    }
     const imageURL = getPlaceholderImage(
       node.width,
       node.height,
@@ -301,6 +280,8 @@ export const tailwindContainer = (
     }
   }
 
+  const build = builder.build(additionalAttr);
+
   // Generate appropriate HTML
   if (children) {
     return `\n<${tag}${build}${src}>${indentString(children)}\n</${tag}>`;
@@ -315,8 +296,8 @@ export const tailwindContainer = (
 };
 
 export const tailwindLine = (
-  node: LineNode,
-  settings: TailwindSettings,
+  node: NormalizedNode<"LINE">,
+  settings: RenderContext,
 ): string => {
   const builder = new TailwindDefaultBuilder(node, settings)
     .commonPositionStyles()
@@ -326,8 +307,8 @@ export const tailwindLine = (
 };
 
 export const tailwindSection = async (
-  node: SectionNode,
-  settings: TailwindSettings,
+  node: NormalizedNode<"SECTION">,
+  settings: RenderContext,
 ): Promise<string> => {
   const childrenStr = await tailwindWidgetGenerator(node.children, settings);
   const builder = new TailwindDefaultBuilder(node, settings)
@@ -341,12 +322,14 @@ export const tailwindSection = async (
     : `\n<div${build}></div>`;
 };
 
-export const tailwindCodeGenTextStyles = (): string => {
-  if (previousExecutionCache.length === 0) {
+export const tailwindCodeGenTextStyles = (
+  textStyles: TailwindTextStyle[],
+): string => {
+  if (textStyles.length === 0) {
     return "// No text styles in this selection";
   }
 
-  return previousExecutionCache
+  return textStyles
     .map((style) => `// ${style.text}\n${style.style.split(" ").join("\n")}`)
     .join("\n---\n");
 };

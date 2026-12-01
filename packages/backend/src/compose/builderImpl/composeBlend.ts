@@ -1,14 +1,11 @@
-import { AltNode } from "../../alt_api_types";
+import type { NormalizedNode } from "../../normalizedNode";
 import { numberToFixedString } from "../../common/numToAutoFixed";
 
 /**
  * Handles opacity transformations for Jetpack Compose
  * Maps to Modifier.alpha() in Compose
  */
-export const composeOpacity = (
-  node: MinimalBlendMixin,
-  child: string,
-): string => {
+export const composeOpacity = (node: NormalizedNode, child: string): string => {
   if (node.opacity !== undefined && node.opacity !== 1 && child !== "") {
     const opacity = numberToFixedString(node.opacity);
     return `Box(
@@ -24,7 +21,10 @@ export const composeOpacity = (
  * Handles visibility transformations for Jetpack Compose
  * Uses conditional rendering or alpha(0f) based on visibility
  */
-export const composeVisibility = (node: SceneNode, child: string): string => {
+export const composeVisibility = (
+  node: NormalizedNode,
+  child: string,
+): string => {
   // [when testing] node.visible can be undefined
   if (node.visible !== undefined && !node.visible && child !== "") {
     // In Compose, we can either use conditional rendering or set alpha to 0
@@ -43,7 +43,10 @@ export const composeVisibility = (node: SceneNode, child: string): string => {
  * Maps to Modifier.rotate() in Compose
  * Converts angles from degrees to the format expected by Compose
  */
-export const composeRotation = (node: AltNode, child: string): string => {
+export const composeRotation = (
+  node: NormalizedNode,
+  child: string,
+): string => {
   if (
     node.rotation !== undefined &&
     child !== "" &&
@@ -69,7 +72,10 @@ export const composeRotation = (node: AltNode, child: string): string => {
  * Combines multiple blend transformations into a single modifier chain
  * This is more efficient than nesting multiple Box composables
  */
-export const composeBlendModifiers = (node: AltNode, child: string): string => {
+export const composeBlendModifiers = (
+  node: NormalizedNode,
+  child: string,
+): string => {
   const modifiers: string[] = [];
 
   // Add opacity modifier

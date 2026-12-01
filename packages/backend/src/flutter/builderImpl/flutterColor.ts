@@ -1,3 +1,4 @@
+import type { NormalizedNode } from "../../normalizedNode";
 import { rgbTo8hex } from "../../common/color";
 import { addWarning } from "../../common/commonConversionWarnings";
 import {
@@ -10,15 +11,15 @@ import { GradientPaint, ImagePaint, Paint } from "../../api_types";
 
 /**
  * Retrieve the SOLID color for Flutter when existent, otherwise ""
- * @param node SceneNode containing the property to examine
+ * @param node NormalizedNode containing the property to examine
  * @param propertyPath Property path to extract fills from (e.g., 'fills', 'strokes') or direct fills array
  */
 export const flutterColorFromFills = (
-  node: SceneNode,
+  node: NormalizedNode,
   propertyPath: string,
 ): string => {
   let fills: ReadonlyArray<Paint> = node[
-    propertyPath as keyof SceneNode
+    propertyPath as keyof NormalizedNode
   ] as ReadonlyArray<Paint>;
   return flutterColorFromDirectFills(fills);
 };
@@ -61,12 +62,12 @@ export const flutterColorFromDirectFills = (
  * Get box decoration properties for a Flutter node
  */
 export const flutterBoxDecorationColor = (
-  node: SceneNode,
+  node: NormalizedNode,
   propertyPath: string,
   imagePlaceholderMode: "remote" | "asset" = "remote",
 ): Record<string, string> => {
   let fills: ReadonlyArray<Paint>;
-  fills = node[propertyPath as keyof SceneNode] as ReadonlyArray<Paint>;
+  fills = node[propertyPath as keyof NormalizedNode] as ReadonlyArray<Paint>;
 
   const fill = retrieveTopFill(fills);
 
@@ -91,7 +92,7 @@ export const flutterBoxDecorationColor = (
 };
 
 export const flutterDecorationImage = (
-  node: SceneNode,
+  node: NormalizedNode,
   fill: ImagePaint,
   imagePlaceholderMode: "remote" | "asset" = "remote",
 ) => {

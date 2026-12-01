@@ -10,9 +10,9 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "dependencies": {
-    "@figma/plugin-typings": "^1.132.0",
-    "@types/react": "^19.2.18",
-    "@types/react-dom": "^19.2.4",
+    "@figma/plugin-typings": "^1.143.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "tsconfig": "workspace:*"
   },
   "devDependencies": {

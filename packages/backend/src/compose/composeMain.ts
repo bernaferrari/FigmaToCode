@@ -1,3 +1,5 @@
+import type { NormalizedAutoLayout } from "../normalizedNode";
+import type { NormalizedNode, NormalizedFrame } from "../normalizedNode";
 import { stringToClassName } from "../common/numToAutoFixed";
 import { retrieveTopFill } from "../common/retrieveFill";
 import { ComposeDefaultBuilder } from "./composeDefaultBuilder";
@@ -12,11 +14,13 @@ import { PluginSettings } from "types";
 import { addWarning } from "../common/commonConversionWarnings";
 import { getVisibleNodes } from "../common/nodeVisibility";
 
-let localSettings: PluginSettings;
-let previousExecutionCache: string[];
+type RenderContext = { settings: PluginSettings; textStyles: string[] };
 
 // Pre-compute static imports for performance
-const COMPOSE_IMPORTS = `import androidx.compose.foundation.layout.*
+const COMPOSE_IMPORTS = `import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -69,91 +73,57 @@ ${indentString(injectCode, 4)}
 }`;
 
 export const composeMain = (
-  sceneNode: ReadonlyArray<SceneNode>,
+  sceneNode: ReadonlyArray<NormalizedNode>,
   settings: PluginSettings,
+  textStyles: string[] = [],
 ): string => {
-  localSettings = settings;
-  previousExecutionCache = [];
+  const context = { settings, textStyles };
 
   // Handle empty input
   if (!sceneNode || sceneNode.length === 0) {
     return "// No nodes to convert";
   }
 
-  let result = composeWidgetGenerator(sceneNode);
+  let result = composeWidgetGenerator(context, sceneNode);
 
   // Handle empty result
   if (!result || result.trim() === "") {
     result = "// No visible content generated";
   }
 
-  switch (localSettings.composeGenerationMode) {
-    case "snippet":
-      return result;
-    case "composable":
-      if (!result.startsWith("Column") && !result.startsWith("//")) {
-        result = generateComposeWidget("Column", { content: [result] });
-      }
-      return getComposableTemplate(
-        stringToClassName(sceneNode[0]?.name || "Component"),
-        result,
-      );
-    case "screen":
-      if (!result.startsWith("Column") && !result.startsWith("//")) {
-        result = generateComposeWidget("Column", { content: [result] });
-      }
-      return getFullScreenTemplate(
-        stringToClassName(sceneNode[0]?.name || "Component"),
-        result,
-      );
-    default:
-      return result;
-  }
+  if (settings.composeGenerationMode === "snippet") return result;
+  if (sceneNode.length > 1) result = layout("Column", result);
+
+  const name = stringToClassName(sceneNode[0]?.name || "Component");
+  return settings.composeGenerationMode === "screen"
+    ? getFullScreenTemplate(name, result)
+    : getComposableTemplate(name, result);
 };
 
-const generateComposeWidget = (
-  widget: string,
-  props: Record<string, any>,
+const layout = (
+  composable: string,
+  children: string,
+  args: Record<string, string> = {},
 ): string => {
-  const { content, ...modifiers } = props;
-
-  let modifierChain = "";
-  if (Object.keys(modifiers).length > 0) {
-    modifierChain = `modifier = Modifier`;
-    Object.entries(modifiers).forEach(([key, value]) => {
-      if (value !== undefined && value !== null) {
-        modifierChain += `.${key}(${value})`;
-      }
-    });
-  }
-
-  if (content && content.length > 0) {
-    const contentStr = content.join(",\n");
-    if (modifierChain) {
-      return `${widget}(
-    ${modifierChain}
-) {
-${indentString(contentStr, 4)}
-}`;
-    } else {
-      return `${widget}() {
-${indentString(contentStr, 4)}
-}`;
-    }
-  } else {
-    return modifierChain ? `${widget}(${modifierChain})` : `${widget}()`;
-  }
+  const parameters = Object.entries(args).map(
+    ([key, value]) => `${key} = ${value}`,
+  );
+  const call = parameters.length
+    ? `${composable}(\n${indentString(parameters.join(",\n"), 4)}\n)`
+    : composable;
+  return `${call} {\n${indentString(children, 4)}\n}`;
 };
 
 const composeWidgetGenerator = (
-  sceneNode: ReadonlyArray<SceneNode>,
+  context: RenderContext,
+  sceneNode: ReadonlyArray<NormalizedNode>,
 ): string => {
   let comp: string[] = [];
 
   const visibleSceneNode = getVisibleNodes(sceneNode);
 
   visibleSceneNode.forEach((node) => {
-    switch ((node as any).type) {
+    switch (node.type) {
       case "RECTANGLE":
       case "ELLIPSE":
       case "STAR":
@@ -162,20 +132,18 @@ const composeWidgetGenerator = (
         comp.push(composeContainer(node, ""));
         break;
       case "GROUP":
-        comp.push(composeGroup(node));
+      case "SECTION":
+        comp.push(composeGroup(context, node));
         break;
       case "FRAME":
       case "INSTANCE":
       case "COMPONENT":
       case "COMPONENT_SET":
       case "SLOT":
-        comp.push(composeFrame(node));
-        break;
-      case "SECTION":
-        comp.push(composeContainer(node, ""));
+        comp.push(composeFrame(context, node));
         break;
       case "TEXT":
-        comp.push(composeText(node));
+        comp.push(composeText(context, node));
         break;
       case "VECTOR":
         addWarning("VectorNodes are not fully supported in Compose");
@@ -186,35 +154,23 @@ const composeWidgetGenerator = (
     }
   });
 
-  return comp.join(",\n");
+  return comp.join("\n");
 };
 
-const composeGroup = (node: GroupNode): string => {
-  const widget = composeWidgetGenerator(node.children);
-  return composeContainer(
-    node,
-    generateComposeWidget("Box", {
-      content: widget ? [widget] : [],
-    }),
-  );
+const composeGroup = (
+  context: RenderContext,
+  node: NormalizedNode<"GROUP" | "SECTION">,
+): string => {
+  const widget = composeWidgetGenerator(context, node.children);
+  return composeContainer(node, widget);
 };
 
-const composeContainer = (node: SceneNode, child: string): string => {
-  let propChild = "";
-
-  if (
-    "fills" in node &&
-    node.fills !== figma.mixed &&
-    retrieveTopFill(node.fills as any)?.type === "IMAGE"
-  ) {
+const composeContainer = (node: NormalizedNode, child: string): string => {
+  if (retrieveTopFill(node.fills)?.type === "IMAGE") {
     addWarning("Image fills are replaced with placeholders in Compose");
   }
 
-  if (child.length > 0) {
-    propChild = child;
-  }
-
-  const builder = new ComposeDefaultBuilder(propChild)
+  const builder = new ComposeDefaultBuilder(child)
     .createContainer(node)
     .blendAttr(node)
     .position(node);
@@ -222,18 +178,23 @@ const composeContainer = (node: SceneNode, child: string): string => {
   return builder.child;
 };
 
-const composeText = (node: TextNode): string => {
+const composeText = (
+  context: RenderContext,
+  node: NormalizedNode<"TEXT">,
+): string => {
   const builder = new ComposeTextBuilder().createText(node);
-  previousExecutionCache.push(builder.child);
+  context.textStyles.push(builder.child);
 
   return builder.blendAttr(node).textAutoSize(node).position(node).child;
 };
 
 const composeFrame = (
-  node: SceneNode & BaseFrameMixin & MinimalBlendMixin,
+  context: RenderContext,
+  node: NormalizedFrame,
 ): string => {
   const hasAbsoluteChildren = node.children.some(
-    (child: any) => (child as any).layoutPositioning === "ABSOLUTE",
+    (child) =>
+      "layoutPositioning" in child && child.layoutPositioning === "ABSOLUTE",
   );
 
   if (hasAbsoluteChildren && node.layoutMode !== "NONE") {
@@ -244,15 +205,10 @@ const composeFrame = (
     );
   }
 
-  const children = composeWidgetGenerator(node.children);
+  const children = composeWidgetGenerator(context, node.children);
 
   if (hasAbsoluteChildren) {
-    return composeContainer(
-      node,
-      generateComposeWidget("Box", {
-        content: children !== "" ? [children] : [],
-      }),
-    );
+    return composeContainer(node, children);
   }
 
   if (node.layoutMode !== "NONE") {
@@ -274,61 +230,21 @@ const composeFrame = (
       );
     }
 
-    return composeContainer(
-      node,
-      generateComposeWidget("Box", {
-        content: children !== "" ? [children] : [],
-      }),
-    );
+    return composeContainer(node, children);
   }
 };
 
 const makeRowColumnWrap = (
-  autoLayout: InferredAutoLayoutResult,
+  autoLayout: NormalizedAutoLayout,
   children: string,
 ): string => {
   const isRow = autoLayout.layoutMode === "HORIZONTAL";
   const composable = isRow ? "Row" : "Column";
 
-  const widgetProps: Record<string, any> = {};
-
-  // Add alignment properties
-  if (isRow) {
-    widgetProps.horizontalArrangement = getMainAxisAlignment(autoLayout);
-    widgetProps.verticalAlignment = getCrossAxisAlignment(autoLayout);
-  } else {
-    widgetProps.verticalArrangement = getMainAxisAlignment(autoLayout);
-    widgetProps.horizontalAlignment = getCrossAxisAlignment(autoLayout);
-  }
-
-  // Add spacing if needed
-  if (autoLayout.itemSpacing > 0) {
-    const arrangement = isRow ? "horizontalArrangement" : "verticalArrangement";
-    const currentArrangement = widgetProps[arrangement];
-    // If we already have an arrangement, combine with spacedBy
-    if (currentArrangement && currentArrangement.includes("Arrangement.")) {
-      widgetProps[arrangement] =
-        `Arrangement.spacedBy(${autoLayout.itemSpacing}.dp, ${currentArrangement})`;
-    } else {
-      widgetProps[arrangement] =
-        `Arrangement.spacedBy(${autoLayout.itemSpacing}.dp)`;
-    }
-  } else if (autoLayout.itemSpacing < 0) {
-    addWarning("Compose doesn't support negative itemSpacing");
-  }
-
-  widgetProps.content = [children];
-
-  return generateComposeWidget(composable, widgetProps);
-};
-
-export const composeCodeGenTextStyles = () => {
-  const result = previousExecutionCache
-    .map((style) => `${style}`)
-    .join("\n// ---\n");
-
-  if (!result) {
-    return "// No text styles in this selection";
-  }
-  return result;
+  return layout(composable, children, {
+    [isRow ? "horizontalArrangement" : "verticalArrangement"]:
+      getMainAxisAlignment(autoLayout),
+    [isRow ? "verticalAlignment" : "horizontalAlignment"]:
+      getCrossAxisAlignment(autoLayout),
+  });
 };
