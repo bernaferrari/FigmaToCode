@@ -45,7 +45,8 @@ export class ComposeDefaultBuilder {
     if ("visible" in node) {
       this.child = composeVisibility(node, this.child);
     }
-    if ("opacity" in node) {
+    // Draw zero-height lines with stroke alpha so a compositing layer cannot crop them.
+    if (node.type !== "LINE" && "opacity" in node) {
       this.child = composeOpacity(node, this.child);
     }
     return this;

@@ -1,6 +1,5 @@
 import type { NormalizedNode } from "../../normalizedNode";
 import { commonStroke } from "./../../common/commonStroke";
-import { getCommonRadius } from "../../common/commonRadius";
 import { numberToFixedString } from "../../common/numToAutoFixed";
 import { swiftUISolidColor } from "./swiftuiColor";
 import { SwiftUIElement } from "./swiftuiParser";
@@ -25,7 +24,10 @@ const swiftUIStroke = (node: NormalizedNode): number => {
 };
 
 /** Paint strokes in overlays so they do not change the layer’s measured size. */
-export const swiftuiBorder = (node: NormalizedNode): string[] | null => {
+export const swiftuiBorder = (
+  node: NormalizedNode,
+  shape: string,
+): string[] | null => {
   if (!("strokes" in node) || !node.strokes || node.strokes.length === 0) {
     return null;
   }
@@ -55,25 +57,12 @@ export const swiftuiBorder = (node: NormalizedNode): string[] | null => {
       ];
     }
     return [
-      new SwiftUIElement(getViewType(node))
+      new SwiftUIElement(shape)
         .addModifier(strokeInset(node, width))
         .addModifier(modifier)
         .toString(),
     ];
   });
-};
-
-const getViewType = (node: NormalizedNode): string => {
-  if (node.type === "ELLIPSE") {
-    return "Ellipse()";
-  }
-
-  const corner = swiftuiCornerRadius(node);
-  if (corner) {
-    return `RoundedRectangle(cornerRadius: ${corner})`;
-  } else {
-    return "Rectangle()";
-  }
 };
 
 const strokeInset = (
@@ -88,54 +77,4 @@ const strokeInset = (
     default:
       return ["inset", null];
   }
-};
-
-/**
- * Produce a Rectangle with border radius.
- * The reason this was extracted into its own method is for reusability in [swiftuiBorder],
- * where a RoundedRectangle is needed again to be part of the overlay.
- *
- * @param node with cornerRadius and topLeftRadius properties.
- * @returns a string with RoundedRectangle, if node has a corner larger than zero; else "".
- */
-export const swiftuiCornerRadius = (node: NormalizedNode): string => {
-  const radius = getCommonRadius(node);
-  if ("all" in radius) {
-    if (radius.all > 0) {
-      return numberToFixedString(radius.all);
-    } else {
-      return "";
-    }
-  }
-
-  // SwiftUI doesn't support individual corner radius, so get the largest one
-  const maxBorder = Math.max(
-    radius.topLeft,
-    radius.topRight,
-    radius.bottomLeft,
-    radius.bottomRight,
-  );
-
-  if (maxBorder > 0) {
-    return numberToFixedString(maxBorder);
-  }
-
-  return "";
-};
-
-/**
- * Produce a Rectangle with border radius.
- * The reason this was extracted into its own method is for reusability in [swiftuiBorder],
- * where a RoundedRectangle is needed again to be part of the overlay.
- *
- * @param node with cornerRadius and topLeftRadius properties.
- * @returns a string with RoundedRectangle, if node has a corner larger than zero; else "".
- */
-export const swiftuiRoundedRectangle = (node: NormalizedNode): string => {
-  const corner = swiftuiCornerRadius(node);
-  if (corner) {
-    return `RoundedRectangle(cornerRadius: ${corner})`;
-  }
-
-  return "";
 };

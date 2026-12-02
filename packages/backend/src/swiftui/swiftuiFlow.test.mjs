@@ -18,10 +18,11 @@ function liveLayer(doc) {
   };
 }
 
-it.skipIf(
-  process.platform !== "darwin" ||
-    spawnSync("xcrun", ["--find", "swift"]).status !== 0,
-)(
+const swiftAvailable =
+  process.platform === "darwin" &&
+  spawnSync("xcrun", ["--find", "swift"]).status === 0;
+
+it.skipIf(!swiftAvailable)(
   "remeasures the exported SwiftUI view when its host width changes",
   async () => {
     const children = [30, 40, 35].map((width, index) => ({
@@ -67,6 +68,60 @@ for width: CGFloat in [60, 100, 115] {
       timeout: 60000,
     });
     expect(measured.trim().split(/\s+/)).toEqual(["76", "48", "20"]);
+  },
+  65000,
+);
+
+it.skipIf(!swiftAvailable)(
+  "constructs and insets each exported SwiftUI corner independently",
+  async () => {
+    const node = liveLayer({
+      id: "panel",
+      name: "Asymmetric Panel",
+      type: "RECTANGLE",
+      absoluteBoundingBox: { ...box, width: 120, height: 40 },
+      rectangleCornerRadii: [18, 0, 4, 10],
+      fills: [{ type: "SOLID", color: { r: 0, g: 0, b: 0 }, opacity: 1 }],
+    });
+    const nodes = await nodesToJSON([node], settings);
+    const code = await convertToCode(nodes, {
+      ...settings,
+      framework: "SwiftUI",
+      swiftUIGenerationMode: "struct",
+    });
+    const result = execFileSync("xcrun", ["swift", "-"], {
+      input:
+        code +
+        `
+let bounds = CGRect(x: 0, y: 0, width: 120, height: 40)
+private let shape = FigmaRoundedRectangle(topLeft: 18, topRight: 0, bottomRight: 4, bottomLeft: 10)
+let path = shape.path(in: bounds)
+print(path.contains(CGPoint(x: 1, y: 1)))
+print(path.contains(CGPoint(x: 119, y: 1)))
+print(path.contains(CGPoint(x: 119.75, y: 39.75)))
+print(path.contains(CGPoint(x: 1, y: 39)))
+print(path.contains(CGPoint(x: 60, y: 20)))
+print(shape.inset(by: 2).path(in: bounds).boundingRect == bounds.insetBy(dx: 2, dy: 2))
+print(shape.inset(by: -2).path(in: bounds).boundingRect == bounds.insetBy(dx: -2, dy: -2))
+print(shape.inset(by: 21).path(in: bounds).isEmpty)
+let small = CGRect(x: 0, y: 0, width: 25, height: 16)
+private let largeCorners = FigmaRoundedRectangle(topLeft: 80, topRight: 80, bottomRight: 4, bottomLeft: 10)
+print(largeCorners.path(in: small).contains(CGPoint(x: 12, y: 8)))
+`,
+      encoding: "utf8",
+      timeout: 60000,
+    });
+    expect(result.trim().split(/\s+/)).toEqual([
+      "false",
+      "true",
+      "false",
+      "false",
+      "true",
+      "true",
+      "true",
+      "true",
+      "true",
+    ]);
   },
   65000,
 );

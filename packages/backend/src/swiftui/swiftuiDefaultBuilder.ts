@@ -1,10 +1,6 @@
 import type { NormalizedNode } from "../normalizedNode";
 import { numberToFixedString } from "./../common/numToAutoFixed";
 import { swiftuiEffects } from "./builderImpl/swiftuiEffects";
-import {
-  swiftuiBorder,
-  swiftuiCornerRadius,
-} from "./builderImpl/swiftuiBorder";
 import { swiftuiPadding } from "./builderImpl/swiftuiPadding";
 import { swiftuiSize } from "./builderImpl/swiftuiSize";
 
@@ -20,7 +16,6 @@ import {
 } from "../common/commonPosition";
 import { SwiftUIElement } from "./builderImpl/swiftuiParser";
 import { SwiftUIModifier } from "types";
-import { swiftuiBackground } from "./builderImpl/swiftuiColor";
 
 export class SwiftuiDefaultBuilder {
   element: SwiftUIElement;
@@ -99,26 +94,6 @@ export class SwiftuiDefaultBuilder {
     return this;
   }
 
-  shapeBorder(node: NormalizedNode): this {
-    const borders = swiftuiBorder(node);
-    if (borders) {
-      borders.forEach((border) => {
-        this.element.addModifierMixed("overlay", border);
-      });
-    }
-    return this;
-  }
-
-  shapeBackground(node: NormalizedNode): this {
-    if ("fills" in node) {
-      const background = swiftuiBackground(node);
-      if (background) {
-        this.pushModifier([`background`, background]);
-      }
-    }
-    return this;
-  }
-
   shapeForeground(node: NormalizedNode): this {
     if (!("children" in node) || node.children.length === 0) {
       this.pushModifier([`foregroundColor`, ".clear"]);
@@ -126,16 +101,8 @@ export class SwiftuiDefaultBuilder {
     return this;
   }
 
-  cornerRadius(node: NormalizedNode): this {
-    const corner = swiftuiCornerRadius(node);
-    if (corner) {
-      this.pushModifier([`cornerRadius`, corner]);
-    }
-    return this;
-  }
-
-  clipContent(): this {
-    this.pushModifier(["clipped", ""]);
+  clipContent(shape: string): this {
+    this.pushModifier(shape ? ["clipShape", shape] : ["clipped", ""]);
     return this;
   }
 

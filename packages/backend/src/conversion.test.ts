@@ -1126,7 +1126,7 @@ it("keeps a wide ellipse and its inside stroke within the design bounds", async 
   ).toContain("rounded-[50%]");
 });
 
-it("keeps linear gradient handles, stop positions, and opacity in SwiftUI and Flutter", async () => {
+it("keeps linear gradient handles, stop positions, and opacity in native exports", async () => {
   const layer = liveLayer({
     id: "gradient",
     type: "RECTANGLE",
@@ -1170,7 +1170,134 @@ it("keeps linear gradient handles, stop positions, and opacity in SwiftUI and Fl
   expect(dart).toContain("end: Alignment(0.50, 1.20)");
   expect(dart).toContain("stops: [0, 0.2345, 1]");
   expect(dart).toContain("const Color(0x40FF0000)");
+  const compose = await convertToCode(nodes, {
+    ...settings,
+    framework: "Compose",
+  });
+  expect(compose).toContain("LinearGradientShader(");
+  expect(compose).toContain(
+    "from = Offset(size.width * 0.25f, size.height * 0.5f)",
+  );
+  expect(compose).toContain(
+    "to = Offset(size.width * 0.75f, size.height * 1.1f)",
+  );
+  expect(compose).toContain("colorStops = listOf(0f, 0.2345f, 1f)");
+  expect(compose).toContain("Color(0x40FF0000)");
 });
+
+it("keeps an off-center radial gradient and rotates an angular gradient once", async () => {
+  const gradient = {
+    opacity: 0.5,
+    gradientHandlePositions: [
+      { x: 0.25, y: 0.75 },
+      { x: 0.25, y: 1.15 },
+      { x: 0.05, y: 0.75 },
+    ],
+    gradientStops: [
+      { position: 0, color: { r: 1, g: 0, b: 0, a: 0.5 } },
+      { position: 0.1234, color: { r: 0, g: 1, b: 0, a: 1 } },
+      { position: 1, color: { r: 0, g: 0, b: 1, a: 1 } },
+    ],
+  };
+  const shape = (type: "GRADIENT_RADIAL" | "GRADIENT_ANGULAR") =>
+    liveLayer({
+      id: type,
+      name: type,
+      type: "RECTANGLE",
+      absoluteBoundingBox: box,
+      fills: [{ ...gradient, type }],
+    });
+  const radial = await nodesToJSON(
+    asSelection(shape("GRADIENT_RADIAL")),
+    settings,
+  );
+  const angular = await nodesToJSON(
+    asSelection(shape("GRADIENT_ANGULAR")),
+    settings,
+  );
+  const radialDart = await convertToCode(radial, {
+    ...settings,
+    framework: "Flutter",
+  });
+  expect(radialDart).toContain("RadialGradient(");
+  expect(radialDart).toContain("center: Alignment(-0.50, 0.50)");
+  expect(radialDart).toContain("stops: [0, 0.1234, 1]");
+  expect(radialDart).toContain("const Color(0x40FF0000)");
+  const sweepDart = await convertToCode(angular, {
+    ...settings,
+    framework: "Flutter",
+  });
+  expect(sweepDart).toContain("center: Alignment(-0.50, 0.50)");
+  expect(sweepDart).toContain("startAngle: 1.5707963267948966");
+  expect(sweepDart).toContain("endAngle: 7.853981633974483");
+  expect(sweepDart).toContain("tileMode: TileMode.repeated");
+  expect(sweepDart).toContain("stops: [0, 0.1234, 1]");
+  expect(sweepDart).toContain("const Color(0x40FF0000)");
+  expect(sweepDart).not.toContain("GradientRotation");
+  const compose = await convertToCode(radial, {
+    ...settings,
+    framework: "Compose",
+  });
+  expect(compose).toContain("RadialGradientShader(");
+  expect(compose).toContain(
+    "val center = Offset(size.width * 0.25f, size.height * 0.75f)",
+  );
+  expect(compose).toContain(
+    "Offset(size.width * 0.05f, size.height * 0.75f) - center",
+  );
+  expect(compose).toContain("colorStops = listOf(0f, 0.1234f, 1f)");
+});
+
+it.each([
+  [false, false],
+  [false, true],
+  [true, false],
+  [true, true],
+] as const)(
+  "keeps SwiftUI rounded backgrounds independent of child clipping (uneven=%s, clips=%s)",
+  async (uneven, clipsContent) => {
+    const child = {
+      id: "overflow",
+      name: "Overflow",
+      type: "RECTANGLE",
+      absoluteBoundingBox: { ...box, x: box.x + 106, width: 28 },
+      fills: [{ ...solid, color: { r: 1, g: 0, b: 0 } }],
+    };
+    const doc = {
+      id: "panel",
+      name: "Rounded Panel",
+      type: "FRAME",
+      absoluteBoundingBox: box,
+      children: [child],
+      clipsContent,
+      fills: [solid],
+      strokes: [solid],
+      strokeWeight: 4,
+      strokeAlign: "OUTSIDE",
+      ...(uneven
+        ? { rectangleCornerRadii: [18, 0, 4, 10] }
+        : { cornerRadius: 12 }),
+    };
+    const frame = { ...liveLayer(doc), children: [liveLayer(child)] };
+    const nodes = await nodesToJSON(asSelection(frame), settings);
+    const swift = await convertToCode(nodes, {
+      ...settings,
+      framework: "SwiftUI",
+      swiftUIGenerationMode: "struct",
+    });
+    const shape = uneven
+      ? "FigmaRoundedRectangle(topLeft: 18, topRight: 0, bottomRight: 4, bottomLeft: 10)"
+      : "RoundedRectangle(cornerRadius: 12)";
+    expect(swift).toContain(shape + ".fill(.black)");
+    expect(swift).toContain(shape + "\n");
+    expect(swift).toContain(".inset(by: -2)");
+    expect(swift.includes(".clipShape(")).toBe(clipsContent);
+    expect(
+      swift.includes("struct FigmaRoundedRectangle: InsettableShape"),
+    ).toBe(uneven);
+    expect(swift).not.toContain(".cornerRadius(");
+  },
+);
 
 it("reports zero preview bounds for an empty selection", async () => {
   expect((await generateHTMLPreview([], settings)).size).toEqual({

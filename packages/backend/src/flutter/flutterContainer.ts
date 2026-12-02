@@ -1,4 +1,5 @@
 import type { NormalizedNode } from "../normalizedNode";
+import { addWarning } from "../common/commonConversionWarnings";
 import { flutterBorder, flutterStrokeAlign } from "./builderImpl/flutterBorder";
 import { flutterSize } from "./builderImpl/flutterSize";
 import { flutterPadding } from "./builderImpl/flutterPadding";
@@ -26,7 +27,9 @@ export const flutterContainer = (
     return child;
   }
 
-  const stroke = commonStroke(node);
+  const isLine = node.type === "LINE";
+  const content = isLine ? flutterLine(node) : child;
+  const stroke = isLine ? null : commonStroke(node);
   const sides = stroke && !("all" in stroke) ? stroke : null;
   const radius = generateBorderRadius(node);
   // Flutter paints a square nonuniform Border inside its own bounds. Expand the
@@ -62,11 +65,11 @@ export const flutterContainer = (
       ? propBoxDecoration
       : skipDefaultProperty(propBoxDecoration, "BoxDecoration()"),
   };
-  let result = child || "const SizedBox.shrink()";
+  let result = content || "const SizedBox.shrink()";
   if (Object.values(properties).some(Boolean)) {
     result = generateWidgetCode("Container", {
       ...properties,
-      child,
+      child: content,
     });
   }
   if (Object.keys(constraints).length) {
@@ -102,6 +105,30 @@ export const flutterContainer = (
   }
   return result;
 };
+
+function flutterLine(node: NormalizedNode<"LINE">): string {
+  const color = flutterColorFromFills(node, "strokes");
+  const weight = node.strokeWeight;
+  if (!color || typeof weight !== "number" || weight <= 0) return "";
+  if (node.dashPattern?.some((length) => length > 0))
+    addWarning("Flutter exports dashed lines as solid strokes");
+
+  // A positioned strip paints once around the line axis without changing layout.
+  return generateWidgetCode("Stack", {
+    fit: "StackFit.passthrough",
+    clipBehavior: "Clip.none",
+    children: [
+      "const SizedBox.shrink()",
+      generateWidgetCode("Positioned", {
+        left: 0,
+        right: 0,
+        top: -weight / 2,
+        height: weight,
+        child: generateWidgetCode("ColoredBox", { color }),
+      }),
+    ],
+  });
+}
 
 const getDecoration = (
   node: NormalizedNode,

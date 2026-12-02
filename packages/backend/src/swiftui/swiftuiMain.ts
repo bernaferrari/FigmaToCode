@@ -15,6 +15,13 @@ import { PluginSettings } from "types";
 import { addWarning } from "../common/commonConversionWarnings";
 import { getVisibleNodes } from "../common/nodeVisibility";
 import { getPlaceholderImage } from "../common/images";
+import { getCommonRadius } from "../common/commonRadius";
+import { swiftuiBackground } from "./builderImpl/swiftuiColor";
+import { swiftuiBorder } from "./builderImpl/swiftuiBorder";
+import {
+  swiftuiRoundedRectangle,
+  swiftRoundedRectangleSource,
+} from "./builderImpl/swiftuiRoundedRectangle";
 
 import { swiftuiGrid, swiftGridLayoutSource } from "./swiftuiGrid";
 
@@ -31,6 +38,7 @@ type RenderContext = {
   textStyles: string[];
   usesGrid: boolean;
   usesLineHeight: boolean;
+  usesUnevenCorners: boolean;
 };
 
 const getStructTemplate = (name: string, injectCode: string): string =>
@@ -68,6 +76,7 @@ export const swiftuiMain = (
     usesGrid: false,
     usesFlow: false,
     usesLineHeight: false,
+    usesUnevenCorners: false,
   };
   const result = swiftuiWidgetGenerator(context, sceneNode, 0);
 
@@ -76,6 +85,7 @@ export const swiftuiMain = (
     context.usesGrid && swiftGridLayoutSource,
     context.usesFlow && swiftFlowLayoutSource,
     context.usesLineHeight && swiftLineHeightSource,
+    context.usesUnevenCorners && swiftRoundedRectangleSource,
   ].filter((source): source is string => typeof source === "string");
   const helper = helpers.map((source) => "\n\nprivate " + source).join("");
   switch (context.settings.swiftUIGenerationMode) {
@@ -182,14 +192,26 @@ export const swiftuiContainer = (
 
   builder.autoLayoutPadding(node).size(node);
 
-  if (!image) builder.shapeBackground(node);
-  if (node.type === "ELLIPSE") builder.pushModifier(["clipShape", "Ellipse()"]);
-  else if (image || ("clipsContent" in node && node.clipsContent))
-    builder.clipContent();
+  const radius = getCommonRadius(node);
+  const ellipse = node.type === "ELLIPSE";
+  const rounded = ellipse ? "" : swiftuiRoundedRectangle(radius);
+  const shape = ellipse ? "Ellipse()" : rounded;
+  const background = image ? "" : swiftuiBackground(node);
+  const clips =
+    ellipse || Boolean(image) || ("clipsContent" in node && node.clipsContent);
+  const borders = swiftuiBorder(node, shape || "Rectangle()") ?? [];
+  if (rounded && !("all" in radius) && (background || clips || borders.length))
+    context.usesUnevenCorners = true;
+
+  if (background)
+    builder.pushModifier([
+      "background",
+      rounded ? `${rounded}.fill(${background})` : background,
+    ]);
+  if (clips) builder.clipContent(shape);
+  for (const border of borders) builder.pushModifier(["overlay", border]);
 
   const result = builder
-    .cornerRadius(node)
-    .shapeBorder(node)
     .commonPositionStyles(node)
     .effects(node)
     .build(kind === stack ? -2 : 0);

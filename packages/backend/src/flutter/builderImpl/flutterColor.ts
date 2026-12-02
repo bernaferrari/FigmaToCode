@@ -132,51 +132,47 @@ export const flutterGradient = (fill: GradientPaint): string => {
     case "GRADIENT_ANGULAR":
       return flutterAngularGradient(fill);
     default:
-      addWarning("Diamond dradients are not supported in Flutter");
+      addWarning("Diamond gradients are not supported in Flutter");
       return "";
   }
 };
 
-/**
- * Generate a Flutter LinearGradient widget
- * @param fill The linear gradient fill
- * @returns LinearGradient widget code
- */
-const flutterLinearGradient = (fill: GradientPaint): string => {
-  const [start, end] = fill.gradientHandlePositions;
+function flutterGradientStops(fill: GradientPaint) {
   const opacity = fill.opacity ?? 1;
   const colors = fill.gradientStops.map((stop) =>
     flutterColor(
       stop.color,
       stop.color.a * opacity,
-      (stop as any).variableColorName,
+      "variableColorName" in stop && typeof stop.variableColorName === "string"
+        ? stop.variableColorName
+        : undefined,
     ),
   );
+  return {
+    colors: `[${colors.join(", ")}]`,
+    stops: `[${fill.gradientStops.map((stop) => stop.position).join(", ")}]`,
+  };
+}
+
+const flutterLinearGradient = (fill: GradientPaint): string => {
+  const [start, end] = fill.gradientHandlePositions;
   return generateWidgetCode("LinearGradient", {
     begin: figmaToFlutterAlignment(start.x, start.y),
     end: figmaToFlutterAlignment(end.x, end.y),
-    colors: `[${colors.join(", ")}]`,
-    stops: `[${fill.gradientStops.map((stop) => stop.position).join(", ")}]`,
+    ...flutterGradientStops(fill),
   });
 };
 
-/**
- * Generate a Flutter RadialGradient widget
- * @param fill The radial gradient fill
- * @returns RadialGradient widget code
- */
 const flutterRadialGradient = (fill: GradientPaint): string => {
-  const [center, h1, h2] = (fill as any).gradientHandlePositions;
-  const radius1 = Math.sqrt((h1.x - center.x) ** 2 + (h1.y - center.y) ** 2);
-  const radius2 = Math.sqrt((h2.x - center.x) ** 2 + (h2.y - center.y) ** 2);
-  const radius = Math.max(radius1, radius2);
-  const colors = fill.gradientStops
-    .map((d) => flutterColor(d.color, d.color.a, (d as any).variableColorName))
-    .join(", ");
+  const [center, main, cross] = fill.gradientHandlePositions;
+  const radius = Math.max(
+    Math.hypot(main.x - center.x, main.y - center.y),
+    Math.hypot(cross.x - center.x, cross.y - center.y),
+  );
   return generateWidgetCode("RadialGradient", {
-    center: `Alignment(${center.x.toFixed(2)}, ${center.y.toFixed(2)})`,
-    radius: radius.toFixed(2),
-    colors: `[${colors}]`,
+    center: figmaToFlutterAlignment(center.x, center.y),
+    radius,
+    ...flutterGradientStops(fill),
   });
 };
 
@@ -192,40 +188,18 @@ const figmaToFlutterAlignment = (x: number, y: number): string => {
   return `Alignment(${numberToFixedString(alignmentX)}, ${numberToFixedString(alignmentY)})`;
 };
 
-/**
- * Generate a Flutter SweepGradient widget (for angular gradients)
- * @param fill The angular gradient fill
- * @returns SweepGradient widget code
- */
 export const flutterAngularGradient = (fill: GradientPaint): string => {
-  // TODO This function is not 100% perfect but gets close. It is hard to get AngularGradient in Flutter.
-  const [center, _, startDirection] = fill.gradientHandlePositions;
-
-  // Center alignment
-  const centerAlignment = figmaToFlutterAlignment(center.x, center.y);
-
-  // Starting angle
-  const dx = startDirection.x - center.x;
-  const dy = startDirection.y - center.y;
-  const startAngle = -(90 * Math.PI) / 180 + Math.atan2(dy, dx);
-
-  // Generate colors and stops
-  const colors = fill.gradientStops
-    .map((stop) => flutterColor(stop.color, stop.color.a))
-    .join(", ");
-
-  const stops = fill.gradientStops
-    .map((stop) => numberToFixedString(stop.position))
-    .join(", ");
-
-  // Generate SweepGradient code
+  const [center, start] = fill.gradientHandlePositions;
+  // Both use a clockwise bearing from the positive x-axis. A GradientRotation
+  // would also rotate an off-center gradient around the paint box's center.
+  const startAngle = Math.atan2(start.y - center.y, start.x - center.x);
   return generateWidgetCode("SweepGradient", {
-    center: centerAlignment,
-    startAngle: numberToFixedString(startAngle),
-    endAngle: numberToFixedString(startAngle + 2 * Math.PI),
-    colors: `[${colors}]`,
-    stops: `[${stops}]`,
-    transform: `GradientRotation(${numberToFixedString(startAngle)})`,
+    center: figmaToFlutterAlignment(center.x, center.y),
+    startAngle: String(startAngle),
+    endAngle: String(startAngle + 2 * Math.PI),
+    // Wrap the sector across the positive x-axis when its start is rotated.
+    tileMode: "TileMode.repeated",
+    ...flutterGradientStops(fill),
   });
 };
 

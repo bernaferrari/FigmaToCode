@@ -11,6 +11,7 @@ import {
   withLayerScope,
 } from "./composeLayeredFlow";
 import { composeGrid } from "./composeGrid";
+import { composeLine } from "./composeLine";
 import { composeLayout as layout } from "./composeLayout";
 import { composePadding } from "./builderImpl/composePadding";
 import { composeContainerModifier } from "./composeContainer";
@@ -208,8 +209,9 @@ function composeNode(context: RenderContext, node: NormalizedNode): string {
     case "ELLIPSE":
     case "STAR":
     case "POLYGON":
-    case "LINE":
       return composeContainer(node, "");
+    case "LINE":
+      return composeLine(node);
     case "GROUP":
     case "SECTION":
       return composeContainer(
