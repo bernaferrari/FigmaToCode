@@ -24,7 +24,7 @@ import {
   numberToFixedString,
   stringToClassName,
 } from "../common/numToAutoFixed";
-import { commonStroke } from "../common/commonStroke";
+import { commonStroke, hasStrokeDashes } from "../common/commonStroke";
 import {
   formatClassAttribute,
   formatDataAttribute,
@@ -169,8 +169,7 @@ export class HtmlDefaultBuilder<T extends NormalizedNode = NormalizedNode> {
     if (!color) {
       return this;
     }
-    const borderStyle =
-      "dashPattern" in node && node.dashPattern.length > 0 ? "dotted" : "solid";
+    const borderStyle = hasStrokeDashes(node) ? "dashed" : "solid";
 
     const strokeAlign = "strokeAlign" in node ? node.strokeAlign : "INSIDE";
 

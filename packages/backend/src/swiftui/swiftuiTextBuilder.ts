@@ -5,6 +5,7 @@ import {
   commonLetterSpacing,
   textRunLineHeight,
   textLineLimit,
+  textUsesEllipsis,
 } from "../common/commonTextHeightSpacing";
 import { SwiftuiDefaultBuilder } from "./swiftuiDefaultBuilder";
 import { swiftuiWeightMatcher } from "./builderImpl/swiftuiTextWeight";
@@ -84,19 +85,15 @@ export class SwiftuiTextBuilder extends SwiftuiDefaultBuilder {
       ]);
     }
     const limit = textLineLimit(node);
-    if (limit)
-      this.pushModifier(
-        ["lineLimit", String(limit)],
-        ["truncationMode", ".tail"],
-      );
-    if (
-      node.textAlignHorizontal === "CENTER" ||
-      node.textAlignHorizontal === "RIGHT"
-    )
-      this.pushModifier([
-        "multilineTextAlignment",
-        node.textAlignHorizontal === "CENTER" ? ".center" : ".trailing",
-      ]);
+    if (limit) this.pushModifier(["lineLimit", String(limit)]);
+    if (textUsesEllipsis(node)) this.pushModifier(["truncationMode", ".tail"]);
+    const alignment = {
+      LEFT: ".leading",
+      CENTER: ".center",
+      RIGHT: ".trailing",
+      JUSTIFIED: "",
+    }[node.textAlignHorizontal];
+    if (alignment) this.pushModifier(["multilineTextAlignment", alignment]);
     return this.size(node, this.textAlignment(node)).effects(node);
   }
 

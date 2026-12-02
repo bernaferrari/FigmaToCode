@@ -1,7 +1,7 @@
 import type { TailwindSettings } from "types";
 import type { NormalizedNode } from "../../normalizedNode";
 import { getCommonRadius } from "../../common/commonRadius";
-import { commonStroke } from "../../common/commonStroke";
+import { commonStroke, hasStrokeDashes } from "../../common/commonStroke";
 import {
   pxToBorderRadius,
   pxToBorderWidth,
@@ -14,24 +14,7 @@ const getBorder = (
   settings: TailwindSettings,
   weight: number,
   kind: string,
-  useOutline: boolean = false,
-  isBoxShadow: boolean = false,
 ): string => {
-  // For box-shadow (inside stroke on non-autolayout), return empty string as we'll handle separately
-  if (isBoxShadow) {
-    return "";
-  }
-
-  // Use outline utilities for outside/center strokes
-  if (useOutline) {
-    const outlineWidth = pxToOutline(settings, weight);
-    if (outlineWidth === null) {
-      return `outline outline-[${numberToFixedString(weight)}px]`;
-    } else {
-      return `outline outline-${outlineWidth}`;
-    }
-  }
-
   // Special case: border (without width) is 1px in Tailwind
   if (weight === 1) {
     return `border${kind}`;
@@ -71,6 +54,7 @@ export const tailwindBorderWidth = (
 
   // Check stroke alignment and layout mode
   const strokeAlign = "strokeAlign" in node ? node.strokeAlign : "INSIDE";
+  const dashed = hasStrokeDashes(node);
 
   if ("all" in commonBorder) {
     if (commonBorder.all === 0) {
@@ -90,7 +74,9 @@ export const tailwindBorderWidth = (
       node.type === "COMPONENT"
     ) {
       // For CENTER, OUTSIDE, or INSIDE+Frame, use outline
-      const property = getBorder(settings, weight, "", true);
+      const width =
+        pxToOutline(settings, weight) ?? `[${numberToFixedString(weight)}px]`;
+      const style = dashed ? "outline-dashed" : "outline";
       let offsetProperty = "";
 
       if (strokeAlign === "CENTER") {
@@ -101,17 +87,19 @@ export const tailwindBorderWidth = (
 
       return {
         isOutline: true,
-        property: offsetProperty ? `${property} ${offsetProperty}` : property,
+        property: [style, `outline-${width}`, offsetProperty]
+          .filter(Boolean)
+          .join(" "),
       };
     } else {
       // Default case: use normal border (for INSIDE + AUTO_LAYOUT)
       return {
         isOutline: false,
-        property: getBorder(settings, weight, "", false),
+        property:
+          getBorder(settings, weight, "") + (dashed ? " border-dashed" : ""),
       };
     }
-  } else {
-    // For non-uniform borders, we only support border (not outline)
+  } else if (strokeAlign === "CENTER" || strokeAlign === "OUTSIDE") {
     addWarning(
       'Non-uniform borders are only supported with strokeAlign set to "inside". Will paint inside.',
     );
@@ -131,6 +119,7 @@ export const tailwindBorderWidth = (
   if (commonBorder.bottom !== 0) {
     comp.push(getBorder(settings, commonBorder.bottom, "-b"));
   }
+  if (dashed && comp.length) comp.push("border-dashed");
 
   return {
     isOutline: false,

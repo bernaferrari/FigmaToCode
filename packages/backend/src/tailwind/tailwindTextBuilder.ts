@@ -1,7 +1,7 @@
 import { numberToFixedString } from "../common/numToAutoFixed";
 import type { Paint } from "../api_types";
 import type { NormalizedNode, NormalizedTextSegment } from "../normalizedNode";
-import { textNeedsPreservedSpaces } from "../common/webText";
+import { textNeedsPreservedSpaces, webTextAlignment } from "../common/webText";
 import { encode } from "html-entities";
 import {
   commonLetterSpacing,
@@ -180,26 +180,8 @@ export class TailwindTextBuilder extends TailwindDefaultBuilder<
    * example: text-justify
    */
   textAlignHorizontal(): this {
-    // if alignHorizontal is LEFT, don't do anything because that is native
-    const node = this.node;
-    // only undefined in testing
-    if (node.textAlignHorizontal && node.textAlignHorizontal !== "LEFT") {
-      // todo when node.textAutoResize === "WIDTH_AND_HEIGHT" and there is no \n in the text, this can be ignored.
-      switch (node.textAlignHorizontal) {
-        case "CENTER":
-          this.addAttributes(`text-center`);
-          break;
-        case "RIGHT":
-          this.addAttributes(`text-right`);
-          break;
-        case "JUSTIFIED":
-          this.addAttributes(`text-justify`);
-          break;
-        default:
-          break;
-      }
-    }
-
+    const alignment = webTextAlignment(this.node.textAlignHorizontal);
+    if (alignment) this.addAttributes(`text-${alignment}`);
     return this;
   }
 

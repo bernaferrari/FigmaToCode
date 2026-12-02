@@ -1,6 +1,10 @@
 import { numberToFixedString } from "../common/numToAutoFixed";
 import type { NormalizedNode, NormalizedTextSegment } from "../normalizedNode";
-import { textNeedsPreservedSpaces, webTextTag } from "../common/webText";
+import {
+  textNeedsPreservedSpaces,
+  webTextAlignment,
+  webTextTag,
+} from "../common/webText";
 import { encode } from "html-entities";
 import {
   formatMultipleJSXArray,
@@ -202,26 +206,9 @@ export class HtmlTextBuilder extends HtmlDefaultBuilder<
   }
 
   textAlignHorizontal(): this {
-    const node = this.node;
-    // if alignHorizontal is LEFT, don't do anything because that is native
-
-    // only undefined in testing
-    if (node.textAlignHorizontal && node.textAlignHorizontal !== "LEFT") {
-      // todo when node.textAutoResize === "WIDTH_AND_HEIGHT" and there is no \n in the text, this can be ignored.
-      let textAlign = "";
-      switch (node.textAlignHorizontal) {
-        case "CENTER":
-          textAlign = "center";
-          break;
-        case "RIGHT":
-          textAlign = "right";
-          break;
-        case "JUSTIFIED":
-          textAlign = "justify";
-          break;
-      }
-      this.addStyles(formatWithJSX("text-align", this.isJSX, textAlign));
-    }
+    const alignment = webTextAlignment(this.node.textAlignHorizontal);
+    if (alignment)
+      this.addStyles(formatWithJSX("text-align", this.isJSX, alignment));
     return this;
   }
 

@@ -13,16 +13,11 @@ export const htmlSizePartial = (
   preview: boolean,
 ): { width: string; height: string; constraints: string[] } => {
   const size = nodeSize(node);
-  if (preview && node.parent === undefined) {
+  const previewRoot = preview && node.parent === undefined;
+  if (previewRoot && node.type !== "TEXT") {
     return {
-      width:
-        node.type === "TEXT" && size.width === null
-          ? ""
-          : formatWithJSX("width", isJsx, "100%"),
-      height:
-        node.type === "TEXT" && size.height === null
-          ? ""
-          : formatWithJSX("height", isJsx, "100%"),
+      width: formatWithJSX("width", isJsx, "100%"),
+      height: formatWithJSX("height", isJsx, "100%"),
       constraints: [],
     };
   }
@@ -33,7 +28,9 @@ export const htmlSizePartial = (
 
   let w = "";
   if (typeof size.width === "number") {
-    w = formatWithJSX("width", isJsx, size.width);
+    w = formatWithJSX("width", isJsx, previewRoot ? "100%" : size.width);
+  } else if (size.width === null && node.type === "TEXT") {
+    w = formatWithJSX("width", isJsx, "max-content");
   } else if (size.width === "fill" && fillsContainingBlock) {
     w = formatWithJSX("width", isJsx, "100%");
   } else if (size.width === "fill") {
@@ -54,7 +51,7 @@ export const htmlSizePartial = (
 
   let h = "";
   if (typeof size.height === "number") {
-    h = formatWithJSX("height", isJsx, size.height);
+    h = formatWithJSX("height", isJsx, previewRoot ? "100%" : size.height);
   } else if (size.height === "fill" && fillsContainingBlock) {
     h = formatWithJSX("height", isJsx, "100%");
   } else if (size.height === "fill") {

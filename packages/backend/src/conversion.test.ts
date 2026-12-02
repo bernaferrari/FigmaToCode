@@ -870,7 +870,7 @@ it.each([
   ["TRUNCATE", undefined, null, true],
   ["TRUNCATE", "DISABLED", 3, false],
 ] as const)(
-  "exports Flutter ellipsis from %s/%s without inventing a line limit",
+  "exports trailing ellipsis from %s/%s without inventing a line limit",
   async (textAutoResize, textTruncation, maxLines, ellipsis) => {
     const label = caption("A long caption");
     const { document } = await label.exportAsync();
@@ -892,6 +892,12 @@ it.each([
     });
     expect(dart.includes("overflow: TextOverflow.ellipsis")).toBe(ellipsis);
     expect(dart).not.toContain("maxLines:");
+    const swift = await convertToCode(nodes, {
+      ...settings,
+      framework: "SwiftUI",
+    });
+    expect(swift.includes(".truncationMode(.tail)")).toBe(ellipsis);
+    expect(swift).not.toContain(".lineLimit(");
   },
 );
 
@@ -1101,6 +1107,162 @@ it("keeps bottom-aligned mixed text inline and clamps the paragraph once", async
   expect(tailwind).toMatch(/<span className="tw:line-clamp-2"><span/);
   expect(tailwind.match(/line-clamp/g)).toHaveLength(1);
 });
+
+it("sizes auto-width web text to its longest line and keeps design width limits", async () => {
+  const text = caption("A wide caption\nShort");
+  const { document } = await text.exportAsync();
+  const nodes = await nodesToJSON(
+    asSelection({
+      ...text,
+      exportAsync: async () => ({
+        document: {
+          ...document,
+          style: { ...style, textAutoResize: "WIDTH_AND_HEIGHT" },
+          maxWidth: 96,
+        },
+      }),
+    }),
+    settings,
+  );
+  const html = await convertToCode(nodes, settings);
+  expect(html).toContain("width: max-content; max-width: 96px");
+  const preview = await generateHTMLPreview(nodes, settings);
+  expect(preview.content).toContain("width: max-content; max-width: 96px");
+  const tailwind = await convertToCode(nodes, {
+    ...settings,
+    framework: "Tailwind",
+    roundTailwindValues: false,
+  });
+  expect(tailwind).toContain("w-max max-w-24");
+});
+
+it.each(["snippet", "stateless", "fullApp"] as const)(
+  "keeps mixed-size Flutter selections compact and aligned to the start in %s",
+  async (flutterGenerationMode) => {
+    const narrow = caption("Narrow");
+    const { document } = await narrow.exportAsync();
+    const nodes = await nodesToJSON(
+      asSelection(caption("Wide")).concat(
+        asSelection({
+          ...liveLayer({
+            ...document,
+            id: "narrow",
+            absoluteBoundingBox: { ...box, width: 48 },
+          }),
+          getStyledTextSegments: narrow.getStyledTextSegments,
+        }),
+      ),
+      settings,
+    );
+    const code = await convertToCode(nodes, {
+      ...settings,
+      framework: "Flutter",
+      flutterGenerationMode,
+    });
+    expect(code).toMatch(
+      /Column\(\s*mainAxisSize: MainAxisSize.min,\s*crossAxisAlignment: CrossAxisAlignment.start,/,
+    );
+  },
+);
+
+it("preserves left-aligned paragraphs when exported into a styled host", async () => {
+  const nodes = await nodesToJSON(
+    asSelection(caption("First line\nSecond")),
+    settings,
+  );
+  const html = await convertToCode(nodes, settings);
+  const tailwind = await convertToCode(nodes, {
+    ...settings,
+    framework: "Tailwind",
+  });
+  const compose = await convertToCode(nodes, {
+    ...settings,
+    framework: "Compose",
+  });
+  const flutter = await convertToCode(nodes, {
+    ...settings,
+    framework: "Flutter",
+  });
+  const swift = await convertToCode(nodes, {
+    ...settings,
+    framework: "SwiftUI",
+  });
+  expect(html).toContain("text-align: left");
+  expect(tailwind).toContain("text-left");
+  expect(compose).toContain("textAlign = TextAlign.Left");
+  expect(flutter).toContain("textAlign: TextAlign.left");
+  expect(swift).toContain(".multilineTextAlignment(.leading)");
+});
+
+it.each([
+  ["INSIDE", [8, 3], "border", "dashed"],
+  ["CENTER", [8, 3], "outline", "dashed"],
+  ["OUTSIDE", [0, 0], "outline", "solid"],
+] as const)(
+  "keeps a %s %j shape stroke %s %s in web exports",
+  async (strokeAlign, dashPattern, property, lineStyle) => {
+    const nodes = await nodesToJSON(
+      asSelection(
+        liveLayer({
+          id: "stroke",
+          name: "Stroke",
+          type: "RECTANGLE",
+          absoluteBoundingBox: box,
+          strokes: [solid],
+          strokeAlign,
+          strokeWeight: 3,
+          dashPattern,
+        }),
+      ),
+      settings,
+    );
+    const html = await convertToCode(nodes, settings);
+    expect(html).toContain(`${property}: 3px black ${lineStyle}`);
+    for (const useTailwind4 of [true, false]) {
+      const code = await convertToCode(nodes, {
+        ...settings,
+        framework: "Tailwind",
+        useTailwind4,
+        customTailwindPrefix: "tw-",
+      });
+      const dashedUtility = `${useTailwind4 ? "tw:" : "tw-"}${property}-dashed`;
+      expect(code.includes(dashedUtility)).toBe(lineStyle === "dashed");
+    }
+  },
+);
+
+it.each([true, false])(
+  "uses non-scrolling frame clipping in web exports when clipsContent is %s",
+  async (clipsContent) => {
+    const child = {
+      id: "child",
+      name: "Overflow",
+      type: "RECTANGLE",
+      absoluteBoundingBox: { ...box, width: 140 },
+      fills: [solid],
+    };
+    const frame = {
+      ...liveLayer({
+        id: "frame",
+        name: "Frame",
+        type: "FRAME",
+        layoutMode: "NONE",
+        absoluteBoundingBox: box,
+        children: [child],
+        clipsContent,
+      }),
+      children: [liveLayer(child)],
+    };
+    const nodes = await nodesToJSON(asSelection(frame), settings);
+    const html = await convertToCode(nodes, settings);
+    const tailwind = await convertToCode(nodes, {
+      ...settings,
+      framework: "Tailwind",
+    });
+    expect(html.includes("overflow: clip")).toBe(clipsContent);
+    expect(tailwind.includes("overflow-clip")).toBe(clipsContent);
+  },
+);
 
 it("keeps a wide ellipse and its inside stroke within the design bounds", async () => {
   const nodes = await nodesToJSON(

@@ -46,6 +46,8 @@ export const tailwindSizePartial = (
   let w = "";
   if (typeof size.width === "number") {
     w = formatTailwindSizeValue(settings, size.width, "w");
+  } else if (size.width === null && node.type === "TEXT") {
+    w = "w-max";
   } else if (size.width === "fill" && fillsContainingBlock) {
     w = "w-full";
   } else if (size.width === "fill") {

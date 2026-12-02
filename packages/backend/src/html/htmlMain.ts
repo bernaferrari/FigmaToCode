@@ -1,4 +1,5 @@
 import { textLineLimit } from "../common/commonTextHeightSpacing";
+import { hasStrokeDashes } from "../common/commonStroke";
 import { formatStyleAttribute } from "../common/commonFormatAttributes";
 import {
   generateStyledComponents,
@@ -404,7 +405,7 @@ const htmlLine = (
 
   // A line has zero layout height. Center one painted stroke on its local axis.
   const jsx = builder.isJSX || builder.useStyledComponents;
-  const dash = node.dashPattern?.length ? "dashed" : "solid";
+  const dash = hasStrokeDashes(node) ? "dashed" : "solid";
   const stroke = formatStyleAttribute(
     [
       formatWithJSX("display", jsx, "block"),

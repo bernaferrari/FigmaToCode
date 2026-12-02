@@ -35,8 +35,7 @@ export class FlutterTextBuilder extends FlutterDefaultBuilder {
     const basicTextStyle = {
       maxLines: limit ?? "",
       overflow: textUsesEllipsis(node) ? "TextOverflow.ellipsis" : "",
-      textAlign:
-        alignHorizontal !== "left" ? `TextAlign.${alignHorizontal}` : "",
+      textAlign: `TextAlign.${alignHorizontal}`,
     };
 
     const segments = this.getTextSegments(node);

@@ -105,12 +105,8 @@ function paragraphStyle(
     styles.push(`lineHeight = ${numberToFixedString(height)}.sp`);
 
   // Text align
-  if (node.textAlignHorizontal !== "LEFT") {
-    const alignment = TEXT_ALIGN_MAP[node.textAlignHorizontal];
-    if (alignment) {
-      styles.push(`textAlign = TextAlign.${alignment}`);
-    }
-  }
+  const alignment = TEXT_ALIGN_MAP[node.textAlignHorizontal];
+  if (alignment) styles.push(`textAlign = TextAlign.${alignment}`);
 
   return styles;
 }

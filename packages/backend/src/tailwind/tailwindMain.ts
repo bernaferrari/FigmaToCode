@@ -1,4 +1,5 @@
 import { textLineLimit } from "../common/commonTextHeightSpacing";
+import { hasStrokeDashes } from "../common/commonStroke";
 import { webTextTag } from "../common/webText";
 import { prefixUtilities } from "types/src/tailwindPrefix";
 import { formatClassAttribute } from "../common/commonFormatAttributes";
@@ -179,7 +180,7 @@ const tailwindFrame = async (
 
   const clipsContentClass =
     node.clipsContent && "children" in node && node.children.length > 0
-      ? "overflow-hidden"
+      ? "overflow-clip"
       : "";
   let layoutProps = "";
 
@@ -316,7 +317,7 @@ export const tailwindLine = (
     node.strokeWeight > 0
   ) {
     builder.customColor(node.strokes, "text");
-    const dash = node.dashPattern?.length ? "border-dashed" : "border-solid";
+    const dash = hasStrokeDashes(node) ? "border-dashed" : "border-solid";
     const classes = formatClassAttribute(
       [
         prefixUtilities(

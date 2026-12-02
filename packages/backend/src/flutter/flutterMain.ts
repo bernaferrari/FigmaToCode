@@ -96,6 +96,14 @@ export const flutterMain = (
 
   const roots = flutterWidgetList(context, sceneNode);
   const snippet = settings.flutterGenerationMode === "snippet";
+  const selection =
+    snippet && roots.length <= 1
+      ? (roots[0] ?? "")
+      : generateWidgetCode("Column", {
+          mainAxisSize: "MainAxisSize.min",
+          crossAxisAlignment: "CrossAxisAlignment.start",
+          children: roots,
+        });
   const imports = [
     context.usesLayerStack &&
       (snippet
@@ -115,24 +123,14 @@ export const flutterMain = (
       if (helpers) helpers.push({ name: flowHelperName, code });
       else notes.push(`/* Save as ${flowHelperName}:\n${code}\n*/`);
     }
-    const expression =
-      roots.length > 1
-        ? generateWidgetCode("Column", {
-            mainAxisSize: "MainAxisSize.min",
-            children: roots,
-          })
-        : (roots[0] ?? "");
-    return [...notes, expression].join("\n");
+    return [...notes, selection].join("\n");
   }
 
   const name = stringToClassName(sceneNode[0]?.name || "Layer") + "FigmaView";
-  const result = generateWidgetCode("Column", {
-    children: roots,
-  });
   const output =
     settings.flutterGenerationMode === "fullApp"
-      ? getFullAppTemplate(name, result)
-      : getStatelessTemplate(name, result);
+      ? getFullAppTemplate(name, selection)
+      : getStatelessTemplate(name, selection);
   return [
     imports.join("\n"),
     output,

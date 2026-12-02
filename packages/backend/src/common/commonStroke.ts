@@ -1,6 +1,13 @@
 import type { NormalizedNode } from "../normalizedNode";
 import { BorderSide } from "types";
 
+export function hasStrokeDashes(node: NormalizedNode): boolean {
+  return (
+    "dashPattern" in node &&
+    (node.dashPattern?.some((length) => length > 0) ?? false)
+  );
+}
+
 export const commonStroke = (
   node: NormalizedNode,
   divideBy: number = 1,

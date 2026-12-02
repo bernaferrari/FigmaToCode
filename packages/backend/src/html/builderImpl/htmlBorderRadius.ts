@@ -14,7 +14,7 @@ export const htmlBorderRadius = (
     "clipsContent" in node &&
     node.clipsContent === true
   ) {
-    comp.push(formatWithJSX("overflow", isJsx, "hidden"));
+    comp.push(formatWithJSX("overflow", isJsx, "clip"));
   }
 
   if (node.type === "ELLIPSE") {
