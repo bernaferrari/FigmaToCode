@@ -21,8 +21,7 @@ import {
   preferenceOptions,
   selectPreferenceOptions,
 } from "./codegenPreferenceOptions";
-import Loading from "./components/Loading";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { InfoIcon } from "lucide-react";
 import React from "react";
 import { Button } from "./components/ui/button";
@@ -55,22 +54,6 @@ type PluginUIProps = {
 };
 
 const frameworks: Framework[] = ["HTML", "Tailwind", "Flutter", "SwiftUI"];
-const LOADING_INDICATOR_DELAY_MS = 250;
-
-const DelayedLoading = () => {
-  const [visible, setVisible] = useState(false);
-
-  useEffect(() => {
-    const timer = window.setTimeout(
-      () => setVisible(true),
-      LOADING_INDICATOR_DELAY_MS,
-    );
-    return () => window.clearTimeout(timer);
-  }, []);
-
-  return visible ? <Loading /> : null;
-};
-
 type FrameworkTabsProps = {
   frameworks: Framework[];
   selectedFramework: Framework;
@@ -87,7 +70,7 @@ const FrameworkTabs = ({
   setShowAbout,
 }: FrameworkTabsProps) => {
   return (
-    <div className="grid grid-cols-4 sm:grid-cols-2 md:grid-cols-4 gap-1 grow">
+    <div className="grid grid-cols-4 gap-1 grow">
       {frameworks.map((tab) => (
         <Button
           variant="ghost"
@@ -119,9 +102,7 @@ export const PluginUI = (props: PluginUIProps) => {
     "white",
   );
 
-  if (props.status.type === "loading") {
-    return <DelayedLoading />;
-  }
+  const loading = props.status.type === "loading";
 
   const warnings = props.warnings ?? [];
 
@@ -182,7 +163,7 @@ export const PluginUI = (props: PluginUIProps) => {
                   </p>
                 </div>
               )}
-              {props.htmlPreview.content && (
+              {!loading && props.htmlPreview.content && (
                 <Preview
                   htmlPreview={props.htmlPreview}
                   expanded={previewExpanded}
@@ -192,10 +173,13 @@ export const PluginUI = (props: PluginUIProps) => {
                 />
               )}
 
-              {warnings.length > 0 && <WarningsPanel warnings={warnings} />}
+              {!loading && warnings.length > 0 && (
+                <WarningsPanel warnings={warnings} />
+              )}
 
               <CodePanel
-                code={props.code}
+                code={loading ? "" : props.code}
+                loading={loading}
                 conversionFailed={props.status.type === "error"}
                 selectedFramework={props.selectedFramework}
                 preferenceOptions={preferenceOptions}
@@ -221,7 +205,7 @@ export const PluginUI = (props: PluginUIProps) => {
                 </div>
               ))}
 
-              {props.colors.length > 0 && (
+              {!loading && props.colors.length > 0 && (
                 <div className="mt-3 w-full">
                   <ColorsPanel
                     colors={props.colors}
@@ -232,7 +216,7 @@ export const PluginUI = (props: PluginUIProps) => {
                 </div>
               )}
 
-              {props.gradients.length > 0 && (
+              {!loading && props.gradients.length > 0 && (
                 <div className="mt-3 w-full">
                   <GradientsPanel
                     gradients={props.gradients}

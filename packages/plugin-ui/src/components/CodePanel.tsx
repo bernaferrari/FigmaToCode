@@ -33,6 +33,7 @@ for (const [name, grammar] of Object.entries({
 interface CodePanelProps {
   code: string;
   conversionFailed: boolean;
+  loading: boolean;
   selectedFramework: Framework;
   settings: PluginSettings | null;
   preferenceOptions: LocalCodegenPreferenceOptions[];
@@ -135,7 +136,7 @@ const CodePanel = (props: CodePanelProps) => {
     <div className="w-full flex flex-col gap-2 mt-2">
       <div className="flex items-center justify-between w-full">
         <p className="text-lg font-medium text-center text-foreground rounded-lg">
-          Code
+          {selectedFramework} output
         </p>
         {!isCodeEmpty && (
           <div className="flex items-center gap-1.5">
@@ -224,7 +225,11 @@ const CodePanel = (props: CodePanelProps) => {
           syntaxHovered ? "ring-2" : "ring-0"
         }`}
       >
-        {isCodeEmpty ? (
+        {props.loading ? (
+          <output className="block p-3 text-sm text-muted-foreground">
+            Generating {selectedFramework} code…
+          </output>
+        ) : isCodeEmpty ? (
           props.conversionFailed ? null : (
             <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
               No code was generated for the selected layers.

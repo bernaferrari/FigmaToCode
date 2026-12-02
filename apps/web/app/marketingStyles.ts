@@ -45,7 +45,7 @@ export const externalArrowMotion =
   "transition-transform duration-150 ease-out group-hover:translate-x-0.5 group-hover:-translate-y-0.5";
 
 export const home = {
-  hero: "relative isolate mx-auto grid min-h-[42rem] w-[min(calc(100%_-_1.5rem),88rem)] grid-cols-1 place-items-center gap-12 py-18 text-left sm:w-[min(calc(100%_-_2.5rem),88rem)] sm:py-24 min-[68rem]:min-h-[47rem] min-[68rem]:grid-cols-[minmax(0,1.08fr)_minmax(29rem,0.92fr)] min-[68rem]:gap-[clamp(3rem,7vw,7rem)] min-[68rem]:py-[clamp(5.5rem,9vw,8.5rem)]",
+  hero: "relative isolate mx-auto grid w-[min(calc(100%_-_1.5rem),88rem)] items-center gap-7 py-8 text-left sm:w-[min(calc(100%_-_2.5rem),88rem)] sm:py-12 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-12",
   heroKicker:
     "mb-5 inline-flex items-center gap-2 font-mono text-[0.68rem] font-[650] tracking-[0.08em] text-site-green-dark uppercase [&>span]:size-2 [&>span]:rounded-full [&>span]:bg-site-green [&>span]:shadow-[0_0_0_0.3rem_oklch(0.66_0.18_151/11%)]",
   heroTitle:
@@ -54,20 +54,8 @@ export const home = {
     "mt-6 max-w-2xl text-pretty text-[clamp(1.05rem,1.5vw,1.22rem)] leading-[1.6] text-muted-foreground",
   proofList:
     "mt-6 flex list-none flex-wrap gap-x-5 gap-y-3 p-0 text-[0.78rem] font-[580] text-muted-foreground max-[28rem]:flex-col max-[28rem]:items-start [&_li]:inline-flex [&_li]:items-center [&_li]:gap-1.5 [&_svg]:size-3.5 [&_svg]:stroke-site-green-dark [&_svg]:stroke-2 [&_svg]:[stroke-linecap:round] [&_svg]:[stroke-linejoin:round]",
-  manifest:
-    "pointer-events-none min-w-0 overflow-hidden rounded-3xl border border-white/10 bg-[oklch(0.14_0.019_154)] text-white shadow-[0_2px_3px_oklch(0_0_0/14%),0_24px_55px_-16px_oklch(0.18_0.04_154/32%),0_54px_110px_-34px_oklch(0.18_0.04_154/25%)] select-none max-[68rem]:w-full max-[68rem]:max-w-2xl",
-  manifestToolbar:
-    "flex min-h-[4.6rem] items-center gap-3 border-b border-white/10 px-4 [&>div]:flex [&>div]:min-w-0 [&>div]:flex-1 [&>div]:flex-col [&>div]:gap-0.5 [&_strong]:text-[0.78rem] [&_strong]:font-[650] [&>div_span]:text-[0.65rem] [&>div_span]:text-[oklch(0.66_0.015_154)]",
-  manifestFileIcon:
-    "grid size-9.5 shrink-0 place-items-center rounded-xl border border-white/10 bg-[oklch(0.2_0.02_154)] font-mono text-[0.72rem] font-bold text-[oklch(0.76_0.15_151)]",
-  verifiedChip:
-    "inline-flex items-center gap-1 rounded-full border border-[oklch(0.7_0.15_151/24%)] bg-[oklch(0.65_0.16_151/9%)] px-2 py-1.5 text-[0.62rem] font-[640] text-[oklch(0.78_0.15_151)] max-md:hidden [&_svg]:size-3 [&_svg]:stroke-current [&_svg]:stroke-2",
-  manifestCode:
-    "m-0 min-h-68 p-[clamp(1.5rem,4vw,2.5rem)] font-mono text-[clamp(0.82rem,1.25vw,1rem)] leading-[1.9] whitespace-pre-wrap max-md:min-h-64",
-  manifestFlow:
-    "grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2.5 border-t border-white/10 p-4 text-center text-[0.65rem] text-[oklch(0.72_0.015_154)] max-md:gap-1 max-md:px-3 max-md:py-3 max-md:text-[0.58rem] [&_svg]:w-6 [&_svg]:stroke-[oklch(0.55_0.03_154)] [&_svg]:[stroke-linecap:round] [&_svg]:[stroke-linejoin:round]",
   trustStrip:
-    "relative z-2 mx-auto -mt-9 grid w-[min(calc(100%_-_1.5rem),88rem)] grid-cols-1 overflow-hidden rounded-2xl border border-border bg-[oklch(0.995_0.002_145/92%)] shadow-[0_1px_3px_oklch(0.18_0.03_154/5%),0_12px_32px_-18px_oklch(0.18_0.03_154/18%)] backdrop-blur-xl sm:w-[min(calc(100%_-_2.5rem),88rem)] sm:grid-cols-2 lg:grid-cols-4 dark:bg-[oklch(0.17_0.016_154/92%)] dark:shadow-none [&>div]:flex [&>div]:min-h-25 [&>div]:flex-col [&>div]:justify-center [&>div]:gap-1.5 [&>div]:border-t [&>div]:border-border [&>div]:px-[clamp(1rem,3vw,2.5rem)] sm:[&>div]:min-h-30 lg:[&>div]:border-t-0 lg:[&>div+div]:border-l [&_strong]:text-[clamp(1.65rem,3vw,2.35rem)] [&_strong]:font-[660] [&_strong]:tracking-[-0.05em] [&_strong]:text-site-ink [&_strong]:tabular-nums [&_span]:text-[0.72rem] [&_span]:text-muted-foreground",
+    "relative z-2 mx-auto mb-12 grid w-[min(calc(100%_-_1.5rem),88rem)] grid-cols-1 overflow-hidden rounded-2xl border border-border bg-[oklch(0.995_0.002_145/92%)] shadow-[0_1px_3px_oklch(0.18_0.03_154/5%),0_12px_32px_-18px_oklch(0.18_0.03_154/18%)] backdrop-blur-xl sm:w-[min(calc(100%_-_2.5rem),88rem)] sm:grid-cols-2 lg:grid-cols-4 dark:bg-[oklch(0.17_0.016_154/92%)] dark:shadow-none [&>div]:flex [&>div]:min-h-25 [&>div]:flex-col [&>div]:justify-center [&>div]:gap-1.5 [&>div]:border-t [&>div]:border-border [&>div]:px-[clamp(1rem,3vw,2.5rem)] sm:[&>div]:min-h-30 lg:[&>div]:border-t-0 lg:[&>div+div]:border-l [&_strong]:text-[clamp(1.65rem,3vw,2.35rem)] [&_strong]:font-[660] [&_strong]:tracking-[-0.05em] [&_strong]:text-site-ink [&_strong]:tabular-nums [&_span]:text-[0.72rem] [&_span]:text-muted-foreground",
   privacy:
     "mx-auto grid w-[min(calc(100%_-_1.5rem),88rem)] grid-cols-1 gap-12 rounded-[1.6rem] bg-[oklch(0.14_0.019_154)] p-[clamp(2rem,6vw,5.5rem)] text-white shadow-[0_0_0_1px_oklch(1_0_0/7%),0_30px_72px_-38px_oklch(0.18_0.04_154/42%)] sm:w-[min(calc(100%_-_2.5rem),88rem)] min-[68rem]:grid-cols-[minmax(0,0.86fr)_minmax(0,1.14fr)] min-[68rem]:gap-[clamp(4rem,9vw,9rem)]",
   privacyCopy:

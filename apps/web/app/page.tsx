@@ -1,3 +1,4 @@
+import manifest from "../../../manifest.json";
 import Link from "next/link";
 import { FAQAccordion } from "./FAQAccordion";
 import PreviewLab from "./PreviewLab";
@@ -56,7 +57,7 @@ const faqs = [
   {
     question: "Which frameworks are supported?",
     answer:
-      "Web output includes HTML, React JSX, Svelte, styled-components and Tailwind. Native output includes Flutter and SwiftUI. Tailwind can generate HTML, JSX or Twig-shaped output.",
+      "Web output includes HTML, React JSX, Svelte, styled-components and Tailwind. Native output includes Flutter and SwiftUI, plus Jetpack Compose in Dev Mode. Tailwind can generate HTML, JSX or Twig-shaped output.",
   },
 ];
 
@@ -110,11 +111,7 @@ export default function Web() {
               <span aria-hidden="true" /> Free · open source · runs inside Figma
             </p>
             <h1 className={home.heroTitle} id="hero-title">
-              Fast, flexible{" "}
-              <span className="bg-linear-to-r from-[oklch(0.44_0.17_250)] via-[oklch(0.48_0.19_266)] via-[48%] to-[oklch(0.53_0.18_284)] bg-clip-text pr-[0.05em] text-transparent [-webkit-text-fill-color:transparent] dark:from-[oklch(0.7_0.13_151)] dark:via-[oklch(0.78_0.16_151)] dark:via-[52%] dark:to-[oklch(0.74_0.11_181)]">
-                Figma to code.
-              </span>{" "}
-              Private by design.
+              From Figma layers to working code.
             </h1>
             <p className={home.heroDescription}>
               Turn a selection into responsive HTML, React, Svelte, Tailwind,
@@ -154,72 +151,7 @@ export default function Web() {
             </ul>
           </div>
 
-          <figure className={home.manifest}>
-            <figcaption className="sr-only">
-              Plugin manifest showing no permissions and no allowed network
-              domains
-            </figcaption>
-            <div className={home.manifestToolbar}>
-              <span className={home.manifestFileIcon} aria-hidden="true">
-                &#123; &#125;
-              </span>
-              <div>
-                <strong>manifest.json</strong>
-                <span>Published plugin configuration</span>
-              </div>
-              <span className={home.verifiedChip}>
-                <CheckIcon /> Verified in source
-              </span>
-            </div>
-            <pre className={home.manifestCode} aria-hidden="true">
-              <code>
-                <span className="text-[oklch(0.68_0.015_154)]">&#123;</span>
-                {"\n  "}
-                <span className="text-[oklch(0.79_0.08_205)]">
-                  &quot;editorType&quot;
-                </span>
-                <span className="text-[oklch(0.68_0.015_154)]">: [</span>
-                <span className="text-[oklch(0.79_0.14_151)]">
-                  &quot;figma&quot;
-                </span>
-                <span className="text-[oklch(0.68_0.015_154)]">, </span>
-                <span className="text-[oklch(0.79_0.14_151)]">
-                  &quot;dev&quot;
-                </span>
-                <span className="text-[oklch(0.68_0.015_154)]">],</span>
-                {"\n  "}
-                <span className="text-[oklch(0.79_0.08_205)]">
-                  &quot;permissions&quot;
-                </span>
-                <span className="text-[oklch(0.68_0.015_154)]">: [],</span>
-                {"\n  "}
-                <span className="text-[oklch(0.79_0.08_205)]">
-                  &quot;networkAccess&quot;
-                </span>
-                <span className="text-[oklch(0.68_0.015_154)]">: &#123;</span>
-                {"\n    "}
-                <span className="text-[oklch(0.79_0.08_205)]">
-                  &quot;allowedDomains&quot;
-                </span>
-                <span className="text-[oklch(0.68_0.015_154)]">: [</span>
-                <span className="text-[oklch(0.79_0.14_151)]">
-                  &quot;none&quot;
-                </span>
-                <span className="text-[oklch(0.68_0.015_154)]">]</span>
-                {"\n  "}
-                <span className="text-[oklch(0.68_0.015_154)]">&#125;</span>
-                {"\n"}
-                <span className="text-[oklch(0.68_0.015_154)]">&#125;</span>
-              </code>
-            </pre>
-            <div className={home.manifestFlow} aria-hidden="true">
-              <span>Your selection</span>
-              <FlowArrow />
-              <span>Local conversion</span>
-              <FlowArrow />
-              <span>Your code</span>
-            </div>
-          </figure>
+          <PreviewLab />
         </section>
 
         <section className={home.trustStrip} aria-label="Product facts">
@@ -228,7 +160,7 @@ export default function Web() {
             <span>allowed network domains</span>
           </div>
           <div>
-            <strong>8</strong>
+            <strong>{manifest.codegenLanguages.length}</strong>
             <span>Dev Mode output choices</span>
           </div>
           <div>
@@ -239,27 +171,6 @@ export default function Web() {
             <strong>100%</strong>
             <span>open-source generator</span>
           </div>
-        </section>
-
-        <section
-          className="mx-auto w-[min(calc(100%_-_1.5rem),90rem)] pt-24 pb-28 sm:w-[min(calc(100%_-_2.5rem),90rem)] sm:pt-40"
-          id="preview"
-          aria-labelledby="preview-title"
-        >
-          <div className="mb-8 grid grid-cols-1 items-end gap-5 md:grid-cols-[1fr_minmax(17rem,28rem)] md:gap-12 [&>p]:m-0 [&>p]:text-pretty [&>p]:leading-[1.65] [&>p]:text-muted-foreground">
-            <div>
-              <p className={sectionKicker}>Interactive example</p>
-              <h2 className={sectionHeading} id="preview-title">
-                See what the plugin actually returns.
-              </h2>
-            </div>
-            <p>
-              Choose a sample layer, then switch frameworks or change its
-              settings. The same generators used in Figma produce the code
-              below.
-            </p>
-          </div>
-          <PreviewLab />
         </section>
 
         <section
@@ -276,6 +187,21 @@ export default function Web() {
               converts it in the plugin sandbox, and returns code to the same
               interface.
             </p>
+            <pre
+              aria-label="Plugin network configuration"
+              className="mt-6 overflow-auto rounded-lg border border-white/15 p-4 text-sm"
+            >
+              <code>
+                {JSON.stringify(
+                  {
+                    permissions: manifest.permissions,
+                    networkAccess: manifest.networkAccess,
+                  },
+                  null,
+                  2,
+                )}
+              </code>
+            </pre>
             <Link className={home.textLinkInverse} href="/privacy">
               Read the privacy architecture{" "}
               <ArrowIcon className={arrowMotion} />
@@ -700,14 +626,6 @@ function ArrowIcon({ className }: { className?: string }) {
       aria-hidden="true"
     >
       <path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5" />
-    </svg>
-  );
-}
-
-function FlowArrow() {
-  return (
-    <svg viewBox="0 0 24 12" fill="none">
-      <path d="M1 6h20M17 2l4 4-4 4" />
     </svg>
   );
 }

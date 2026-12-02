@@ -16,7 +16,13 @@ export const nodeSize = (node: NormalizedNode): Size => {
         ? null
         : node.height;
 
-  return { width, height };
+  if (node.type !== "TEXT") return { width, height };
+  const hugWidth = node.textAutoResize === "WIDTH_AND_HEIGHT";
+  const hugHeight = hugWidth || node.textAutoResize === "HEIGHT";
+  return {
+    width: hugWidth && node.layoutSizingHorizontal !== "FILL" ? null : width,
+    height: hugHeight && node.layoutSizingVertical !== "FILL" ? null : height,
+  };
 };
 
 export function hasFixedFlexMainSize(node: NormalizedNode): boolean {
@@ -56,16 +62,6 @@ export function webFlexMinimums(node: NormalizedNode) {
 
 export function nativeNodeSize(node: NormalizedNode): Size {
   const size = nodeSize(node);
-  if (node.type === "TEXT") {
-    const hugWidth = node.textAutoResize === "WIDTH_AND_HEIGHT";
-    const hugHeight = hugWidth || node.textAutoResize === "HEIGHT";
-    return {
-      width:
-        hugWidth && node.layoutSizingHorizontal !== "FILL" ? null : size.width,
-      height:
-        hugHeight && node.layoutSizingVertical !== "FILL" ? null : size.height,
-    };
-  }
   // A selected grid with flexible columns takes its width from the host.
   return !node.parent &&
     node.layoutMode === "GRID" &&

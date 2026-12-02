@@ -26,21 +26,12 @@ export const formatWithJSX = (
 };
 
 export const formatMultipleJSXArray = (
-  styles: Record<string, string | number>,
-  isJsx: boolean,
-): string[] =>
-  Object.entries(styles)
-    .filter(([, value]) => value !== "")
-    .map(([key, value]) => formatWithJSX(key, isJsx, value));
-
-export const formatMultipleJSX = (
   styles: Record<string, string | number | null>,
   isJsx: boolean,
-): string =>
-  Object.entries(styles)
-    .filter(([, value]) => value)
-    .map(([key, value]) => formatWithJSX(key, isJsx, value!))
-    .join(isJsx ? ", " : "; ");
+): string[] =>
+  Object.entries(styles).flatMap(([key, value]) =>
+    value === null || value === "" ? [] : [formatWithJSX(key, isJsx, value)],
+  );
 
 export const escapeJSXText = (text: string): string => {
   return (

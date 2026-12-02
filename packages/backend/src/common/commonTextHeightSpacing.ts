@@ -48,3 +48,11 @@ export function textLineLimit(node: NormalizedNode<"TEXT">) {
     ? node.maxLines
     : undefined;
 }
+
+export function textUsesEllipsis(node: NormalizedNode<"TEXT">) {
+  return (
+    node.textTruncation === "ENDING" ||
+    (node.textTruncation == null && node.textAutoResize === "TRUNCATE") ||
+    textLineLimit(node) !== undefined
+  );
+}

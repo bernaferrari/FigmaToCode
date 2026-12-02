@@ -31,6 +31,7 @@ import { addWarning } from "../common/commonConversionWarnings";
 import { getVisibleNodes } from "../common/nodeVisibility";
 
 import { flutterGrid, gridImport, gridDependency } from "./flutterGrid";
+import { flutterMaterial } from "./flutterMaterial";
 
 type RenderContext = {
   settings: PluginSettings;
@@ -41,9 +42,7 @@ type RenderContext = {
 };
 
 const getFullAppTemplate = (name: string, injectCode: string): string =>
-  `import 'package:flutter/material.dart';
-
-void main() {
+  `void main() {
   runApp(const FigmaToCodeApp());
 }
 
@@ -74,9 +73,7 @@ class ${name} extends StatelessWidget {
 }`;
 
 const getStatelessTemplate = (name: string, injectCode: string): string =>
-  `import 'package:flutter/material.dart';
-
-class ${name} extends StatelessWidget {
+  `class ${name} extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ${indentString(injectCode, 4).trimStart()};
@@ -97,7 +94,7 @@ export const flutterMain = (
     usesImageFilter: false,
   };
 
-  const widgets = flutterWidgetGenerator(context, sceneNode);
+  const roots = flutterWidgetList(context, sceneNode);
   const snippet = settings.flutterGenerationMode === "snippet";
   const imports = [
     context.usesLayerStack &&
@@ -106,38 +103,55 @@ export const flutterMain = (
         : "import 'package:flutter/rendering.dart';"),
     context.usesImageFilter && "import 'dart:ui' show ImageFilter;",
     context.usesGrid && gridImport,
+    (!snippet || roots.length > 0) && flutterMaterial.import,
   ].filter((entry): entry is string => typeof entry === "string");
   if (settings.flutterGenerationMode === "snippet") {
     const notes = imports.map((entry) => "// " + entry);
     if (context.usesGrid) notes.unshift("// Requires " + gridDependency);
+    if (roots.length)
+      notes.unshift("// Requires " + flutterMaterial.dependency);
     if (context.usesLayerStack) {
       const code = flowHelperImports + "\n\n" + flowHelper;
       if (helpers) helpers.push({ name: flowHelperName, code });
       else notes.push(`/* Save as ${flowHelperName}:\n${code}\n*/`);
     }
-    return [...notes, widgets].join("\n");
+    const expression =
+      roots.length > 1
+        ? generateWidgetCode("Column", {
+            mainAxisSize: "MainAxisSize.min",
+            children: roots,
+          })
+        : (roots[0] ?? "");
+    return [...notes, expression].join("\n");
   }
 
   const name = stringToClassName(sceneNode[0]?.name || "Layer") + "FigmaView";
   const result = generateWidgetCode("Column", {
-    children: widgets ? [widgets] : [],
+    children: roots,
   });
   const output =
     settings.flutterGenerationMode === "fullApp"
       ? getFullAppTemplate(name, result)
       : getStatelessTemplate(name, result);
   return [
-    ...imports,
+    imports.join("\n"),
     output,
     ...(context.usesLayerStack ? [flowHelper] : []),
-  ].join("\n");
+  ].join("\n\n");
 };
 
 const flutterWidgetGenerator = (
   context: RenderContext,
   sceneNode: ReadonlyArray<NormalizedNode>,
 ): string => {
-  let comp: string[] = [];
+  return flutterWidgetList(context, sceneNode).join(",\n");
+};
+
+function flutterWidgetList(
+  context: RenderContext,
+  sceneNode: ReadonlyArray<NormalizedNode>,
+): string[] {
+  const widgets: string[] = [];
 
   // filter non visible nodes. This is necessary at this step because conversion already happened.
   const visibleSceneNode = getVisibleNodes(sceneNode);
@@ -149,21 +163,21 @@ const flutterWidgetGenerator = (
       case "STAR":
       case "POLYGON":
       case "LINE":
-        comp.push(flutterContainer(context, node, ""));
+        widgets.push(flutterContainer(context, node, ""));
         break;
       case "GROUP":
       case "SECTION":
-        comp.push(flutterGroup(context, node));
+        widgets.push(flutterGroup(context, node));
         break;
       case "FRAME":
       case "INSTANCE":
       case "COMPONENT":
       case "COMPONENT_SET":
       case "SLOT":
-        comp.push(flutterFrame(context, node));
+        widgets.push(flutterFrame(context, node));
         break;
       case "TEXT":
-        comp.push(flutterText(context, node));
+        widgets.push(flutterText(context, node));
         break;
       case "VECTOR":
         addWarning("VectorNodes are not supported in Flutter");
@@ -174,8 +188,8 @@ const flutterWidgetGenerator = (
     }
   });
 
-  return comp.join(",\n");
-};
+  return widgets.filter(Boolean);
+}
 
 const flutterGroup = (
   context: RenderContext,

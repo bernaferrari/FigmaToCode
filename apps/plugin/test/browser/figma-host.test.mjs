@@ -99,7 +99,7 @@ test(
     events.get("selectionchange")();
     await plugin.getByText("32×4px").waitFor();
     const preview = plugin
-      .frameLocator('iframe[title="Generated design preview"]')
+      .frameLocator('iframe[title="Design reference rendered in HTML"]')
       .locator("body > div");
     assert.deepEqual(
       await preview.evaluate((el) => [
@@ -133,13 +133,38 @@ test(
       strokeWeight: 2,
       strokes: rect.fills,
     };
+    await plugin
+      .getByRole("button", { name: "Expand Styling Options" })
+      .click();
+    const font = plugin.getByLabel("Base Font Family", { exact: true });
+    await font.fill("Open Sans");
+    let finishExport;
+    const exporting = new Promise((resolve) => {
+      finishExport = resolve;
+    });
     figma.currentPage.selection = [
-      { ...ellipse, exportAsync: async () => ({ document: ellipse }) },
+      {
+        ...ellipse,
+        exportAsync: async () => {
+          await exporting;
+          return { document: ellipse };
+        },
+      },
     ];
     events.get("selectionchange")();
+    await plugin.getByText("Generating Tailwind code…").waitFor();
+    assert.equal(await font.inputValue(), "Open Sans");
+    assert.equal(
+      await plugin.getByRole("button", { name: "Copy to clipboard" }).count(),
+      0,
+    );
+    finishExport();
     await plugin.getByText("32×12px").waitFor();
+    assert.equal(await font.inputValue(), "Open Sans");
+    await font.press("Enter");
+    await plugin.getByText("Applied", { exact: true }).waitFor();
     const oval = plugin
-      .frameLocator('iframe[title="Generated design preview"]')
+      .frameLocator('iframe[title="Design reference rendered in HTML"]')
       .locator('body > div[style*="border-radius"]');
     assert.deepEqual(
       await oval.evaluate((el) => [

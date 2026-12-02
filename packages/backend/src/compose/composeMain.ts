@@ -15,7 +15,7 @@ import { composeLayout as layout } from "./composeLayout";
 import { composePadding } from "./builderImpl/composePadding";
 import { composeContainerModifier } from "./composeContainer";
 import { ComposeDefaultBuilder } from "./composeDefaultBuilder";
-import { composeText } from "./composeTextBuilder";
+import { composeRichTextImports, composeText } from "./composeTextBuilder";
 import { indentString } from "../common/indentString";
 
 import {
@@ -27,7 +27,11 @@ import { PluginSettings } from "types";
 import { addWarning } from "../common/commonConversionWarnings";
 import { getVisibleNodes } from "../common/nodeVisibility";
 
-type RenderContext = { textStyles: string[]; layeredFlow: boolean };
+type RenderContext = {
+  textStyles: string[];
+  layeredFlow: boolean;
+  richText: boolean;
+};
 
 // Pre-compute static imports for performance
 const COMPOSE_IMPORTS = `import androidx.compose.foundation.background
@@ -99,7 +103,7 @@ export const composeMain = (
   settings: PluginSettings,
   textStyles: string[] = [],
 ): string => {
-  const context = { textStyles, layeredFlow: false };
+  const context = { textStyles, layeredFlow: false, richText: false };
 
   // Handle empty input
   if (!sceneNode || sceneNode.length === 0) {
@@ -113,7 +117,12 @@ export const composeMain = (
     result = "// No visible content generated";
   }
 
-  const extraImports = context.layeredFlow ? layeredFlowImports : "";
+  const extraImports = [
+    context.layeredFlow && layeredFlowImports,
+    context.richText && composeRichTextImports,
+  ]
+    .filter(Boolean)
+    .join("\n");
   const importNotes = extraImports
     ? extraImports.replace(/^/gm, "// ") + "\n"
     : "";
@@ -159,7 +168,11 @@ function flowSlot(
     (flow?.layoutMode === "HORIZONTAL" &&
       node.layoutSizingHorizontal === "FILL") ||
     (flow?.layoutMode === "VERTICAL" && node.layoutSizingVertical === "FILL");
-  const modifiers = weighted ? ["weight(1f)"] : [];
+  const mainAxisMax =
+    flow?.layoutMode === "HORIZONTAL" ? node.maxWidth : node.maxHeight;
+  const modifiers = weighted
+    ? [mainAxisMax == null ? "weight(1f)" : "weight(1f, fill = false)"]
+    : [];
   if (
     (flow || node.parent?.grid) &&
     node.stackingIndex != null &&
@@ -210,6 +223,7 @@ function composeNode(context: RenderContext, node: NormalizedNode): string {
     case "SLOT":
       return composeFrame(context, node);
     case "TEXT": {
+      context.richText ||= (node.styledTextSegments?.length ?? 0) > 1;
       const text = composeText(node);
       context.textStyles.push(text);
       return text;

@@ -1,3 +1,4 @@
+import { commonIsAbsolutePosition } from "../../common/commonPosition";
 import type { TailwindSettings } from "types";
 import type { NormalizedNode } from "../../normalizedNode";
 import { pxToLayoutSize } from "../conversionTables";
@@ -39,11 +40,13 @@ export const tailwindSizePartial = (
 ): { width: string; height: string; constraints: string } => {
   const size = nodeSize(node);
   const nodeParent = node.parent;
+  const fillsContainingBlock =
+    nodeParent?.layoutMode === "GRID" || commonIsAbsolutePosition(node);
 
   let w = "";
   if (typeof size.width === "number") {
     w = formatTailwindSizeValue(settings, size.width, "w");
-  } else if (size.width === "fill" && nodeParent?.layoutMode === "GRID") {
+  } else if (size.width === "fill" && fillsContainingBlock) {
     w = "w-full";
   } else if (size.width === "fill") {
     if (
@@ -64,7 +67,7 @@ export const tailwindSizePartial = (
   let h = "";
   if (typeof size.height === "number") {
     h = formatTailwindSizeValue(settings, size.height, "h");
-  } else if (size.height === "fill" && nodeParent?.layoutMode === "GRID") {
+  } else if (size.height === "fill" && fillsContainingBlock) {
     h = "h-full";
   } else if (size.height === "fill") {
     if (

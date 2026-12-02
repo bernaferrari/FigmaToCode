@@ -1,3 +1,4 @@
+import { commonIsAbsolutePosition } from "../../common/commonPosition";
 import type { NormalizedNode } from "../../normalizedNode";
 import {
   hasFixedFlexMainSize,
@@ -11,21 +12,29 @@ export const htmlSizePartial = (
   isJsx: boolean,
   preview: boolean,
 ): { width: string; height: string; constraints: string[] } => {
+  const size = nodeSize(node);
   if (preview && node.parent === undefined) {
     return {
-      width: formatWithJSX("width", isJsx, "100%"),
-      height: formatWithJSX("height", isJsx, "100%"),
+      width:
+        node.type === "TEXT" && size.width === null
+          ? ""
+          : formatWithJSX("width", isJsx, "100%"),
+      height:
+        node.type === "TEXT" && size.height === null
+          ? ""
+          : formatWithJSX("height", isJsx, "100%"),
       constraints: [],
     };
   }
 
-  const size = nodeSize(node);
   const nodeParent = node.parent;
+  const fillsContainingBlock =
+    nodeParent?.layoutMode === "GRID" || commonIsAbsolutePosition(node);
 
   let w = "";
   if (typeof size.width === "number") {
     w = formatWithJSX("width", isJsx, size.width);
-  } else if (size.width === "fill" && nodeParent?.layoutMode === "GRID") {
+  } else if (size.width === "fill" && fillsContainingBlock) {
     w = formatWithJSX("width", isJsx, "100%");
   } else if (size.width === "fill") {
     if (
@@ -46,7 +55,7 @@ export const htmlSizePartial = (
   let h = "";
   if (typeof size.height === "number") {
     h = formatWithJSX("height", isJsx, size.height);
-  } else if (size.height === "fill" && nodeParent?.layoutMode === "GRID") {
+  } else if (size.height === "fill" && fillsContainingBlock) {
     h = formatWithJSX("height", isJsx, "100%");
   } else if (size.height === "fill") {
     if (

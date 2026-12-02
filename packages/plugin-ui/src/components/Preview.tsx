@@ -30,13 +30,11 @@ const Preview: React.FC<{
     observer.observe(stage);
     return () => observer.disconnect();
   }, []);
-  const stageHeight = expanded ? 180 : 120;
   const width = Math.max(1, htmlPreview.size.width);
   const height = Math.max(1, htmlPreview.size.height);
-  const scale = Math.min(
-    Math.min(availableWidth, expanded ? 320 : 240) / width,
-    stageHeight / height,
-  );
+  const scale = expanded
+    ? availableWidth / width
+    : Math.min(availableWidth / width, 240 / width, 120 / height);
 
   return (
     <div className="flex flex-col w-full bg-card rounded-lg border border-border">
@@ -44,7 +42,7 @@ const Preview: React.FC<{
       <div className="flex justify-between items-center px-3 py-2 border-b border-border">
         <h3 className="text-sm font-medium text-muted-foreground flex items-center gap-2">
           <MonitorSmartphone size={16} />
-          Preview
+          Design reference
         </h3>
         <div className="flex items-center gap-1">
           <Button
@@ -74,11 +72,10 @@ const Preview: React.FC<{
 
       <div
         ref={stageRef}
-        className="grid place-items-center bg-muted/50 p-3"
-        style={{ minHeight: stageHeight + 24 }}
+        className="grid min-h-36 max-h-[70vh] justify-items-center overflow-auto bg-muted/50 p-3"
       >
         <div
-          className="relative overflow-hidden rounded-sm ring-1 ring-border"
+          className="relative my-auto overflow-hidden rounded-sm ring-1 ring-border"
           style={{
             width: width * scale,
             height: height * scale,
@@ -86,7 +83,7 @@ const Preview: React.FC<{
           }}
         >
           <iframe
-            title="Generated design preview"
+            title="Design reference rendered in HTML"
             sandbox=""
             tabIndex={-1}
             className="pointer-events-none absolute top-0 left-0 block origin-top-left border-0"

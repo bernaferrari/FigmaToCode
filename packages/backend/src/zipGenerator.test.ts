@@ -75,6 +75,51 @@ describe("generated project archives", () => {
     expect(manifest(grid)).toContain("  flutter_layout_grid: ^2.0.8");
     expect(manifest("void main() {}")).not.toContain("flutter_layout_grid");
   });
+  it("declares the standalone Material package and SDK requirements in Flutter projects", () => {
+    const project = unzipProject(
+      generateProjectZip(
+        "import 'package:material_ui/material_ui.dart';",
+        "Flutter",
+        [],
+        "flutter",
+        "sample",
+      ),
+    );
+    expect(project.text("pubspec.yaml")).toContain('  sdk: "^3.13.0"');
+    expect(project.text("pubspec.yaml")).toContain('  flutter: ">=3.47.0"');
+    expect(project.text("pubspec.yaml")).toContain("  material_ui: ^1.12.0");
+    expect(project.text("README.md")).toContain("Flutter 3.47.0 or later");
+  });
+  it.each([
+    ["Flutter", "app_flutter"],
+    ["Flutter Test", "app_flutter_test"],
+    ["Material UI", "app_material_ui"],
+    ["Flutter Layout Grid", "app_flutter_layout_grid"],
+    ["Class", "app_class"],
+    ["Collection", "app_collection"],
+    ["123 Panel", "app_123_panel"],
+    ["Home Screen", "home_screen"],
+  ])(
+    "uses a buildable Flutter package name for a layer named %s",
+    (name, expectedName) => {
+      const project = unzipProject(
+        generateProjectZip(
+          "import 'package:material_ui/material_ui.dart';",
+          "Flutter",
+          [],
+          "flutter",
+          name,
+        ),
+      );
+      expect(
+        project.text("pubspec.yaml").startsWith("name: " + expectedName + "\n"),
+      ).toBe(true);
+      expect(project.text("README.md")).toContain(
+        "--project-name " + expectedName + " .",
+      );
+    },
+  );
+
   it("creates a self-contained HTML project", () => {
     const project = unzipProject(
       generateProjectZip(

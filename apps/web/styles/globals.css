@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import "tailwindcss/index.css";
 
 @source '../../../packages/plugin-ui/**/*.{js,ts,jsx,tsx}';
 

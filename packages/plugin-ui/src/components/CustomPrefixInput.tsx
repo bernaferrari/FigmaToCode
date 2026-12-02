@@ -37,7 +37,7 @@ const FormField = React.memo(
     min,
     max,
     suffix,
-    disallowedPattern = /\s/,
+    disallowedPattern,
     disallowedMessage = "Input cannot contain spaces",
     showPreview = false,
     previewExamples = ["flex"],

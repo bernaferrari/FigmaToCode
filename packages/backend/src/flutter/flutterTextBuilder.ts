@@ -6,17 +6,17 @@ import {
 } from "./../common/numToAutoFixed";
 import { dartString } from "../common/stringLiterals";
 import { flutterSize } from "./builderImpl/flutterSize";
+import { flutterShadow } from "./builderImpl/flutterShadow";
 import { FlutterDefaultBuilder } from "./flutterDefaultBuilder";
 import { flutterColorFromDirectFills } from "./builderImpl/flutterColor";
 import {
   commonLetterSpacing,
   textRunLineHeight,
   textLineLimit,
+  textUsesEllipsis,
 } from "../common/commonTextHeightSpacing";
 
 export class FlutterTextBuilder extends FlutterDefaultBuilder {
-  node?: NormalizedNode<"TEXT">;
-
   constructor(optChild: string = "") {
     super(optChild);
   }
@@ -26,7 +26,6 @@ export class FlutterTextBuilder extends FlutterDefaultBuilder {
   }
 
   createText(node: NormalizedNode<"TEXT">): this {
-    this.node = node;
     let alignHorizontal =
       node.textAlignHorizontal?.toString()?.toLowerCase() ?? "left";
     alignHorizontal =
@@ -35,7 +34,7 @@ export class FlutterTextBuilder extends FlutterDefaultBuilder {
     const limit = textLineLimit(node);
     const basicTextStyle = {
       maxLines: limit ?? "",
-      overflow: limit ? "TextOverflow.ellipsis" : "",
+      overflow: textUsesEllipsis(node) ? "TextOverflow.ellipsis" : "",
       textAlign:
         alignHorizontal !== "left" ? `TextAlign.${alignHorizontal}` : "",
     };
@@ -76,6 +75,7 @@ export class FlutterTextBuilder extends FlutterDefaultBuilder {
       return [];
     }
 
+    const shadows = flutterShadow(node, "text");
     return segments.map((segment) => {
       const color = flutterColorFromDirectFills(segment.fills);
 
@@ -112,6 +112,7 @@ export class FlutterTextBuilder extends FlutterDefaultBuilder {
             ? String(Number((lineHeight / segment.fontSize).toFixed(5)))
             : "",
         letterSpacing: letterSpacing || "0",
+        shadows,
       };
 
       if (
@@ -122,12 +123,6 @@ export class FlutterTextBuilder extends FlutterDefaultBuilder {
         (segment.openTypeFeatures as unknown as { SUPS: boolean }).SUPS === true
       ) {
         styleProperties.fontFeatures = `[FontFeature.enable("sups")]`;
-      }
-
-      // Add text-shadow if a drop shadow is applied
-      const shadow = this.textShadow();
-      if (shadow) {
-        styleProperties.shadows = shadow;
       }
 
       const style = generateWidgetCode("TextStyle", styleProperties);
@@ -214,35 +209,4 @@ export class FlutterTextBuilder extends FlutterDefaultBuilder {
     }
     return "";
   };
-
-  /**
-   * New method to handle text shadow.
-   * Checks if a drop shadow effect is applied to the node and
-   * returns Flutter code for the TextStyle "shadows" property.
-   */
-  textShadow(): string {
-    if (this.node && this.node.effects) {
-      const effects = this.node.effects;
-      const dropShadow = effects.find(
-        (effect) => effect.type === "DROP_SHADOW" && effect.visible !== false,
-      );
-      if (dropShadow) {
-        const ds = dropShadow as DropShadowEffect;
-        const offsetX = Math.round(ds.offset.x);
-        const offsetY = Math.round(ds.offset.y);
-        const blurRadius = Math.round(ds.radius);
-        const r = Math.round(ds.color.r * 255);
-        const g = Math.round(ds.color.g * 255);
-        const b = Math.round(ds.color.b * 255);
-        const hex = ((1 << 24) + (r << 16) + (g << 8) + b)
-          .toString(16)
-          .slice(1)
-          .toUpperCase();
-        return `[Shadow(offset: Offset(${offsetX}, ${offsetY}), blurRadius: ${blurRadius}, color: Color(0xFF${hex}).withOpacity(${ds.color.a.toFixed(
-          2,
-        )}))]`;
-      }
-    }
-    return "";
-  }
 }

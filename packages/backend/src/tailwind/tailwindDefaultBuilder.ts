@@ -214,21 +214,7 @@ export class TailwindDefaultBuilder<T extends NormalizedNode = NormalizedNode> {
       node,
     );
 
-    if (node.type === "TEXT") {
-      switch (node.textAutoResize) {
-        case "WIDTH_AND_HEIGHT":
-          break;
-        case "HEIGHT":
-          this.addAttributes(width);
-          break;
-        case "NONE":
-        case "TRUNCATE":
-          this.addAttributes(width, height);
-          break;
-      }
-    } else {
-      this.addAttributes(width, height);
-    }
+    this.addAttributes(width, height);
 
     // Add any min/max constraints
     if (constraints) {

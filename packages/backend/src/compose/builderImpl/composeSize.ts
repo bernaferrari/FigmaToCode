@@ -2,7 +2,10 @@ import type { NormalizedNode } from "../../normalizedNode";
 import { numberToFixedString } from "../../common/numToAutoFixed";
 
 export const composeSize = (node: NormalizedNode): string | null => {
-  const modifiers: string[] = [];
+  const modifiers = [
+    sizeBounds("width", node.minWidth, node.maxWidth),
+    sizeBounds("height", node.minHeight, node.maxHeight),
+  ].filter(Boolean);
 
   if ("width" in node && "height" in node) {
     const width = numberToFixedString(node.width);
@@ -57,3 +60,17 @@ export const composeSize = (node: NormalizedNode): string | null => {
 
   return modifiers.length > 0 ? modifiers.join(".") : null;
 };
+
+// Apply explicit bounds before fixed sizes or fill modifiers so those modifiers
+// measure against the constrained range.
+function sizeBounds(
+  axis: "width" | "height",
+  min: number | null | undefined,
+  max: number | null | undefined,
+): string {
+  const args = [
+    min == null ? "" : `min = ${numberToFixedString(min)}.dp`,
+    max == null ? "" : `max = ${numberToFixedString(max)}.dp`,
+  ].filter(Boolean);
+  return args.length ? `${axis}In(${args.join(", ")})` : "";
+}

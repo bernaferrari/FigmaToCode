@@ -120,9 +120,13 @@ describe("generated framework syntax", () => {
     }
   });
 
-  it.each(["stateless", "fullApp"] as const)(
-    "keeps the generated %s class distinct from Flutter's Container",
-    async (flutterGenerationMode) => {
+  it.each([
+    ["snippet", "// Requires material_ui: ^1.12.0\n// "],
+    ["stateless", ""],
+    ["fullApp", ""],
+  ] as const)(
+    "uses the standalone Material package in %s mode",
+    async (flutterGenerationMode, prefix) => {
       const code = await convertToCode(
         await selection("SECTION", "Container"),
         {
@@ -132,10 +136,27 @@ describe("generated framework syntax", () => {
         },
       );
       expect(code).toContain(
-        "class ContainerFigmaView extends StatelessWidget",
+        `${prefix}import 'package:material_ui/material_ui.dart';`,
       );
+      expect(code).not.toContain("package:flutter/material.dart");
+      expect(
+        code.includes("class ContainerFigmaView extends StatelessWidget"),
+      ).toBe(flutterGenerationMode !== "snippet");
     },
   );
+
+  it("wraps multiple Flutter snippet roots in one widget", async () => {
+    const first = await selection("FRAME", "First");
+    const second = await selection("FRAME", "Second");
+    const code = await convertToCode([...first, ...second], {
+      ...settings,
+      framework: "Flutter",
+      flutterGenerationMode: "snippet",
+    });
+    expect(code).toMatch(/^Column\(\n  mainAxisSize: MainAxisSize.min,/m);
+    expect(code.match(/child: Stack\(/g)).toHaveLength(2);
+    expect(code.trimEnd().endsWith(")")).toBe(true);
+  });
 
   it("keeps SwiftUI struct exports usable for framework type names and empty selections", async () => {
     const options = {

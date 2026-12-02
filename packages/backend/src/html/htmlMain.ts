@@ -271,14 +271,14 @@ const htmlText = (
   if (first && !styleOnContainer) layoutBuilder.paragraphFont(first);
   let content = styledHtml
     .map((segment) => {
-      const { tag, text, style, className, componentName } = segment;
+      const { tag, text, styles, className, componentName } = segment;
       if (styleOnContainer) {
-        layoutBuilder.addStyles(style);
+        layoutBuilder.addStyles(...styles);
         return text;
       }
       const element = componentName ?? tag;
       const attributes = inline
-        ? formatStyleAttribute([style], layoutBuilder.isJSX)
+        ? formatStyleAttribute(styles, layoutBuilder.isJSX)
         : className && !componentName
           ? ` class="${className}"`
           : "";
@@ -422,10 +422,7 @@ const htmlLine = (
 
 const formatTextStyles = (settings: HtmlRenderContext) => {
   const result = settings.segments
-    .map(
-      (style) =>
-        `// ${style.text}\n${style.style.split(settings.htmlGenerationMode === "jsx" ? "," : ";").join(";\n")}`,
-    )
+    .map(({ text, styles }) => `// ${text}\n${styles.join(";\n")}`)
     .join("\n---\n");
 
   if (!result) {

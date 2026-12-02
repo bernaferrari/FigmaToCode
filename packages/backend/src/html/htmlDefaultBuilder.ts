@@ -378,21 +378,7 @@ export class HtmlDefaultBuilder<T extends NormalizedNode = NormalizedNode> {
       settings.preview,
     );
 
-    if (node.type === "TEXT") {
-      switch (node.textAutoResize) {
-        case "WIDTH_AND_HEIGHT":
-          break;
-        case "HEIGHT":
-          this.addStyles(width);
-          break;
-        case "NONE":
-        case "TRUNCATE":
-          this.addStyles(width, height);
-          break;
-      }
-    } else {
-      this.addStyles(width, height);
-    }
+    this.addStyles(width, height);
 
     // Add constraints as separate styles
     if (constraints.length > 0) {

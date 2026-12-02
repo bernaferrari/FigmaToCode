@@ -15,7 +15,7 @@ export interface HtmlRenderContext extends PluginSettings {
   cssCollection: CSSCollection;
   classNameCounters: Map<string, number>;
   componentNameCounters: Map<string, number>;
-  segments: { style: string; text: string }[];
+  segments: { styles: string[]; text: string }[];
 }
 
 // Generate a class name - prefer direct uniqueId, but fall back to counter-based if needed
@@ -107,8 +107,12 @@ export function generateStyledComponents(cssCollection: CSSCollection): string {
       // Determine base HTML element - defaults to div
       const baseElement = element || (nodeType === "TEXT" ? "p" : "div");
 
+      // Preserve CSS escapes and literal template characters through JS parsing.
+      const css = styles
+        .join(";\n  ")
+        .replace(/[\\`]|\$\{/g, (value) => "\\" + value);
       const styledComponent = `const ${componentName} = styled.${baseElement}\`
-  ${styles.join(";\n  ")}${styles.length ? ";" : ""}
+  ${css};
 \`;`;
 
       components.push(styledComponent);

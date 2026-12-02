@@ -98,6 +98,108 @@ describe("selection to generated code", () => {
     expect(swift).toContain("Text(" + JSON.stringify(text) + ")");
   });
 
+  it("keeps punctuation inside web font families and color declarations", async () => {
+    vi.stubGlobal("figma", { mixed: Symbol() });
+    const text = caption("Ticket");
+    const family = "Studio`s; Alternate, Serif";
+    const nodes = await nodesToJSON(
+      asSelection({
+        ...text,
+        getStyledTextSegments: () =>
+          text.getStyledTextSegments().map((run) => ({
+            ...run,
+            fontName: { family, style: "Regular" },
+            fills: [{ ...solid, opacity: 0.5 }],
+          })),
+      }),
+      settings,
+    );
+    for (const htmlGenerationMode of ["svelte", "styled-components"] as const) {
+      const { code, textStyles } = await renderSelection(nodes, {
+        ...settings,
+        htmlGenerationMode,
+      });
+      const generatedFamily =
+        htmlGenerationMode === "styled-components"
+          ? family.replace("`", "\\`")
+          : family;
+      expect(code).toContain('font-family: "' + generatedFamily + '";');
+      expect(code).toContain("color: rgba(0, 0, 0, 0.50);");
+      expect(textStyles.split("\n")).toContain(
+        'font-family: "' + family + '";',
+      );
+    }
+    const { code, textStyles } = await renderSelection(nodes, {
+      ...settings,
+      htmlGenerationMode: "jsx",
+    });
+    expect(code).toContain(`fontFamily: ${JSON.stringify('"' + family + '"')}`);
+    expect(textStyles.split("\n")).toContain('color: "rgba(0, 0, 0, 0.50)";');
+  });
+
+  it("keeps Fill sizing on auto-resizing text and absolute layers in web exports", async () => {
+    vi.stubGlobal("figma", { mixed: Symbol() });
+    const label = caption("Flexible");
+    const { document: textDoc } = await label.exportAsync();
+    const text = {
+      ...textDoc,
+      layoutSizingHorizontal: "FILL",
+      layoutSizingVertical: "FILL",
+      style: { ...textDoc.style, textAutoResize: "WIDTH_AND_HEIGHT" },
+    };
+    const overlay = {
+      type: "RECTANGLE",
+      id: "overlay",
+      name: "Overlay",
+      fills: [solid],
+      absoluteBoundingBox: { ...box, x: box.x + 5 },
+      layoutPositioning: "ABSOLUTE",
+      layoutSizingHorizontal: "FILL",
+      layoutSizingVertical: "FILL",
+    };
+    const parent = {
+      type: "FRAME",
+      id: "flow",
+      name: "Flow",
+      absoluteBoundingBox: box,
+      layoutMode: "HORIZONTAL",
+      children: [text, overlay],
+    };
+    const nodes = await nodesToJSON(
+      asSelection({
+        ...liveLayer(parent),
+        children: [
+          {
+            ...liveLayer(text),
+            getStyledTextSegments: label.getStyledTextSegments,
+          },
+          liveLayer(overlay),
+        ],
+      }),
+      settings,
+    );
+    const html = await convertToCode(nodes, {
+      ...settings,
+      showLayerNames: true,
+    });
+    expect(html).toMatch(
+      /data-layer="Caption"[^>]*flex: 1 1 0; align-self: stretch/,
+    );
+    expect(html).toMatch(
+      /data-layer="Overlay"[^>]*width: 100%; height: 100%;[^>]*position: absolute/,
+    );
+    const tailwind = await convertToCode(nodes, {
+      ...settings,
+      framework: "Tailwind",
+      showLayerNames: true,
+      useTailwind4: false,
+    });
+    expect(tailwind).toMatch(/data-layer="Caption"[^>]*flex-1 self-stretch/);
+    expect(tailwind).toMatch(
+      /data-layer="Overlay"[^>]*w-full h-full[^>]*absolute/,
+    );
+  });
+
   it.each([true, false])(
     "prefixes Tailwind utilities across single- and multi-segment JSX with v4=%s",
     async (useTailwind4) => {
@@ -720,6 +822,79 @@ it("preserves ellipse shape, stroke width and signed shadow offsets in native ex
   expect(dart).toMatch(/\),\s*BoxShadow\(/);
 });
 
+it("preserves every visible Flutter text shadow with fractional geometry", async () => {
+  const label = caption("Depth");
+  const { document } = await label.exportAsync();
+  const red = {
+    type: "DROP_SHADOW",
+    color: { r: 1, g: 0, b: 0, a: 0.5 },
+    offset: { x: -1.5, y: 2.25 },
+    radius: 3.75,
+    spread: 4,
+    visible: true,
+  };
+  const blue = {
+    ...red,
+    color: { r: 0, g: 0, b: 1, a: 1 },
+    offset: { x: 4.5, y: -2.75 },
+    radius: 7.25,
+  };
+  const nodes = await nodesToJSON(
+    asSelection({
+      ...label,
+      exportAsync: async () => ({
+        document: {
+          ...document,
+          effects: [red, { ...red, visible: false }, blue],
+        },
+      }),
+    }),
+    settings,
+  );
+  const dart = await convertToCode(nodes, {
+    ...settings,
+    framework: "Flutter",
+  });
+  expect(dart.match(/\bShadow\(/g)).toHaveLength(2);
+  expect(dart).toMatch(
+    /0x80FF0000[\s\S]*blurRadius: 3.75[\s\S]*Offset\(-1.50, 2.25\)/,
+  );
+  expect(dart).toMatch(
+    /0xFF0000FF[\s\S]*blurRadius: 7.25[\s\S]*Offset\(4.50, -2.75\)/,
+  );
+  expect(dart).not.toMatch(/withOpacity|spreadRadius/);
+});
+
+it.each([
+  ["NONE", "ENDING", null, true],
+  ["TRUNCATE", undefined, null, true],
+  ["TRUNCATE", "DISABLED", 3, false],
+] as const)(
+  "exports Flutter ellipsis from %s/%s without inventing a line limit",
+  async (textAutoResize, textTruncation, maxLines, ellipsis) => {
+    const label = caption("A long caption");
+    const { document } = await label.exportAsync();
+    const nodes = await nodesToJSON(
+      asSelection({
+        ...label,
+        exportAsync: async () => ({
+          document: {
+            ...document,
+            style: { ...style, textAutoResize, textTruncation, maxLines },
+          },
+        }),
+      }),
+      settings,
+    );
+    const dart = await convertToCode(nodes, {
+      ...settings,
+      framework: "Flutter",
+    });
+    expect(dart.includes("overflow: TextOverflow.ellipsis")).toBe(ellipsis);
+    expect(dart).not.toContain("maxLines:");
+  },
+);
+
 it("emits valid native font weights between the named weights", async () => {
   const text = caption("Medium");
   const nodes = await nodesToJSON(
@@ -736,6 +911,100 @@ it("emits valid native font weights between the named weights", async () => {
   expect(
     await convertToCode(nodes, { ...settings, framework: "SwiftUI" }),
   ).toContain(".weight(.medium)");
+});
+
+it("preserves Compose inline typography and casing in one text layout", async () => {
+  const text = caption("save $5 TODAY");
+  const nodes = await nodesToJSON(
+    asSelection({
+      ...text,
+      getStyledTextSegments: () => [
+        {
+          ...style,
+          characters: "save $5",
+          start: 0,
+          end: 7,
+          textCase: "UPPER",
+          fontWeight: 700,
+          textDecoration: "UNDERLINE",
+        },
+        {
+          ...style,
+          characters: " TODAY",
+          start: 7,
+          end: 13,
+          textCase: "LOWER",
+          fontName: { family: "Inter", style: "Italic" },
+          fontSize: 12,
+          letterSpacing: { unit: "PIXELS", value: 1.5 },
+          fills: [{ ...solid, color: { r: 1, g: 0, b: 0 } }],
+        },
+      ],
+    }),
+    settings,
+  );
+  const code = await convertToCode(nodes, {
+    ...settings,
+    framework: "Compose",
+    composeGenerationMode: "screen",
+  });
+  expect(code).toContain("\nimport androidx.compose.ui.text.withStyle\n");
+  expect(code.match(/\bText\(/g)).toHaveLength(1);
+  expect(code).toContain("text = buildAnnotatedString {");
+  expect(code).toMatch(
+    /withStyle\(SpanStyle\([\s\S]*FontWeight.Bold[\s\S]*TextDecoration.Underline[\s\S]*append\("SAVE \\\$5"\)/,
+  );
+  expect(code).toMatch(
+    /withStyle\(SpanStyle\([\s\S]*fontSize = 12.sp[\s\S]*FontStyle.Italic[\s\S]*Color\(0xFFFF0000\)[\s\S]*letterSpacing = 1.50.sp[\s\S]*append\(" today"\)/,
+  );
+});
+
+it("passes Compose size limits to hugging frames and capped weighted children", async () => {
+  const children = [
+    {
+      id: "capped",
+      name: "Capped",
+      type: "RECTANGLE",
+      fills: [solid],
+      absoluteBoundingBox: box,
+      layoutSizingHorizontal: "FILL",
+      minWidth: 20,
+      maxWidth: 48,
+    },
+    {
+      id: "uncapped",
+      name: "Uncapped",
+      type: "RECTANGLE",
+      fills: [solid],
+      absoluteBoundingBox: box,
+      layoutSizingHorizontal: "FILL",
+    },
+  ];
+  const doc = {
+    id: "row",
+    name: "Bounded",
+    type: "FRAME",
+    absoluteBoundingBox: box,
+    layoutMode: "HORIZONTAL",
+    layoutSizingVertical: "HUG",
+    minHeight: 50,
+    maxHeight: 64,
+    children,
+  };
+  const nodes = await nodesToJSON(
+    asSelection({ ...liveLayer(doc), children: children.map(liveLayer) }),
+    settings,
+  );
+  const code = await convertToCode(nodes, {
+    ...settings,
+    framework: "Compose",
+  });
+  expect(code).toContain(
+    "Modifier.heightIn(min = 50.dp, max = 64.dp).width(120.dp)",
+  );
+  expect(code).toContain("Modifier.weight(1f, fill = false)");
+  expect(code).toContain("widthIn(min = 20.dp, max = 48.dp).fillMaxWidth()");
+  expect(code).toContain("Modifier.weight(1f)");
 });
 
 it("keeps bottom-aligned mixed text inline and clamps the paragraph once", async () => {

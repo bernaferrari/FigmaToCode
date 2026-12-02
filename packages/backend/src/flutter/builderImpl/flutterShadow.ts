@@ -6,18 +6,22 @@ import {
 } from "../../common/numToAutoFixed";
 import { indentStringFlutter } from "../../common/indentString";
 
-export const flutterShadow = (node: NormalizedNode): string => {
+export const flutterShadow = (
+  node: NormalizedNode,
+  target: "box" | "text" = "box",
+): string => {
   const shadows = node.effects
     .filter(
       (effect): effect is DropShadowEffect =>
         effect.type === "DROP_SHADOW" && effect.visible !== false,
     )
     .map((effect) =>
-      generateWidgetCode("BoxShadow", {
+      generateWidgetCode(target === "box" ? "BoxShadow" : "Shadow", {
         color: `Color(0x${rgbTo8hex(effect.color, effect.color.a).toUpperCase()})`,
         blurRadius: numberToFixedString(effect.radius),
         offset: `Offset(${numberToFixedString(effect.offset.x)}, ${numberToFixedString(effect.offset.y)})`,
-        spreadRadius: numberToFixedString(effect.spread ?? 0),
+        spreadRadius:
+          target === "box" ? numberToFixedString(effect.spread ?? 0) : "",
       }),
     );
   return shadows.length

@@ -3,7 +3,7 @@ import type { NormalizedNode, NormalizedTextSegment } from "../normalizedNode";
 import { textNeedsPreservedSpaces, webTextTag } from "../common/webText";
 import { encode } from "html-entities";
 import {
-  formatMultipleJSX,
+  formatMultipleJSXArray,
   formatWithJSX,
   escapeJSXText,
 } from "../common/parseJSX";
@@ -13,17 +13,13 @@ import {
   commonLetterSpacing,
   textRunLineHeight,
 } from "../common/commonTextHeightSpacing";
-import {
-  generateUniqueClassName,
-  stylesToCSS,
-  getComponentName,
-} from "./htmlStyles";
+import { generateUniqueClassName, getComponentName } from "./htmlStyles";
 
 export class HtmlTextBuilder extends HtmlDefaultBuilder<
   NormalizedNode<"TEXT">
 > {
   getTextSegments(node: NormalizedNode<"TEXT">): {
-    style: string;
+    styles: string[];
     text: string;
     tag: string;
     className?: string;
@@ -47,11 +43,11 @@ export class HtmlTextBuilder extends HtmlDefaultBuilder<
         additionalStyles["text-shadow"] = textShadowStyle;
       }
 
-      const styleAttributes = formatMultipleJSX(
+      const styles = formatMultipleJSXArray(
         {
-          color: htmlColorFromFills(segment.fills as any),
+          color: htmlColorFromFills(segment.fills),
           "font-size": segment.fontSize,
-          "font-family": segment.fontName.family,
+          "font-family": cssFontFamily(segment.fontName.family),
           "font-style": this.getFontStyle(segment.fontName.style),
           "font-weight": `${segment.fontWeight}`,
           "text-decoration": this.textDecoration(segment.textDecoration),
@@ -80,13 +76,13 @@ export class HtmlTextBuilder extends HtmlDefaultBuilder<
               .join("<br/>")
           : chars.split("\n").join("<br/>");
       const tag = webTextTag(segment.openTypeFeatures);
-      const result = { style: styleAttributes, text, tag };
+      const result = { styles, text, tag };
 
       // Add class name and component name for Svelte or styled-components modes
       const mode = this.settings.htmlGenerationMode;
       if (
         (mode === "svelte" || mode === "styled-components") &&
-        styleAttributes
+        styles.length
       ) {
         // Use the pre-assigned uniqueId from the segment if available,
         // or generate one if not (as a fallback)
@@ -99,15 +95,6 @@ export class HtmlTextBuilder extends HtmlDefaultBuilder<
           segmentName,
         );
 
-        // Convert styles to CSS format
-        const cssStyles = stylesToCSS(
-          styleAttributes
-            .split(this.isJSX ? "," : ";")
-            .map((style) => style.trim())
-            .filter((style) => style),
-          this.isJSX,
-        );
-
         const componentName = getComponentName(
           this.settings.componentNameCounters,
           segmentName,
@@ -117,7 +104,7 @@ export class HtmlTextBuilder extends HtmlDefaultBuilder<
 
         // Store in cssCollection with consistent metadata
         this.settings.cssCollection[className] = {
-          styles: cssStyles,
+          styles,
           nodeType: "TEXT",
           element: tag,
           componentName: componentName,
@@ -192,7 +179,11 @@ export class HtmlTextBuilder extends HtmlDefaultBuilder<
 
   paragraphFont(segment: NormalizedTextSegment): void {
     this.addStyles(
-      formatWithJSX("font-family", this.isJSX, segment.fontName.family),
+      formatWithJSX(
+        "font-family",
+        this.isJSX,
+        cssFontFamily(segment.fontName.family),
+      ),
       formatWithJSX("font-size", this.isJSX, segment.fontSize),
       formatWithJSX("line-height", this.isJSX, this.lineHeight(segment)),
     );
@@ -297,4 +288,16 @@ export class HtmlTextBuilder extends HtmlDefaultBuilder<
     }
     return "";
   }
+}
+
+// A Figma font family is one name, even if it contains CSS separators.
+function cssFontFamily(family: string): string {
+  const escaped = Array.from(family, (char) => {
+    if (char === '"' || char === "\\") return "\\" + char;
+    const code = char.charCodeAt(0);
+    if (code < 32 || code === 127 || char === "<")
+      return `\\${code.toString(16)} `;
+    return char;
+  }).join("");
+  return `"${escaped}"`;
 }
