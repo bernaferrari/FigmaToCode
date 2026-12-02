@@ -5,12 +5,17 @@ import { composePaint } from "./builderImpl/composeColor";
 import { composeSize } from "./builderImpl/composeSize";
 
 export function composeLine(node: NormalizedNode<"LINE">): string {
-  const size = [composeSize(node), "height(0.dp)"].filter(Boolean).join(".");
+  const modifier = [
+    "Modifier",
+    composeSize({ ...node, height: 0, layoutSizingVertical: "FIXED" }),
+  ]
+    .filter(Boolean)
+    .join(".");
   const stroke = retrieveTopFill(node.strokes);
   const paint = stroke && composePaint(stroke);
   const weight = node.strokeWeight;
-  if (!paint || typeof weight !== "number" || weight <= 0)
-    return `Spacer(modifier = Modifier.${size})`;
+  if (!stroke || !paint || typeof weight !== "number" || weight <= 0)
+    return `Spacer(modifier = ${modifier})`;
 
   const args = [
     `${stroke.type === "SOLID" ? "color" : "brush"} = ${paint}`,
@@ -30,7 +35,7 @@ export function composeLine(node: NormalizedNode<"LINE">): string {
       `pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(${intervals}))`,
     );
   }
-  return `Spacer(modifier = Modifier.${size}.drawBehind {
+  return `Spacer(modifier = ${modifier}.drawBehind {
     drawLine(
         ${args.join(",\n        ")}
     )

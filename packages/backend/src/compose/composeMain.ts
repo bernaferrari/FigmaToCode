@@ -239,7 +239,7 @@ function composeNode(context: RenderContext, node: NormalizedNode): string {
 }
 
 function composeContainer(node: NormalizedNode, children: string): string {
-  if ((node.width <= 0 || node.height <= 0) && !children)
+  if ((node.width < 0 || node.height < 0) && !children)
     return "// Invalid node dimensions";
   let modifier = composeContainerModifier(node);
   // Empty auto-layout frames are normalized as rectangles and can still hug their padding.

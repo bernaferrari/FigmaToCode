@@ -1306,6 +1306,67 @@ it("reports zero preview bounds for an empty selection", async () => {
   });
 });
 
+it("preserves a zero-height frame as the origin of its overhanging children", async () => {
+  const children = [
+    {
+      id: "badge",
+      name: "Badge",
+      type: "RECTANGLE",
+      absoluteBoundingBox: {
+        x: box.x + 7,
+        y: box.y - 5,
+        width: 24,
+        height: 16,
+      },
+      fills: [solid],
+    },
+    {
+      id: "zero",
+      name: "Zero Width",
+      type: "RECTANGLE",
+      absoluteBoundingBox: { x: box.x, y: box.y, width: 0, height: 12 },
+    },
+  ];
+  const frame = {
+    ...liveLayer({
+      id: "anchor",
+      name: "Anchor",
+      type: "FRAME",
+      layoutMode: "NONE",
+      absoluteBoundingBox: { ...box, height: 0 },
+      children,
+    }),
+    children: children.map(liveLayer),
+  };
+  const nodes = await nodesToJSON(asSelection(frame), settings);
+  const html = await convertToCode(nodes, {
+    ...settings,
+    showLayerNames: true,
+  });
+  expect(html).toMatch(
+    /data-layer="Anchor"[^>]*height: 0px[^>]*position: relative/,
+  );
+  expect(html).toMatch(
+    /data-layer="Badge"[^>]*left: 7px; top: -5px; position: absolute/,
+  );
+  const styled = await convertToCode(nodes, {
+    ...settings,
+    htmlGenerationMode: "styled-components",
+  });
+  expect(styled).toMatch(
+    /<StyledAnchor[^>]*>[\s\S]*<StyledBadge[\s\S]*<StyledZeroWidth[\s\S]*<\/StyledAnchor>/,
+  );
+  const compose = await convertToCode(nodes, {
+    ...settings,
+    framework: "Compose",
+  });
+  expect(compose).toContain("Modifier.width(120.dp).height(0.dp)");
+  expect(compose).toContain("absoluteOffset(x = 7.dp, y = -5.dp)");
+  expect(compose).toContain(
+    "Spacer(modifier = Modifier.width(0.dp).height(12.dp))",
+  );
+});
+
 it("centers one painted stroke on a zero-height line", async () => {
   const layer = liveLayer({
     id: "rule",
@@ -1336,6 +1397,49 @@ it("centers one painted stroke on a zero-height line", async () => {
   );
   expect(swift).toContain(
     ".stroke(.black, style: StrokeStyle(lineWidth: 4, dash: [3, 2]))",
+  );
+  const compose = await convertToCode(nodes, {
+    ...settings,
+    framework: "Compose",
+  });
+  expect(compose).toContain("Modifier.width(120.dp).height(0.dp).drawBehind");
+  expect(compose.match(/drawLine\(/g)).toHaveLength(1);
+  expect(compose).toContain("strokeWidth = 4.dp.toPx()");
+  expect(compose).toContain(
+    "dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx()))",
+  );
+  const dart = await convertToCode(nodes, {
+    ...settings,
+    framework: "Flutter",
+  });
+  expect(dart).toMatch(/width: 120,\s+height: 0,/);
+  expect(dart).toMatch(/top: -2,\s+height: 4,\s+child: ColoredBox/);
+  expect(dart.match(/ColoredBox\(/g)).toHaveLength(1);
+  expect(dart).not.toContain("Border.all(");
+});
+
+it("keeps Compose line opacity on its stroke and normalizes odd dash lists", async () => {
+  const line = liveLayer({
+    id: "dashed",
+    type: "LINE",
+    name: "Dashed",
+    opacity: 0.5,
+    absoluteBoundingBox: { ...box, height: 0 },
+    strokes: [solid],
+    strokeWeight: 2,
+  });
+  const nodes = await nodesToJSON(
+    asSelection({ ...line, dashPattern: [3, 2, 1] }),
+    settings,
+  );
+  const compose = await convertToCode(nodes, {
+    ...settings,
+    framework: "Compose",
+  });
+  expect(compose).toContain("alpha = 0.5f");
+  expect(compose).not.toContain("Modifier.alpha(");
+  expect(compose).toContain(
+    "floatArrayOf(3.dp.toPx(), 2.dp.toPx(), 1.dp.toPx(), 3.dp.toPx(), 2.dp.toPx(), 1.dp.toPx())",
   );
 });
 
@@ -2169,6 +2273,87 @@ it("allocates ordinary SwiftUI stack space to fill layers after its fixed siblin
   expect(swift).toContain("minimum: 0, maximum: 35");
 });
 
+it("keeps hug-sized web grid items intrinsic with automatic alignment", async () => {
+  const tile = {
+    id: "tile",
+    name: "Tile",
+    type: "RECTANGLE",
+    absoluteBoundingBox: { ...box, width: 24, height: 16 },
+    fills: [solid],
+  };
+  const items = [
+    {
+      id: "hug",
+      name: "Hug",
+      type: "FRAME",
+      absoluteBoundingBox: tile.absoluteBoundingBox,
+      layoutMode: "HORIZONTAL",
+      layoutSizingHorizontal: "HUG",
+      layoutSizingVertical: "HUG",
+      children: [tile],
+    },
+    {
+      id: "fill",
+      name: "Fill",
+      type: "FRAME",
+      absoluteBoundingBox: { ...box, x: box.x + 80, width: 40 },
+      layoutMode: "HORIZONTAL",
+      layoutSizingHorizontal: "FILL",
+      layoutSizingVertical: "FILL",
+      children: [
+        {
+          ...tile,
+          id: "fill-tile",
+          absoluteBoundingBox: { ...tile.absoluteBoundingBox, x: box.x + 80 },
+        },
+      ],
+    },
+  ];
+  const frame = {
+    ...liveLayer({
+      id: "grid",
+      name: "Grid",
+      type: "FRAME",
+      layoutMode: "GRID",
+      absoluteBoundingBox: box,
+      children: items,
+    }),
+    gridColumnSizes: [
+      { type: "FIXED", value: 80 },
+      { type: "FLEX", value: 1 },
+    ],
+    gridRowSizes: [{ type: "FIXED", value: 40 }],
+    gridRowGap: 0,
+    gridColumnGap: 0,
+    children: items.map((item, gridColumnAnchorIndex) => ({
+      ...liveLayer(item),
+      children: item.children.map(liveLayer),
+      gridRowAnchorIndex: 0,
+      gridColumnAnchorIndex,
+      gridRowSpan: 1,
+      gridColumnSpan: 1,
+      gridChildHorizontalAlign: "AUTO",
+      gridChildVerticalAlign: "AUTO",
+    })),
+  };
+  const nodes = await nodesToJSON(asSelection(frame), settings);
+  const html = await convertToCode(nodes, {
+    ...settings,
+    showLayerNames: true,
+  });
+  expect(html).toMatch(
+    /data-layer="Hug"[^>]*justify-self: start; align-self: start/,
+  );
+  expect(html).toMatch(/data-layer="Fill"[^>]*width: 100%; height: 100%/);
+  const tailwind = await convertToCode(nodes, {
+    ...settings,
+    framework: "Tailwind",
+    tailwindGenerationMode: "html",
+  });
+  expect(tailwind).toContain("[justify-self:start] [align-self:start]");
+  expect(tailwind).toMatch(/(?:w-full h-full|size-full)/);
+});
+
 it.each([false, true])(
   "draws overlapping Flutter and Compose grid layers in order (reverse=%s)",
   async (itemReverseZIndex) => {
@@ -2176,8 +2361,11 @@ it.each([false, true])(
       id: String(i),
       name: "Layer" + i,
       type: "RECTANGLE",
-      absoluteBoundingBox: { ...box, width },
-      layoutPositioning: i % 2 === 0 ? "ABSOLUTE" : "AUTO",
+      absoluteBoundingBox:
+        i === 2
+          ? { ...box, width, x: box.x + 7, y: box.y + 5 }
+          : { ...box, width },
+      layoutPositioning: i === 0 || i === 4 ? "ABSOLUTE" : "AUTO",
     }));
     const root = {
       ...liveLayer({
@@ -2185,6 +2373,8 @@ it.each([false, true])(
         name: "Grid",
         type: "FRAME",
         layoutMode: "GRID",
+        paddingLeft: 4,
+        paddingTop: 2,
         itemReverseZIndex,
         children,
         absoluteBoundingBox: box,
@@ -2193,15 +2383,19 @@ it.each([false, true])(
       gridRowSizes: [{ type: "FIXED", value: 40 }],
       gridRowGap: 0,
       gridColumnGap: 0,
-      children: children.map((child) => ({
-        ...liveLayer(child),
-        gridRowAnchorIndex: 0,
-        gridColumnAnchorIndex: 0,
-        gridRowSpan: 1,
-        gridColumnSpan: 1,
-        gridChildHorizontalAlign: "MIN",
-        gridChildVerticalAlign: "MIN",
-      })),
+      children: children.map((child, index) =>
+        index === 2
+          ? liveLayer(child)
+          : {
+              ...liveLayer(child),
+              gridRowAnchorIndex: 0,
+              gridColumnAnchorIndex: 0,
+              gridRowSpan: 1,
+              gridColumnSpan: 1,
+              gridChildHorizontalAlign: "MIN",
+              gridChildVerticalAlign: "MIN",
+            },
+      ),
     };
     const dartOptions = { ...settings, framework: "Flutter" as const };
     const dart = await convertToCode(
@@ -2213,6 +2407,9 @@ it.each([false, true])(
         Number(m[1]),
       ),
     ).toEqual(itemReverseZIndex ? [60, 50, 40, 30, 20] : [20, 30, 40, 50, 60]);
+    expect(dart).toMatch(
+      /Positioned\(\s*left: 3,\s*top: 3,\s*child: (?:Container|SizedBox)\(\s*width: 40,/,
+    );
     const kotlinOptions = { ...settings, framework: "Compose" as const };
     const kotlin = await convertToCode(
       await nodesToJSON(asSelection(root), kotlinOptions),

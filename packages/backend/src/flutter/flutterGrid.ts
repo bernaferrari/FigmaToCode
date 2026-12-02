@@ -44,11 +44,13 @@ export function flutterGrid(
   for (const [index, child] of layers.entries()) {
     const cell = child.gridCell;
     if (!cell) {
-      const widget = render({
+      const overlay: NormalizedNode & { layoutPositioning: "ABSOLUTE" } = {
         ...child,
+        layoutPositioning: "ABSOLUTE",
         x: child.x - (node.paddingLeft ?? 0),
         y: child.y - (node.paddingTop ?? 0),
-      });
+      };
+      const widget = render(overlay);
       if (!widget) continue;
       if (index < firstCell) behind.push(widget);
       else if (index > lastCell) above.push(widget);

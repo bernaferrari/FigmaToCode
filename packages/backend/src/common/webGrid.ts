@@ -11,10 +11,11 @@ function trackList(tracks: GridTrackSize[]) {
 }
 
 const alignment = {
+  // Fill items already get explicit 100% sizing. CSS normal would also stretch Hug items.
+  AUTO: "start",
   MIN: "start",
   CENTER: "center",
   MAX: "end",
-  AUTO: "normal",
 };
 
 export function webGridStyles(node: NormalizedNode): Record<string, string> {

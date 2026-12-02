@@ -32,12 +32,12 @@ export const composeSize = (node: NormalizedNode): string | null => {
     ) {
       modifiers.push("fillMaxWidth()");
       if (flexColumns) modifiers.push(`width(${width}.dp)`);
-    } else if (!hugWidth && (node.width > 0 || flexColumns))
+    } else if (!hugWidth && (node.width >= 0 || flexColumns))
       modifiers.push(`width(${width}.dp)`);
     if (node.layoutSizingVertical === "FILL") {
       modifiers.push("fillMaxHeight()");
       if (flexRows) modifiers.push(`height(${height}.dp)`);
-    } else if (!hugHeight && (node.height > 0 || flexRows))
+    } else if (!hugHeight && (node.height >= 0 || flexRows))
       modifiers.push(`height(${height}.dp)`);
 
     // Handle special cases for size constraints

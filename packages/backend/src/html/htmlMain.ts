@@ -323,8 +323,8 @@ const htmlContainer = async (
   additionalStyles: string[] = [],
   settings: HtmlRenderContext,
 ): Promise<string> => {
-  // ignore the view when size is zero or less
-  if (node.width <= 0 || node.height <= 0) {
+  // A zero-size layer can still position children or occupy a layout slot.
+  if (node.width < 0 || node.height < 0) {
     return children;
   }
 
