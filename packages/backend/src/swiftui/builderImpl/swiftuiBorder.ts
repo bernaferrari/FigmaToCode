@@ -24,46 +24,43 @@ const swiftUIStroke = (node: NormalizedNode): number => {
   return Math.max(stroke.left, stroke.top, stroke.right, stroke.bottom);
 };
 
-/**
- * Generate border or an overlay with stroke.
- * In Flutter and Tailwind, setting the border sets for both fill and stroke. Not in SwiftUI.
- * This method, therefore, only serves for the stroke/border and not for roundness of the layer behind.
- * Also, it only works when there is a fill. When there isn't, [swiftuiShapeStroke] should be used.
- *
- * @param node with hopefully a fill object in [node.strokes].
- * @returns a string with overlay, when there node has a corner radius, or just border. If no color is found in node.strokes, return "".
- */
+/** Paint strokes in overlays so they do not change the layer’s measured size. */
 export const swiftuiBorder = (node: NormalizedNode): string[] | null => {
   if (!("strokes" in node) || !node.strokes || node.strokes.length === 0) {
     return null;
   }
 
   const width = swiftUIStroke(node);
-  const inset = strokeInset(node, width);
+  if (!width) return null;
 
-  if (!width) {
-    return null;
+  const dashes = ("dashPattern" in node && node.dashPattern) || [];
+  const strokeWidth = numberToFixedString(width);
+  const strokeStyle = dashes.some((length) => length > 0)
+    ? `style: StrokeStyle(lineWidth: ${strokeWidth}, dash: [${dashes.join(", ")}])`
+    : `lineWidth: ${strokeWidth}`;
+  return node.strokes.flatMap((stroke) => {
+    const color = swiftUISolidColor(stroke);
+    if (!color) return [];
+    const modifier: SwiftUIModifier = ["stroke", `${color}, ${strokeStyle}`];
+    if (node.type === "LINE") {
+      // A line measures zero points high. Paint its stroke once, centered on its axis.
+      return [
+        `GeometryReader { geometry in
+  Path { path in
+    path.move(to: .zero)
+    path.addLine(to: CGPoint(x: geometry.size.width, y: 0))
   }
-
-  return node.strokes
-    .map((stroke) => {
-      const strokeColor = swiftUISolidColor(stroke);
-
-      const strokeModifier: SwiftUIModifier = [
-        "stroke",
-        `${strokeColor}, lineWidth: ${numberToFixedString(width)}`,
+  .stroke(${color}, ${strokeStyle})
+}`,
       ];
-
-      if (strokeColor) {
-        return new SwiftUIElement(getViewType(node))
-          .addModifier(inset)
-          .addModifier(strokeModifier)
-          .toString();
-      }
-
-      return null;
-    })
-    .filter((d) => d !== null) as string[];
+    }
+    return [
+      new SwiftUIElement(getViewType(node))
+        .addModifier(strokeInset(node, width))
+        .addModifier(modifier)
+        .toString(),
+    ];
+  });
 };
 
 const getViewType = (node: NormalizedNode): string => {

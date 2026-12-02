@@ -144,13 +144,19 @@ export const flutterGradient = (fill: GradientPaint): string => {
  */
 const flutterLinearGradient = (fill: GradientPaint): string => {
   const [start, end] = fill.gradientHandlePositions;
-  const colors = fill.gradientStops
-    .map((d) => flutterColor(d.color, d.color.a, (d as any).variableColorName))
-    .join(", ");
+  const opacity = fill.opacity ?? 1;
+  const colors = fill.gradientStops.map((stop) =>
+    flutterColor(
+      stop.color,
+      stop.color.a * opacity,
+      (stop as any).variableColorName,
+    ),
+  );
   return generateWidgetCode("LinearGradient", {
-    begin: `Alignment(${start.x.toFixed(2)}, ${start.y.toFixed(2)})`,
-    end: `Alignment(${end.x.toFixed(2)}, ${end.y.toFixed(2)})`,
-    colors: `[${colors}]`,
+    begin: figmaToFlutterAlignment(start.x, start.y),
+    end: figmaToFlutterAlignment(end.x, end.y),
+    colors: `[${colors.join(", ")}]`,
+    stops: `[${fill.gradientStops.map((stop) => stop.position).join(", ")}]`,
   });
 };
 

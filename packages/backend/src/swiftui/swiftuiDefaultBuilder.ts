@@ -20,7 +20,7 @@ import {
 } from "../common/commonPosition";
 import { SwiftUIElement } from "./builderImpl/swiftuiParser";
 import { SwiftUIModifier } from "types";
-import { swiftuiSolidColor } from "./builderImpl/swiftuiColor";
+import { swiftuiBackground } from "./builderImpl/swiftuiColor";
 
 export class SwiftuiDefaultBuilder {
   element: SwiftUIElement;
@@ -111,7 +111,7 @@ export class SwiftuiDefaultBuilder {
 
   shapeBackground(node: NormalizedNode): this {
     if ("fills" in node) {
-      const background = swiftuiSolidColor(node, "fills");
+      const background = swiftuiBackground(node);
       if (background) {
         this.pushModifier([`background`, background]);
       }

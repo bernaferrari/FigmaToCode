@@ -95,7 +95,7 @@ describe("selection to generated code", () => {
       ...settings,
       framework: "SwiftUI",
     });
-    expect(swift).toContain("Text(" + JSON.stringify(text) + ")");
+    expect(swift).toContain("Text(verbatim: " + JSON.stringify(text) + ")");
   });
 
   it("keeps punctuation inside web font families and color declarations", async () => {
@@ -654,8 +654,8 @@ it("preserves styled runs, signed tracking and paragraph leading in native outpu
     framework: "SwiftUI",
     swiftUIGenerationMode: "preview",
   });
-  expect(swift).toContain('Text("quiet")');
-  expect(swift).toContain('Text(" morning")');
+  expect(swift).toContain('Text(verbatim: "quiet")');
+  expect(swift).toContain('Text(verbatim: " morning")');
   expect(swift).toContain(".weight(.bold)");
   expect(swift).toContain('Font.custom("Georgia"');
   expect(swift).toContain(".italic()");
@@ -1126,6 +1126,52 @@ it("keeps a wide ellipse and its inside stroke within the design bounds", async 
   ).toContain("rounded-[50%]");
 });
 
+it("keeps linear gradient handles, stop positions, and opacity in SwiftUI and Flutter", async () => {
+  const layer = liveLayer({
+    id: "gradient",
+    type: "RECTANGLE",
+    name: "Gradient tile",
+    absoluteBoundingBox: box,
+    fills: [
+      {
+        type: "GRADIENT_LINEAR",
+        opacity: 0.5,
+        gradientHandlePositions: [
+          { x: 0.25, y: 0.5 },
+          { x: 0.75, y: 1.1 },
+          { x: 0, y: 1 },
+        ],
+        gradientStops: [
+          { position: 0, color: { r: 1, g: 0, b: 0, a: 0.5 } },
+          { position: 0.2345, color: { r: 0, g: 1, b: 0, a: 1 } },
+          { position: 1, color: { r: 0, g: 0, b: 1, a: 1 } },
+        ],
+      },
+    ],
+  });
+  const nodes = await nodesToJSON(asSelection(layer), settings);
+  const swift = await convertToCode(nodes, {
+    ...settings,
+    framework: "SwiftUI",
+  });
+  expect(swift).toContain("LinearGradient(stops:");
+  expect(swift).toContain(
+    "startPoint: UnitPoint(x: 0.25, y: 0.5), endPoint: UnitPoint(x: 0.75, y: 1.1)",
+  );
+  expect(swift).toContain(
+    "Color(red: 1, green: 0, blue: 0).opacity(0.25), location: 0",
+  );
+  expect(swift).toContain("location: 0.2345");
+  const dart = await convertToCode(nodes, {
+    ...settings,
+    framework: "Flutter",
+  });
+  expect(dart).toContain("begin: Alignment(-0.50, 0)");
+  expect(dart).toContain("end: Alignment(0.50, 1.20)");
+  expect(dart).toContain("stops: [0, 0.2345, 1]");
+  expect(dart).toContain("const Color(0x40FF0000)");
+});
+
 it("reports zero preview bounds for an empty selection", async () => {
   expect((await generateHTMLPreview([], settings)).size).toEqual({
     width: 0,
@@ -1153,6 +1199,17 @@ it("centers one painted stroke on a zero-height line", async () => {
   expect(html).not.toContain("outline:");
   const tw = await convertToCode(nodes, { ...settings, framework: "Tailwind" });
   expect(tw).toContain("border-t-[4px] border-current border-dashed");
+  const swift = await convertToCode(nodes, {
+    ...settings,
+    framework: "SwiftUI",
+  });
+  expect(swift).toContain(".frame(width: 120, height: 0)");
+  expect(swift).toContain(
+    "path.addLine(to: CGPoint(x: geometry.size.width, y: 0))",
+  );
+  expect(swift).toContain(
+    ".stroke(.black, style: StrokeStyle(lineWidth: 4, dash: [3, 2]))",
+  );
 });
 
 describe("export precision", () => {

@@ -1,8 +1,6 @@
 import type { Paint, GradientPaint } from "../../api_types";
 import type { NormalizedNode } from "../../normalizedNode";
 import { retrieveTopFill } from "../../common/retrieveFill";
-import { gradientAngle } from "../../common/color";
-import { nearestValue } from "../../tailwind/conversionTables";
 import { numberToFixedString } from "../../common/numToAutoFixed";
 
 /**
@@ -26,15 +24,13 @@ export const swiftUISolidColor = (fill: Paint): string => {
   return "";
 };
 
-/**
- * Retrieve the SwiftUI solid color when existent, otherwise ""
- * @param node NormalizedNode containing the property to examine
- * @param propertyPath Property path to extract fills from (e.g., 'fills', 'strokes') or direct fills array
- */
-export const swiftuiSolidColor = (
-  node: NormalizedNode,
-  propertyPath: "fills" | "strokes",
-): string => swiftuiSolidColorFromDirectFills(node[propertyPath]);
+/** Generate the background paint for a SwiftUI shape or frame. */
+export const swiftuiBackground = (node: NormalizedNode): string => {
+  const fill = retrieveTopFill(node.fills);
+  return fill?.type === "GRADIENT_LINEAR"
+    ? swiftuiGradient(fill)
+    : swiftuiSolidColorFromDirectFills(node.fills);
+};
 
 /**
  * Retrieve the SwiftUI solid color directly from fills when existent, otherwise ""
@@ -65,46 +61,16 @@ export const swiftuiSolidColorFromDirectFills = (
   return "";
 };
 
-/**
- * Generate a SwiftUI gradient from a GradientPaint object
- * @param fill The gradient fill object from Figma
- * @returns SwiftUI gradient code as a string
- */
+/** Keep the normalized handles and each stop’s location. */
 export const swiftuiGradient = (fill: GradientPaint): string => {
-  if (fill.type !== "GRADIENT_LINEAR") {
-    return ""; // Only handling linear gradients here for simplicity
-  }
-
-  const angle = gradientAngle(fill);
-  const direction = gradientDirection(angle);
-
-  const colors = fill.gradientStops
-    .map((d) => swiftuiColor(d.color, d.color.a))
-    .join(", ");
-
-  return `LinearGradient(gradient: Gradient(colors: [${colors}]), ${direction})`;
-};
-
-const gradientDirection = (angle: number): string => {
-  switch (nearestValue(angle, [-180, -135, -90, -45, 0, 45, 90, 135, 180])) {
-    case 0:
-      return "startPoint: .leading, endPoint: .trailing";
-    case 45:
-      return "startPoint: .topLeading, endPoint: .bottomTrailing";
-    case 90:
-      return "startPoint: .top, endPoint: .bottom";
-    case 135:
-      return "startPoint: .topTrailing, endPoint: .bottomLeading";
-    case -45:
-      return "startPoint: .bottomLeading, endPoint: .topTrailing";
-    case -90:
-      return "startPoint: .bottom, endPoint: .top";
-    case -135:
-      return "startPoint: .bottomTrailing, endPoint: .topLeading";
-    default:
-      // 180 and -180
-      return "startPoint: .trailing, endPoint: .leading";
-  }
+  if (fill.type !== "GRADIENT_LINEAR") return "";
+  const [start, end] = fill.gradientHandlePositions;
+  const point = ({ x, y }: Vector) => `UnitPoint(x: ${x}, y: ${y})`;
+  const stops = fill.gradientStops.map(
+    ({ color, position }) =>
+      `.init(color: ${swiftuiColor(color, color.a * (fill.opacity ?? 1))}, location: ${position})`,
+  );
+  return `LinearGradient(stops: [${stops.join(", ")}], startPoint: ${point(start)}, endPoint: ${point(end)})`;
 };
 
 export const swiftuiRGBAColor = (color: RGBA) => swiftuiColor(color, color.a);

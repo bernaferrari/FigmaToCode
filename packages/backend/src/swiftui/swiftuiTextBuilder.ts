@@ -60,7 +60,7 @@ export class SwiftuiTextBuilder extends SwiftuiDefaultBuilder {
     this.element = new SwiftUIElement(
       runs.length > 1
         ? `Text("""\n${runs.map((run) => "\\(" + run + ")").join("")}\n""")`
-        : (runs[0] ?? 'Text("")'),
+        : (runs[0] ?? `Text(verbatim: ${swiftString(node.characters || "")})`),
     );
     const first = node.styledTextSegments?.[0];
     const target = first && textRunLineHeight(node, first);
@@ -107,7 +107,7 @@ export class SwiftuiTextBuilder extends SwiftuiDefaultBuilder {
         : segment.textCase === "UPPER"
           ? segment.characters.toUpperCase()
           : segment.characters;
-    return new SwiftUIElement(`Text(${swiftString(text)})`)
+    return new SwiftUIElement(`Text(verbatim: ${swiftString(text)})`)
       .addModifier([
         "font",
         `Font.custom(${swiftString(segment.fontName.family)}, size: ${numberToFixedString(segment.fontSize)})${this.fontWeight(segment.fontWeight)}`,
