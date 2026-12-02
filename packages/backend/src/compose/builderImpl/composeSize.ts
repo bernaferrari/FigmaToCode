@@ -16,11 +16,25 @@ export const composeSize = (node: NormalizedNode): string | null => {
       (node.type === "TEXT" &&
         (node.textAutoResize === "WIDTH_AND_HEIGHT" ||
           node.textAutoResize === "HEIGHT"));
-    if (node.layoutSizingHorizontal === "FILL")
+    const flexColumns =
+      node.layoutMode === "GRID" &&
+      node.grid?.gridColumnSizes.some((track) => track.type === "FLEX");
+    const flexRows =
+      node.layoutMode === "GRID" &&
+      node.grid?.gridRowSizes.some((track) => track.type === "FLEX");
+    // Let a flexible grid use its host's width. A scrolling (unbounded) host falls back to the design size.
+    if (
+      node.layoutSizingHorizontal === "FILL" ||
+      (!node.parent && flexColumns)
+    ) {
       modifiers.push("fillMaxWidth()");
-    else if (!hugWidth && node.width > 0) modifiers.push(`width(${width}.dp)`);
-    if (node.layoutSizingVertical === "FILL") modifiers.push("fillMaxHeight()");
-    else if (!hugHeight && node.height > 0)
+      if (flexColumns) modifiers.push(`width(${width}.dp)`);
+    } else if (!hugWidth && (node.width > 0 || flexColumns))
+      modifiers.push(`width(${width}.dp)`);
+    if (node.layoutSizingVertical === "FILL") {
+      modifiers.push("fillMaxHeight()");
+      if (flexRows) modifiers.push(`height(${height}.dp)`);
+    } else if (!hugHeight && (node.height > 0 || flexRows))
       modifiers.push(`height(${height}.dp)`);
 
     // Handle special cases for size constraints

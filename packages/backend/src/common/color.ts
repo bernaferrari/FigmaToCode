@@ -2,26 +2,16 @@ import { GradientPaint } from "../api_types";
 import { numberToFixedString } from "./numToAutoFixed";
 
 // ---- Color Format Conversion ----
-export const rgbTo6hex = (color: RGB | RGBA): string => {
-  const hex =
-    ((color.r * 255) | (1 << 8)).toString(16).slice(1) +
-    ((color.g * 255) | (1 << 8)).toString(16).slice(1) +
-    ((color.b * 255) | (1 << 8)).toString(16).slice(1);
+const hexChannel = (value: number): string =>
+  Math.round(value * 255)
+    .toString(16)
+    .padStart(2, "0");
 
-  return hex;
-};
+export const rgbTo6hex = (color: RGB | RGBA): string =>
+  hexChannel(color.r) + hexChannel(color.g) + hexChannel(color.b);
 
-export const rgbTo8hex = (color: RGB, alpha: number): string => {
-  // when color is RGBA, alpha is set automatically
-  // when color is RGB, alpha need to be set manually (default: 1.0)
-  const hex =
-    ((alpha * 255) | (1 << 8)).toString(16).slice(1) +
-    ((color.r * 255) | (1 << 8)).toString(16).slice(1) +
-    ((color.g * 255) | (1 << 8)).toString(16).slice(1) +
-    ((color.b * 255) | (1 << 8)).toString(16).slice(1);
-
-  return hex;
-};
+export const rgbTo8hex = (color: RGB, alpha: number): string =>
+  hexChannel(alpha) + rgbTo6hex(color);
 
 /**
  * Converts RGB values to CSS hex or rgba format
@@ -40,14 +30,7 @@ export const rgbToCssColor = (color: RGB | RGBA, alpha: number = 1): string => {
   }
 
   // Return hex when possible (no transparency)
-  if (alpha === 1) {
-    const r = Math.round(color.r * 255);
-    const g = Math.round(color.g * 255);
-    const b = Math.round(color.b * 255);
-
-    const toHex = (num: number): string => num.toString(16).padStart(2, "0");
-    return `#${toHex(r)}${toHex(g)}${toHex(b)}`.toUpperCase();
-  }
+  if (alpha === 1) return "#" + rgbTo6hex(color).toUpperCase();
 
   // Use rgba for transparent colors
   const r = numberToFixedString(color.r * 255);

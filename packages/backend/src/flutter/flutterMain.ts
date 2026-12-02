@@ -158,6 +158,7 @@ const flutterGroup = (
     context,
     node,
     generateWidgetCode("Stack", {
+      clipBehavior: "Clip.none",
       children: widget ? [widget] : [],
     }),
   );
@@ -268,19 +269,12 @@ const flutterFrame = (
     );
   }
   const children = flutterWidgetGenerator(context, node.children);
-  if (node.isAsset) {
-    return flutterContainer(
-      context,
-      node,
-      generateWidgetCode("FlutterLogo", {}),
-    );
-  }
-
   // Default to Stack for frames without any layout
   return flutterContainer(
     context,
     node,
     generateWidgetCode("Stack", {
+      clipBehavior: "Clip.none",
       children: children !== "" ? [children] : [],
     }),
   );

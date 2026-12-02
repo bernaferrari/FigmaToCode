@@ -1,67 +1,50 @@
 import type { NormalizedNode } from "../normalizedNode";
 import { retrieveTopFill } from "../common/retrieveFill";
 import { getCommonRadius } from "../common/commonRadius";
+import { numberToFixedString as num } from "../common/numToAutoFixed";
 import { composeSize } from "./builderImpl/composeSize";
 import { composeBorder } from "./builderImpl/composeBorder";
-import { composeColor } from "./builderImpl/composeColor";
-import { composeShadow } from "./builderImpl/composeShadow";
+import { composePaint } from "./builderImpl/composeColor";
+import { composeShadows } from "./builderImpl/composeShadow";
 import { addWarning } from "../common/commonConversionWarnings";
 
+function composeShape(node: NormalizedNode): string {
+  if (node.type === "ELLIPSE")
+    return "GenericShape { size, _ -> addOval(Rect(Offset.Zero, size)) }";
+  const radius = getCommonRadius(node);
+  if ("all" in radius)
+    return radius.all > 0
+      ? `RoundedCornerShape(${num(radius.all)}.dp)`
+      : "RectangleShape";
+  const corners = [
+    radius.topLeft,
+    radius.topRight,
+    radius.bottomRight,
+    radius.bottomLeft,
+  ];
+  return `AbsoluteRoundedCornerShape(${corners.map((value) => num(value) + ".dp").join(", ")})`;
+}
+
 export const composeContainerModifier = (node: NormalizedNode): string => {
-  const modifiers: string[] = [];
-  // Determine if we need a specific container type
-  if ("fills" in node) {
-    const topFill = retrieveTopFill(node.fills);
-    if (topFill?.type === "IMAGE")
-      addWarning("Image fills are replaced with placeholders in Compose");
-    if (topFill) {
-      // Background color or gradient
-      const backgroundModifier = composeColor(topFill);
-      if (backgroundModifier) {
-        modifiers.push(backgroundModifier);
-      }
-    }
-  }
+  const shape = composeShape(node);
+  const { outer, inner } = composeShadows(node.effects, shape);
+  const fill = retrieveTopFill(node.fills);
+  if (fill?.type === "IMAGE")
+    addWarning("Image fills are replaced with placeholders in Compose");
+  const paint = fill && composePaint(fill);
+  const background =
+    paint &&
+    (shape === "RectangleShape"
+      ? `background(${paint})`
+      : `background(${paint}, shape = ${shape})`);
 
-  // Size modifiers
-  const sizeModifier = composeSize(node);
-  if (sizeModifier) {
-    modifiers.push(sizeModifier);
-  }
-
-  // Border radius
-  let shape = null;
-  if ("cornerRadius" in node || "topLeftRadius" in node) {
-    const radius = getCommonRadius(node);
-    if ("all" in radius && radius.all > 0) {
-      shape = `RoundedCornerShape(${radius.all}.dp)`;
-      modifiers.push(`clip(${shape})`);
-    } else if ("topLeft" in radius) {
-      shape = `RoundedCornerShape(
-        topStart = ${radius.topLeft}.dp,
-        topEnd = ${radius.topRight}.dp,
-        bottomEnd = ${radius.bottomRight}.dp,
-        bottomStart = ${radius.bottomLeft}.dp
-    )`;
-      modifiers.push(`clip(${shape})`);
-    }
-  }
-
-  // Border
-  if ("strokes" in node && node.strokes.length > 0) {
-    const borderModifier = composeBorder(node, shape);
-    if (borderModifier) {
-      modifiers.push(borderModifier);
-    }
-  }
-
-  // Shadow/elevation
-  if ("effects" in node && node.effects.length > 0) {
-    const shadowModifier = composeShadow(node.effects);
-    if (shadowModifier) {
-      modifiers.push(shadowModifier);
-    }
-  }
-
+  const modifiers = [
+    composeSize(node),
+    ...outer,
+    background,
+    composeBorder(node, shape),
+    ...inner,
+    "clipsContent" in node && node.clipsContent && `clip(${shape})`,
+  ].filter(Boolean);
   return modifiers.length ? `Modifier.${modifiers.join(".")}` : "";
 };

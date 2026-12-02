@@ -1,12 +1,9 @@
 import type { Paint } from "../../api_types";
-import { rgbTo6hex } from "../../common/color";
+import { rgbTo8hex } from "../../common/color";
 import { numberToFixedString } from "../../common/numToAutoFixed";
 
 function colorLiteral(color: RGB, opacity: number): string {
-  const alpha = Math.round(opacity * 255)
-    .toString(16)
-    .padStart(2, "0");
-  return `Color(0x${(alpha + rgbTo6hex(color)).toUpperCase()})`;
+  return `Color(0x${rgbTo8hex(color, opacity).toUpperCase()})`;
 }
 
 export function composePaint(fill: Paint): string | null {
@@ -23,9 +20,4 @@ export function composePaint(fill: Paint): string | null {
   const gradient =
     fill.type === "GRADIENT_LINEAR" ? "linearGradient" : "radialGradient";
   return `Brush.${gradient}(${stops.join(", ")})`;
-}
-
-export function composeColor(fill: Paint): string | null {
-  const color = composePaint(fill);
-  return color && `background(${color})`;
 }

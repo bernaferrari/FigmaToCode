@@ -5,6 +5,8 @@ import {
 import type { NormalizedAutoLayout } from "../normalizedNode";
 import type { NormalizedNode, NormalizedFrame } from "../normalizedNode";
 import { stringToClassName } from "../common/numToAutoFixed";
+import { composeGrid } from "./composeGrid";
+import { composeLayout as layout } from "./composeLayout";
 import { composePadding } from "./builderImpl/composePadding";
 import { composeContainerModifier } from "./composeContainer";
 import { ComposeDefaultBuilder } from "./composeDefaultBuilder";
@@ -25,6 +27,8 @@ type RenderContext = { textStyles: string[] };
 // Pre-compute static imports for performance
 const COMPOSE_IMPORTS = `import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -34,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -47,10 +52,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*`;
+import androidx.compose.ui.unit.sp`;
 
 const getFullScreenTemplate = (name: string, injectCode: string): string =>
   `${COMPOSE_IMPORTS}
@@ -62,7 +66,9 @@ fun ${name}Screen() {
         modifier = Modifier.fillMaxSize(),
         color = Color(0xFF1A2034)
     ) {
-        ${name}()
+        Box(contentAlignment = AbsoluteAlignment.TopLeft) {
+            ${name}()
+        }
     }
 }
 
@@ -111,19 +117,10 @@ export const composeMain = (
     : getComposableTemplate(name, result);
 };
 
-const layout = (
-  composable: string,
-  children: string,
-  args: Record<string, string> = {},
-): string => {
-  const parameters = Object.entries(args).map(
-    ([key, value]) => `${key} = ${value}`,
-  );
-  const call = parameters.length
-    ? `${composable}(\n${indentString(parameters.join(",\n"), 4)}\n)`
-    : composable;
-  return `${call} {\n${indentString(children, 4)}\n}`;
-};
+function composeLayer(context: RenderContext, node: NormalizedNode) {
+  const content = composeNode(context, node);
+  return content ? new ComposeDefaultBuilder(content).blendAttr(node) : null;
+}
 
 const composeWidgetGenerator = (
   context: RenderContext,
@@ -132,9 +129,8 @@ const composeWidgetGenerator = (
 ): string => {
   return getVisibleNodes(sceneNode)
     .map((node) => {
-      const content = composeNode(context, node);
-      if (!content) return "";
-      const builder = new ComposeDefaultBuilder(content).blendAttr(node);
+      const builder = composeLayer(context, node);
+      if (!builder) return "";
       if (!flow) builder.position(node);
       const weighted =
         (flow?.layoutMode === "HORIZONTAL" &&
@@ -143,7 +139,7 @@ const composeWidgetGenerator = (
           node.layoutSizingVertical === "FILL");
       const modifiers = weighted ? ["weight(1f)"] : [];
       if (
-        flow &&
+        (flow || node.parent?.grid) &&
         node.stackingIndex != null &&
         node.parent &&
         "itemReverseZIndex" in node.parent &&
@@ -249,6 +245,12 @@ function composeFlow(
 }
 
 function composeFrame(context: RenderContext, node: NormalizedFrame): string {
+  if (node.layoutMode === "GRID" && node.grid)
+    return composeGrid(
+      node,
+      node.grid,
+      (child) => composeLayer(context, child)?.child ?? "",
+    );
   const flow =
     node.layoutMode === "HORIZONTAL" || node.layoutMode === "VERTICAL"
       ? node
@@ -256,12 +258,7 @@ function composeFrame(context: RenderContext, node: NormalizedFrame): string {
   const children = getVisibleNodes(node.children);
   const hasOverlays = children.some(isAbsoluteChild);
   if (!flow) {
-    return composeContainer(
-      node,
-      node.isAsset && !hasOverlays
-        ? "Icon(Icons.Default.Home, contentDescription = null)"
-        : composeWidgetGenerator(context, children),
-    );
+    return composeContainer(node, composeWidgetGenerator(context, children));
   }
 
   const modifier = composeContainerModifier(node);

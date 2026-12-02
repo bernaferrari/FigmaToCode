@@ -273,11 +273,6 @@ async function processNodePair(
   );
   const isGrid = raw.layoutMode === "GRID" && "gridColumnSizes" in figmaNode;
   const type = frame && !children.length && !isGrid ? "RECTANGLE" : raw.type;
-  const fixedGrid = settings.framework === "Compose" && isGrid;
-  const fixedCell =
-    settings.framework === "Compose" && parent?.node.grid !== undefined;
-  if (fixedGrid)
-    addWarning("Grid cells use their design-time positions in Compose.");
   const name = raw.name.trim();
   const count = names.get(name) ?? 0;
   names.set(name, count + 1);
@@ -308,7 +303,7 @@ async function processNodePair(
       ? { dashPattern: figmaNode.dashPattern }
       : {}),
     effects: raw.effects ?? [],
-    layoutMode: fixedGrid ? "NONE" : (raw.layoutMode ?? "NONE"),
+    layoutMode: raw.layoutMode ?? "NONE",
     ...(isGrid
       ? {
           grid: {
@@ -322,7 +317,6 @@ async function processNodePair(
             gridColumnGap: figmaNode.gridColumnGap,
             gridRowGap: figmaNode.gridRowGap,
           },
-          ...(fixedGrid ? { inferredAutoLayout: null, isAsset: false } : {}),
         }
       : {}),
     ...(parent?.node.grid &&
@@ -340,12 +334,8 @@ async function processNodePair(
         }
       : {}),
     layoutGrow: raw.layoutGrow ?? 0,
-    layoutSizingHorizontal:
-      fixedCell || fixedGrid
-        ? "FIXED"
-        : (raw.layoutSizingHorizontal ?? "FIXED"),
-    layoutSizingVertical:
-      fixedCell || fixedGrid ? "FIXED" : (raw.layoutSizingVertical ?? "FIXED"),
+    layoutSizingHorizontal: raw.layoutSizingHorizontal ?? "FIXED",
+    layoutSizingVertical: raw.layoutSizingVertical ?? "FIXED",
     primaryAxisAlignItems: raw.primaryAxisAlignItems ?? "MIN",
     counterAxisAlignItems: raw.counterAxisAlignItems ?? "MIN",
     ...("children" in figmaNode && type !== "RECTANGLE"

@@ -11,7 +11,7 @@ function tracks(sizes: GridTrackSize[]) {
           ? ".hug"
           : type === "FIXED"
             ? `.fixed(${num(value ?? 0)})`
-            : `.flex(${num(value ?? 1)})`,
+            : `.flex(${value ?? 1})`,
       )
       .join(", ") +
     "]"

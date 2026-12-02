@@ -463,6 +463,18 @@ it("preserves grid tracks, cell spans, gaps and placement in web and native outp
   });
   expect(tw).toContain("tw:[grid-template-columns:80px_minmax(0,2fr)]");
   expect(tw).toContain("tw:[grid-column:1_/_span_2]");
+  const composeOptions = { ...settings, framework: "Compose" as const };
+  const composeNodes = await nodesToJSON(asSelection(root), composeOptions);
+  expect(composeNodes[0].layoutMode).toBe("GRID");
+  const kotlin = await convertToCode(composeNodes, composeOptions);
+  expect(kotlin).toContain("column(80.dp)");
+  expect(kotlin).toContain("minmax(0.dp, 2.fr)");
+  expect(kotlin).toContain("row(GridTrackSize.Auto)");
+  expect(kotlin).toContain("gap(row = 6.dp, column = 10.dp)");
+  expect(kotlin).toContain(
+    "gridItem(row = 2, column = 1, columnSpan = 2, alignment = Alignment.BottomCenter).fillMaxWidth().width(0.dp)",
+  );
+  expect(kotlin).not.toContain("absoluteOffset");
   const native = { ...settings, framework: "Flutter" as const };
   const nativeNodes = await nodesToJSON(asSelection(root), native);
   const dart = await convertToCode(nativeNodes, native);
@@ -1684,4 +1696,273 @@ it("allocates ordinary SwiftUI stack space to fill layers after its fixed siblin
   expect(swift).toContain("wraps: false");
   expect(swift).toContain("distribution: .start");
   expect(swift).toContain("minimum: 0, maximum: 35");
+});
+
+it.each([false, true])(
+  "draws overlapping Flutter and Compose grid layers in order (reverse=%s)",
+  async (itemReverseZIndex) => {
+    const children = [20, 30, 40, 50].map((width, i) => ({
+      id: String(i),
+      name: "Layer" + i,
+      type: "RECTANGLE",
+      absoluteBoundingBox: { ...box, width },
+      layoutPositioning: i === 0 || i === 3 ? "ABSOLUTE" : "AUTO",
+    }));
+    const root = {
+      ...liveLayer({
+        id: "grid",
+        name: "Grid",
+        type: "FRAME",
+        layoutMode: "GRID",
+        itemReverseZIndex,
+        children,
+        absoluteBoundingBox: box,
+      }),
+      gridColumnSizes: [{ type: "FLEX", value: 1 }],
+      gridRowSizes: [{ type: "FIXED", value: 40 }],
+      gridRowGap: 0,
+      gridColumnGap: 0,
+      children: children.map((child) => ({
+        ...liveLayer(child),
+        gridRowAnchorIndex: 0,
+        gridColumnAnchorIndex: 0,
+        gridRowSpan: 1,
+        gridColumnSpan: 1,
+        gridChildHorizontalAlign: "MIN",
+        gridChildVerticalAlign: "MIN",
+      })),
+    };
+    const dartOptions = { ...settings, framework: "Flutter" as const };
+    const dart = await convertToCode(
+      await nodesToJSON(asSelection(root), dartOptions),
+      dartOptions,
+    );
+    expect(
+      Array.from(dart.matchAll(/width: (20|30|40|50),/g), (m) => Number(m[1])),
+    ).toEqual(itemReverseZIndex ? [50, 40, 30, 20] : [20, 30, 40, 50]);
+    const kotlinOptions = { ...settings, framework: "Compose" as const };
+    const kotlin = await convertToCode(
+      await nodesToJSON(asSelection(root), kotlinOptions),
+      kotlinOptions,
+    );
+    expect(
+      Array.from(kotlin.matchAll(/\.zIndex\((\d+)f\)/g), (m) => Number(m[1])),
+    ).toEqual(itemReverseZIndex ? [3, 2, 1, 0] : [0, 1, 2, 3]);
+  },
+);
+
+describe("Compose frame and shape rendering", () => {
+  const options = {
+    ...settings,
+    framework: "Compose" as const,
+    composeGenerationMode: "screen" as const,
+  };
+  const child = {
+    id: "child",
+    name: "Overflow",
+    type: "RECTANGLE",
+    absoluteBoundingBox: { ...box, x: box.x - 5 },
+    fills: [solid],
+  };
+  it.each([
+    [false, [4, 8, 12, 16]],
+    [true, [4, 8, 12, 16]],
+    [true, [0, 0, 0, 0]],
+  ] as const)(
+    "honors clip content %s for corners %j",
+    async (clipsContent, rectangleCornerRadii) => {
+      const frame = liveLayer({
+        id: "frame",
+        name: "Card",
+        type: "FRAME",
+        absoluteBoundingBox: box,
+        layoutMode: "NONE",
+        children: [child],
+        fills: [solid],
+        clipsContent,
+        rectangleCornerRadii,
+      });
+      const code = await convertToCode(
+        await nodesToJSON(
+          asSelection({ ...frame, children: [liveLayer(child)] }),
+          options,
+        ),
+        options,
+      );
+      const shape = rectangleCornerRadii[0]
+        ? "AbsoluteRoundedCornerShape(4.dp, 8.dp, 12.dp, 16.dp)"
+        : "RectangleShape";
+      const shapeArg = rectangleCornerRadii[0] ? ", shape = " + shape : "";
+      expect(code).toContain("background(Color(0xFF000000)" + shapeArg + ")");
+      expect(code.includes(".clip(" + shape + ")")).toBe(clipsContent);
+      expect(code).toContain("absoluteOffset(x = -5.dp, y = 0.dp)");
+    },
+  );
+
+  it("uses the ellipse outline for the fill, stroke and both kinds of shadow", async () => {
+    const shadow = {
+      type: "DROP_SHADOW",
+      visible: true,
+      color: { r: 0.5, g: 0, b: 1, a: 0.5 },
+      offset: { x: -6, y: 3 },
+      spread: -2,
+      radius: 9,
+    };
+    const ellipse = liveLayer({
+      id: "ellipse",
+      name: "Oval",
+      type: "ELLIPSE",
+      absoluteBoundingBox: box,
+      fills: [solid],
+      strokes: [solid],
+      strokeWeight: 2,
+      effects: [
+        shadow,
+        { ...shadow, type: "INNER_SHADOW" },
+        { ...shadow, visible: false, radius: 99 },
+      ],
+    });
+    const code = await convertToCode(
+      await nodesToJSON(asSelection(ellipse), options),
+      options,
+    );
+    const outline =
+      "GenericShape { size, _ -> addOval(Rect(Offset.Zero, size)) }";
+    expect(code).toContain(
+      `.background(Color(0xFF000000), shape = ${outline})`,
+    );
+    expect(code).toContain(
+      `.border(width = 2.dp, color = Color(0xFF000000), shape = ${outline})`,
+    );
+    expect(code).toContain(`.dropShadow(shape = ${outline},`);
+    expect(code).toContain(`.innerShadow(shape = ${outline},`);
+    expect(code).toContain(
+      "radius = 9.dp, color = Color(0x808000FF), spread = -2.dp, offset = DpOffset(-6.dp, 3.dp)",
+    );
+    expect(code.indexOf(".dropShadow(")).toBeLessThan(
+      code.indexOf(".background("),
+    );
+    expect(code.indexOf(".background(")).toBeLessThan(
+      code.indexOf(".innerShadow("),
+    );
+    expect(code).not.toContain("99.dp");
+  });
+
+  it("lets a fixed root keep its size inside the full-screen Material surface", async () => {
+    const code = await convertToCode(
+      await nodesToJSON(asSelection(liveLayer(child)), options),
+      options,
+    );
+    expect(code).toMatch(
+      /Surface\([\s\S]*?\) \{\s*Box\(contentAlignment = AbsoluteAlignment.TopLeft\) \{\s*Overflow\(\)/,
+    );
+    expect(code).toContain("width(120.dp).height(40.dp)");
+  });
+});
+
+it.each(["Flutter", "Compose"] as const)(
+  "preserves the children of a freeform asset in %s",
+  async (framework) => {
+    const child = {
+      id: "mark",
+      name: "Accent",
+      type: "RECTANGLE",
+      absoluteBoundingBox: { ...box, x: box.x - 5, width: 27 },
+      fills: [solid],
+    };
+    const frame = liveLayer({
+      id: "logo",
+      name: "Wordmark",
+      type: "FRAME",
+      absoluteBoundingBox: box,
+      layoutMode: "NONE",
+      clipsContent: false,
+      isAsset: true,
+      children: [child],
+    });
+    const options = { ...settings, framework };
+    const code = await convertToCode(
+      await nodesToJSON(
+        asSelection({ ...frame, children: [liveLayer(child)] }),
+        options,
+      ),
+      options,
+    );
+    expect(code).toContain(
+      framework === "Flutter" ? "width: 27" : "width(27.dp)",
+    );
+    expect(code).toContain(
+      framework === "Flutter"
+        ? "clipBehavior: Clip.none"
+        : "absoluteOffset(x = -5.dp, y = 0.dp)",
+    );
+    expect(code).not.toMatch(/FlutterLogo|Icons\.Default\.Home/);
+  },
+);
+
+it("keeps fixed children wider than their Compose grid cell and positions badges from the frame edge", async () => {
+  const tile = {
+    id: "tile",
+    name: "Tile",
+    type: "RECTANGLE",
+    absoluteBoundingBox: { ...box, width: 80, height: 30 },
+  };
+  const badge = {
+    ...tile,
+    id: "badge",
+    name: "Badge",
+    layoutPositioning: "ABSOLUTE",
+    absoluteBoundingBox: { ...box, x: box.x + 7, y: box.y + 11 },
+  };
+  const root = {
+    ...liveLayer({
+      id: "grid",
+      name: "Grid",
+      type: "FRAME",
+      absoluteBoundingBox: box,
+      layoutMode: "GRID",
+      paddingLeft: 30,
+      paddingRight: 8,
+      paddingTop: 10,
+      paddingBottom: 2,
+      children: [tile, badge],
+    }),
+    gridRowSizes: [{ type: "FIXED", value: 20 }],
+    gridColumnSizes: [
+      { type: "FIXED", value: 40 },
+      { type: "FLEX", value: 0.004 },
+    ],
+    gridRowGap: 0,
+    gridColumnGap: 0,
+    children: [
+      {
+        ...liveLayer(tile),
+        gridColumnAnchorIndex: 0,
+        gridRowAnchorIndex: 0,
+        gridColumnSpan: 1,
+        gridRowSpan: 1,
+        gridChildHorizontalAlign: "CENTER",
+        gridChildVerticalAlign: "MAX",
+      },
+      liveLayer(badge),
+    ],
+  };
+  const options = { ...settings, framework: "Compose" as const };
+  const nodes = await nodesToJSON(asSelection(root), options);
+  const code = await convertToCode(nodes, options);
+  expect(
+    await convertToCode(nodes, { ...settings, framework: "SwiftUI" }),
+  ).toContain(".flex(0.004)");
+  expect(
+    await convertToCode(nodes, { ...settings, framework: "Flutter" }),
+  ).toContain("0.004.fr");
+  expect(code).toContain("minmax(0.dp, 0.004.fr)");
+  expect(code).toContain(
+    ".wrapContentSize(Alignment.BottomCenter, unbounded = true)",
+  );
+  expect(code).toContain(
+    ".absolutePadding(left = 30.dp, right = 8.dp, top = 10.dp, bottom = 2.dp)",
+  );
+  expect(code).toContain(".matchParentSize()");
+  expect(code).toContain(".absoluteOffset(x = -23.dp, y = 1.dp)");
 });

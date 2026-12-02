@@ -17,8 +17,9 @@ function tracks(sizes: GridTrackSize[]) {
       .map(({ type, value }) =>
         type === "HUG"
           ? "auto"
-          : numberToFixedString(value ?? (type === "FIXED" ? 0 : 1)) +
-            (type === "FIXED" ? ".px" : ".fr"),
+          : type === "FIXED"
+            ? `${numberToFixedString(value ?? 0)}.px`
+            : `${value ?? 1}.fr`,
       )
       .join(", ") +
     "]"

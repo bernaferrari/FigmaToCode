@@ -47,15 +47,20 @@ export const composePadding = (node: NormalizedAutoLayout): string => {
     return `padding(${modifiers.join(", ")})`;
   }
 
-  // Individual padding values
+  // Grid tracks and Figma offsets are expressed from the physical left edge.
+  const absolute = node.layoutMode === "GRID";
   const modifiers: string[] = [];
 
   if (padding.left !== 0) {
-    modifiers.push(`start = ${numberToFixedString(padding.left)}.dp`);
+    modifiers.push(
+      `${absolute ? "left" : "start"} = ${numberToFixedString(padding.left)}.dp`,
+    );
   }
 
   if (padding.right !== 0) {
-    modifiers.push(`end = ${numberToFixedString(padding.right)}.dp`);
+    modifiers.push(
+      `${absolute ? "right" : "end"} = ${numberToFixedString(padding.right)}.dp`,
+    );
   }
 
   if (padding.top !== 0) {
@@ -70,5 +75,5 @@ export const composePadding = (node: NormalizedAutoLayout): string => {
     return "";
   }
 
-  return `padding(${modifiers.join(", ")})`;
+  return `${absolute ? "absolutePadding" : "padding"}(${modifiers.join(", ")})`;
 };
