@@ -5,6 +5,7 @@ import { getVisibleNodes } from "../common/nodeVisibility";
 import type { NormalizedFrame, NormalizedNode } from "../normalizedNode";
 import { composePadding } from "./builderImpl/composePadding";
 import { composeContainerModifier } from "./composeContainer";
+import { composeAbsoluteOffset } from "./composeDefaultBuilder";
 import { composeLayout } from "./composeLayout";
 
 function track(axis: "column" | "row", { type, value }: GridTrackSize) {
@@ -103,10 +104,10 @@ export function composeGrid(
       modifier += placement.overflow;
     } else {
       // Keep the overlay in sibling paint order. matchParentSize excludes it from intrinsic track sizing.
-      const x = num(child.x - (node.paddingLeft ?? 0));
-      const y = num(child.y - (node.paddingTop ?? 0));
+      const x = child.x - (node.paddingLeft ?? 0);
+      const y = child.y - (node.paddingTop ?? 0);
       view = composeLayout("Box", view, {
-        modifier: `Modifier.matchParentSize().wrapContentSize(AbsoluteAlignment.TopLeft, unbounded = true).absoluteOffset(x = ${x}.dp, y = ${y}.dp)`,
+        modifier: `Modifier.matchParentSize().${composeAbsoluteOffset(child, x, y)}`,
       });
       modifier += ".fillMaxSize()";
     }

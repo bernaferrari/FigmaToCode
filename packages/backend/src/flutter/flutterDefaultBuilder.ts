@@ -69,6 +69,9 @@ export class FlutterDefaultBuilder {
       this.child = generateWidgetCode("Positioned", {
         left: x,
         top: y,
+        // Opposite insets give FILL a finite frame-sized constraint at its offset.
+        right: node.layoutSizingHorizontal === "FILL" ? -x : "",
+        bottom: node.layoutSizingVertical === "FILL" ? -y : "",
         child: this.child,
       });
     } else if (flutterSize(node).isExpanded) {

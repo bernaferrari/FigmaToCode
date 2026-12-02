@@ -1,4 +1,12 @@
-import { splitAutoLayoutLayers } from "../common/autoLayoutLayers";
+import {
+  flowHelper,
+  flowHelperImports,
+  flowHelperName,
+} from "./flutterLayeredFlow";
+import {
+  isAbsoluteChild,
+  splitAutoLayoutLayers,
+} from "../common/autoLayoutLayers";
 import type { NormalizedAutoLayout } from "../normalizedNode";
 import type { NormalizedNode, NormalizedFrame } from "../normalizedNode";
 import {
@@ -7,6 +15,7 @@ import {
 } from "../common/numToAutoFixed";
 import { retrieveTopFill } from "../common/retrieveFill";
 import { FlutterDefaultBuilder } from "./flutterDefaultBuilder";
+import { flutterPadding } from "./builderImpl/flutterPadding";
 import { FlutterTextBuilder } from "./flutterTextBuilder";
 import { indentString } from "../common/indentString";
 
@@ -17,7 +26,7 @@ import {
   getWrapRunAlignment,
   getWrapCrossAxisAlignment,
 } from "./builderImpl/flutterAutoLayout";
-import { PluginSettings } from "types";
+import { GeneratedFile, PluginSettings } from "types";
 import { addWarning } from "../common/commonConversionWarnings";
 import { getVisibleNodes } from "../common/nodeVisibility";
 
@@ -26,6 +35,7 @@ import { flutterGrid, gridImport, gridDependency } from "./flutterGrid";
 type RenderContext = {
   settings: PluginSettings;
   textStyles: string[];
+  usesLayerStack: boolean;
   usesGrid: boolean;
   usesImageFilter: boolean;
 };
@@ -64,7 +74,9 @@ class ${name} extends StatelessWidget {
 }`;
 
 const getStatelessTemplate = (name: string, injectCode: string): string =>
-  `class ${name} extends StatelessWidget {
+  `import 'package:flutter/material.dart';
+
+class ${name} extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ${indentString(injectCode, 4).trimStart()};
@@ -75,22 +87,34 @@ export const flutterMain = (
   sceneNode: ReadonlyArray<NormalizedNode>,
   settings: PluginSettings,
   textStyles: string[] = [],
+  helpers?: GeneratedFile[],
 ): string => {
   const context = {
     settings,
     textStyles,
+    usesLayerStack: false,
     usesGrid: false,
     usesImageFilter: false,
   };
 
   const widgets = flutterWidgetGenerator(context, sceneNode);
+  const snippet = settings.flutterGenerationMode === "snippet";
   const imports = [
+    context.usesLayerStack &&
+      (snippet
+        ? `import '${flowHelperName}';`
+        : "import 'package:flutter/rendering.dart';"),
     context.usesImageFilter && "import 'dart:ui' show ImageFilter;",
     context.usesGrid && gridImport,
   ].filter((entry): entry is string => typeof entry === "string");
   if (settings.flutterGenerationMode === "snippet") {
     const notes = imports.map((entry) => "// " + entry);
     if (context.usesGrid) notes.unshift("// Requires " + gridDependency);
+    if (context.usesLayerStack) {
+      const code = flowHelperImports + "\n\n" + flowHelper;
+      if (helpers) helpers.push({ name: flowHelperName, code });
+      else notes.push(`/* Save as ${flowHelperName}:\n${code}\n*/`);
+    }
     return [...notes, widgets].join("\n");
   }
 
@@ -102,7 +126,11 @@ export const flutterMain = (
     settings.flutterGenerationMode === "fullApp"
       ? getFullAppTemplate(name, result)
       : getStatelessTemplate(name, result);
-  return [...imports, output].join("\n");
+  return [
+    ...imports,
+    output,
+    ...(context.usesLayerStack ? [flowHelper] : []),
+  ].join("\n");
 };
 
 const flutterWidgetGenerator = (
@@ -215,36 +243,7 @@ const flutterFrame = (
     return flutterContainer(context, node, child);
   }
   if (node.layoutMode === "HORIZONTAL" || node.layoutMode === "VERTICAL") {
-    const { flow, behind, above, interleaved } = splitAutoLayoutLayers(
-      getVisibleNodes(node.children),
-      node.itemReverseZIndex,
-    );
-    const layout = makeRowColumnWrap(
-      node,
-      flutterWidgetGenerator(context, flow),
-    );
-    if (interleaved)
-      addWarning(
-        `Frame "${node.name}" draws interleaved absolute layers above the auto-layout content in Flutter.`,
-      );
-    const overlay = (layers: NormalizedNode[]) =>
-      flutterWidgetGenerator(
-        context,
-        layers.map((child) => ({
-          ...child,
-          x: child.x - (node.paddingLeft ?? 0),
-          y: child.y - (node.paddingTop ?? 0),
-        })),
-      );
-    const content =
-      behind.length || above.length
-        ? generateWidgetCode("Stack", {
-            fit: "StackFit.passthrough",
-            clipBehavior: "Clip.none",
-            children: [overlay(behind), layout, overlay(above)].filter(Boolean),
-          })
-        : layout;
-    return flutterContainer(context, node, content);
+    return flutterFlow(context, node);
   }
   const inferred = node.inferredAutoLayout;
   if (
@@ -258,14 +257,13 @@ const flutterFrame = (
   ) {
     // ParentData and sizing must use the Row/Column we actually generate.
     const parent = { ...node, ...inferred };
-    const children = flutterWidgetGenerator(
+    return flutterFlow(
       context,
-      node.children.map((child) => ({ ...child, parent })),
-    );
-    return flutterContainer(
-      context,
+      {
+        ...parent,
+        children: node.children.map((child) => ({ ...child, parent })),
+      },
       node,
-      makeRowColumnWrap(inferred, children),
     );
   }
   const children = flutterWidgetGenerator(context, node.children);
@@ -280,9 +278,87 @@ const flutterFrame = (
   );
 };
 
+function flutterFlow(
+  context: RenderContext,
+  node: NormalizedFrame,
+  frame = node,
+): string {
+  const children = getVisibleNodes(node.children);
+  const { flow, behind, above, interleaved } = splitAutoLayoutLayers(
+    children,
+    node.itemReverseZIndex,
+  );
+  // Padding belongs to the flow. A badge in the padding is still inside the frame's hit area.
+  const padding = flutterPadding(node);
+  const padded = (child: string) =>
+    padding ? generateWidgetCode("Padding", { padding, child }) : child;
+  const container = (child: string) =>
+    flutterContainer(
+      context,
+      {
+        ...frame,
+        paddingLeft: 0,
+        paddingTop: 0,
+        paddingRight: 0,
+        paddingBottom: 0,
+      },
+      child,
+    );
+  const overlap =
+    node.layoutWrap !== "WRAP" &&
+    !node.primaryAxisAlignItems?.startsWith("SPACE_")
+      ? Math.max(0, -(node.itemSpacing ?? 0))
+      : 0;
+  if (interleaved || (flow.length > 1 && (overlap || node.itemReverseZIndex))) {
+    const rendered = children.flatMap((child) => {
+      const absolute = isAbsoluteChild(child);
+      const widget = flutterWidgetGenerator(context, [child]);
+      return widget ? [{ absolute, widget }] : [];
+    });
+    const items = rendered.filter((layer) => !layer.absolute);
+    const overlays = rendered.filter((layer) => layer.absolute);
+    const layoutOrder = new Map(
+      [...items, ...overlays].map((layer, index) => [layer, index]),
+    );
+    const paintOrder = node.itemReverseZIndex ? rendered.reverse() : rendered;
+    context.usesLayerStack = true;
+    return container(
+      generateWidgetCode("FigmaLayerStack", {
+        order: `const [${paintOrder.map((layer) => layoutOrder.get(layer)).join(", ")}]`,
+        overlap: overlap || "",
+        children: [
+          padded(
+            makeRowColumnWrap(
+              node,
+              items.map((layer) => layer.widget).join(",\n"),
+              true,
+            ),
+          ),
+          ...overlays.map((layer) => layer.widget),
+        ],
+      }),
+    );
+  }
+  const layout = makeRowColumnWrap(node, flutterWidgetGenerator(context, flow));
+  if (!behind.length && !above.length) return container(padded(layout));
+  return container(
+    generateWidgetCode("Stack", {
+      fit: "StackFit.passthrough",
+      alignment: "Alignment.topLeft",
+      clipBehavior: "Clip.none",
+      children: [
+        flutterWidgetGenerator(context, behind),
+        padded(layout),
+        flutterWidgetGenerator(context, above),
+      ].filter(Boolean),
+    }),
+  );
+}
+
 const makeRowColumnWrap = (
   autoLayout: NormalizedAutoLayout,
   children: string,
+  layered = false,
 ): string => {
   const rowOrColumn =
     autoLayout.layoutWrap === "WRAP"
@@ -316,10 +392,6 @@ const makeRowColumnWrap = (
   ) {
     if (rowOrColumn === "Wrap" || autoLayout.itemSpacing > 0)
       widgetProps.spacing = autoLayout.itemSpacing;
-    else
-      addWarning(
-        "Flutter doesn't support negative itemSpacing in Row or Column",
-      );
   }
   const runSpacing = autoLayout.counterAxisSpacing ?? autoLayout.itemSpacing;
   if (
@@ -331,5 +403,13 @@ const makeRowColumnWrap = (
 
   widgetProps.children = children ? [children] : [];
 
+  if (layered) {
+    if (rowOrColumn === "Wrap")
+      return generateWidgetCode("FigmaLayerWrap", widgetProps);
+    return generateWidgetCode("FigmaLayerFlex", {
+      direction: rowOrColumn === "Row" ? "Axis.horizontal" : "Axis.vertical",
+      ...widgetProps,
+    });
+  }
   return generateWidgetCode(rowOrColumn, widgetProps);
 };

@@ -155,6 +155,30 @@ test(
   },
 );
 
+test("Dev Mode exports mixed frames as Kotlin and includes the Dart snippet's helper", async () => {
+  const generate = await startCodegen();
+  const frame = liveNode({
+    ...photo,
+    fills: [],
+    layoutMode: "HORIZONTAL",
+    children: [0, 1, 2].map((n) => ({
+      ...rectangle,
+      id: String(n),
+      layoutPositioning: n === 1 ? "ABSOLUTE" : "AUTO",
+    })),
+  });
+  const [kotlin] = await generate({ language: "compose", node: frame });
+  assert.equal(kotlin.language, "KOTLIN");
+  assert.match(kotlin.code, /LayerSlot\(/);
+  const [snippet, helper] = await generate({
+    language: "flutter",
+    node: frame,
+  });
+  assert.match(snippet.code, /import 'figma_layer_stack.dart'/);
+  assert.equal(helper.title, "figma_layer_stack.dart");
+  assert.match(helper.code, /class FigmaLayerStack extends Stack/);
+});
+
 for (const useTailwind4 of [true, false]) {
   test(
     `Dev Mode uses the configured Tailwind ${useTailwind4 ? 4 : 3} prefix`,

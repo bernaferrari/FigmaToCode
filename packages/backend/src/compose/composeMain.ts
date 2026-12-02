@@ -5,6 +5,11 @@ import {
 import type { NormalizedAutoLayout } from "../normalizedNode";
 import type { NormalizedNode, NormalizedFrame } from "../normalizedNode";
 import { stringToClassName } from "../common/numToAutoFixed";
+import {
+  composeLayeredFlow,
+  layeredFlowImports,
+  withLayerScope,
+} from "./composeLayeredFlow";
 import { composeGrid } from "./composeGrid";
 import { composeLayout as layout } from "./composeLayout";
 import { composePadding } from "./builderImpl/composePadding";
@@ -22,7 +27,7 @@ import { PluginSettings } from "types";
 import { addWarning } from "../common/commonConversionWarnings";
 import { getVisibleNodes } from "../common/nodeVisibility";
 
-type RenderContext = { textStyles: string[] };
+type RenderContext = { textStyles: string[]; layeredFlow: boolean };
 
 // Pre-compute static imports for performance
 const COMPOSE_IMPORTS = `import androidx.compose.foundation.background
@@ -94,7 +99,7 @@ export const composeMain = (
   settings: PluginSettings,
   textStyles: string[] = [],
 ): string => {
-  const context = { textStyles };
+  const context = { textStyles, layeredFlow: false };
 
   // Handle empty input
   if (!sceneNode || sceneNode.length === 0) {
@@ -108,13 +113,20 @@ export const composeMain = (
     result = "// No visible content generated";
   }
 
-  if (settings.composeGenerationMode === "snippet") return result;
-  if (sceneNode.length > 1) result = layout("Column", result);
+  const extraImports = context.layeredFlow ? layeredFlowImports : "";
+  const importNotes = extraImports
+    ? extraImports.replace(/^/gm, "// ") + "\n"
+    : "";
+  const snippet = settings.composeGenerationMode === "snippet";
+  if (!snippet && sceneNode.length > 1) result = layout("Column", result);
+  if (context.layeredFlow) result = withLayerScope(result);
+  if (snippet) return importNotes + result;
 
   const name = stringToClassName(sceneNode[0]?.name || "Component");
   return settings.composeGenerationMode === "screen"
-    ? getFullScreenTemplate(name, result)
-    : getComposableTemplate(name, result);
+    ? (extraImports && extraImports + "\n") +
+        getFullScreenTemplate(name, result)
+    : importNotes + getComposableTemplate(name, result);
 };
 
 function composeLayer(context: RenderContext, node: NormalizedNode) {
@@ -132,43 +144,50 @@ const composeWidgetGenerator = (
       const builder = composeLayer(context, node);
       if (!builder) return "";
       if (!flow) builder.position(node);
-      const weighted =
-        (flow?.layoutMode === "HORIZONTAL" &&
-          node.layoutSizingHorizontal === "FILL") ||
-        (flow?.layoutMode === "VERTICAL" &&
-          node.layoutSizingVertical === "FILL");
-      const modifiers = weighted ? ["weight(1f)"] : [];
-      if (
-        (flow || node.parent?.grid) &&
-        node.stackingIndex != null &&
-        node.parent &&
-        "itemReverseZIndex" in node.parent &&
-        node.parent.itemReverseZIndex
-      )
-        modifiers.push(`zIndex(${node.stackingIndex}f)`);
-      if (
-        flow?.layoutMode === "HORIZONTAL" &&
-        flow.counterAxisAlignItems === "BASELINE" &&
-        node.type === "TEXT"
-      ) {
-        modifiers.push("alignByBaseline()");
-      } else if (
-        flow?.layoutWrap === "WRAP" &&
-        (flow.counterAxisAlignItems === "CENTER" ||
-          flow.counterAxisAlignItems === "MAX")
-      ) {
-        modifiers.push(`align(${getCrossAxisAlignment(flow)})`);
-      }
-      return modifiers.length
-        ? layout("Box", builder.child, {
-            modifier: `Modifier.${modifiers.join(".")}`,
-            propagateMinConstraints: "true",
-          })
-        : builder.child;
+      return flowSlot(node, flow, builder.child);
     })
     .filter(Boolean)
     .join("\n");
 };
+
+function flowSlot(
+  node: NormalizedNode,
+  flow: NormalizedAutoLayout | undefined,
+  content: string,
+) {
+  const weighted =
+    (flow?.layoutMode === "HORIZONTAL" &&
+      node.layoutSizingHorizontal === "FILL") ||
+    (flow?.layoutMode === "VERTICAL" && node.layoutSizingVertical === "FILL");
+  const modifiers = weighted ? ["weight(1f)"] : [];
+  if (
+    (flow || node.parent?.grid) &&
+    node.stackingIndex != null &&
+    node.parent &&
+    "itemReverseZIndex" in node.parent &&
+    node.parent.itemReverseZIndex
+  )
+    modifiers.push(`zIndex(${node.stackingIndex}f)`);
+  if (
+    flow?.layoutMode === "HORIZONTAL" &&
+    flow.counterAxisAlignItems === "BASELINE" &&
+    node.type === "TEXT"
+  ) {
+    modifiers.push("alignByBaseline()");
+  } else if (
+    flow?.layoutWrap === "WRAP" &&
+    (flow.counterAxisAlignItems === "CENTER" ||
+      flow.counterAxisAlignItems === "MAX")
+  ) {
+    modifiers.push(`align(${getCrossAxisAlignment(flow)})`);
+  }
+  return modifiers.length
+    ? layout("Box", content, {
+        modifier: `Modifier.${modifiers.join(".")}`,
+        propagateMinConstraints: "true",
+      })
+    : content;
+}
 
 function composeNode(context: RenderContext, node: NormalizedNode): string {
   switch (node.type) {
@@ -269,28 +288,50 @@ function composeFrame(context: RenderContext, node: NormalizedFrame): string {
       modifier,
     );
 
+  const rendered = new Map(
+    children.map((child) => [child, composeLayer(context, child)]),
+  );
+  const supported = children.filter((child) => rendered.get(child));
   const {
     flow: inFlow,
     behind,
     above,
     interleaved,
-  } = splitAutoLayoutLayers(children, node.itemReverseZIndex);
-  if (interleaved)
-    addWarning(
-      `Frame "${node.name}" draws interleaved absolute layers above the auto-layout content in Compose.`,
+  } = splitAutoLayoutLayers(supported, node.itemReverseZIndex);
+  if (interleaved) {
+    context.layeredFlow = true;
+    return composeLayeredFlow(
+      supported,
+      node.itemReverseZIndex,
+      (child) => rendered.get(child)!.child,
+      (child, content) => flowSlot(child, flow, content),
+      (content, rulers) =>
+        composeFlow(flow, content, (modifier || "Modifier") + rulers),
     );
+  }
 
   // matchParentSize excludes overlays from the measurement of a hug-sized frame.
   const overlay = (layers: NormalizedNode[]) =>
     layers.length
-      ? layout("Box", composeWidgetGenerator(context, layers), {
-          modifier: "Modifier.matchParentSize()",
-          contentAlignment: "AbsoluteAlignment.TopLeft",
-        })
+      ? layout(
+          "Box",
+          layers
+            .map((child) => rendered.get(child)!.position(child).child)
+            .join("\n"),
+          {
+            modifier: "Modifier.matchParentSize()",
+            contentAlignment: "AbsoluteAlignment.TopLeft",
+          },
+        )
       : "";
   const content = [
     overlay(behind),
-    composeFlow(flow, composeWidgetGenerator(context, inFlow, flow)),
+    composeFlow(
+      flow,
+      inFlow
+        .map((child) => flowSlot(child, flow, rendered.get(child)!.child))
+        .join("\n"),
+    ),
     overlay(above),
   ]
     .filter(Boolean)

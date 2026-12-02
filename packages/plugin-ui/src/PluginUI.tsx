@@ -2,12 +2,14 @@ import copy from "copy-to-clipboard";
 import Preview from "./components/Preview";
 import GradientsPanel from "./components/GradientsPanel";
 import ColorsPanel from "./components/ColorsPanel";
+import { CopyButton } from "./components/CopyButton";
 import CodePanel from "./components/CodePanel";
 import EmptyState from "./components/EmptyState";
 import About from "./components/About";
 import WarningsPanel from "./components/WarningsPanel";
 import {
   Framework,
+  GeneratedFile,
   DownloadProjectFormat,
   HTMLPreview,
   LinearGradientConversion,
@@ -32,6 +34,7 @@ export type ConversionStatus =
   | { type: "error"; message: string };
 
 type PluginUIProps = {
+  files?: GeneratedFile[];
   code: string;
   htmlPreview: HTMLPreview;
   warnings: Warning[];
@@ -203,6 +206,20 @@ export const PluginUI = (props: PluginUIProps) => {
                 isDownloadingProject={props.isDownloadingProject}
                 projectDownloadError={props.projectDownloadError}
               />
+
+              {props.files?.map((file) => (
+                <div key={file.name} className="flex w-full items-start gap-2">
+                  <details className="min-w-0 flex-1">
+                    <summary className="cursor-pointer py-2 text-sm">
+                      {file.name}
+                    </summary>
+                    <pre className="max-h-64 overflow-auto rounded-lg bg-card p-3 text-xs">
+                      {file.code}
+                    </pre>
+                  </details>
+                  <CopyButton value={file.code} />
+                </div>
+              ))}
 
               {props.colors.length > 0 && (
                 <div className="mt-3 w-full">

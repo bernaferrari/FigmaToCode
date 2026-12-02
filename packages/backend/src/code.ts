@@ -13,7 +13,7 @@ import {
   postError,
 } from "./messaging";
 import { PluginSettings } from "types";
-import { convertToCode } from "./common/retrieveUI/convertToCode";
+import { renderSelection } from "./common/retrieveUI/convertToCode";
 import { generateHTMLPreview } from "./html/htmlMain";
 import { nodesToJSON } from "./altNodes/jsonNodeConversion";
 
@@ -65,7 +65,7 @@ export const run = async (settings: PluginSettings, isCurrent = () => true) => {
     return;
   }
 
-  const code = await convertToCode(convertedSelection, settings);
+  const { code, files } = await renderSelection(convertedSelection, settings);
   if (!isCurrent()) return;
 
   let htmlPreview = { size: { width: 0, height: 0 }, content: "" };
@@ -82,6 +82,7 @@ export const run = async (settings: PluginSettings, isCurrent = () => true) => {
   if (!isCurrent()) return;
   postConversionComplete({
     code,
+    files,
     htmlPreview,
     colors,
     gradients,

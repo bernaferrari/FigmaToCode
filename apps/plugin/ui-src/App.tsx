@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { PluginUI, type ConversionStatus } from "plugin-ui";
 import {
   Framework,
+  GeneratedFile,
   PluginSettings,
   ConversionMessage,
   HTMLPreview,
@@ -18,6 +19,7 @@ import { postUISettingsChangingMessage, readHostMessage } from "./messaging";
 import copy from "copy-to-clipboard";
 
 interface AppState {
+  files?: GeneratedFile[];
   code: string;
   selectedFramework: Framework;
   status: ConversionStatus;
@@ -66,6 +68,7 @@ export default function App() {
           setState((prevState) => ({
             ...prevState,
             ...conversionMessage,
+            files: conversionMessage.files,
             selectedFramework: conversionMessage.settings.framework,
             status: { type: "complete" },
           }));
@@ -228,6 +231,7 @@ export default function App() {
             );
           })
         }
+        files={state.status.type === "complete" ? state.files : undefined}
         code={state.code}
         warnings={state.warnings}
         selectedFramework={state.selectedFramework}

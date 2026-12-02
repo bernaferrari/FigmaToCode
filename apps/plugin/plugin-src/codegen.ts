@@ -13,6 +13,7 @@ const targets = new Map<string, Partial<PluginSettings>>([
   ],
   ["tailwind", { framework: "Tailwind", tailwindGenerationMode: "html" }],
   ["tailwind_jsx", { framework: "Tailwind", tailwindGenerationMode: "jsx" }],
+  ["compose", { framework: "Compose", composeGenerationMode: "snippet" }],
   ["flutter", { framework: "Flutter", flutterGenerationMode: "snippet" }],
   ["swiftUI", { framework: "SwiftUI", swiftUIGenerationMode: "snippet" }],
 ]);
@@ -27,13 +28,18 @@ export function registerCodegen(userPluginSettings: PluginSettings) {
       const nodes = await nodesToJSON([node], settings);
       if (!nodes.length) return [];
 
-      const { code, textStyles } = await renderSelection(nodes, settings);
+      const { code, files, textStyles } = await renderSelection(
+        nodes,
+        settings,
+      );
       const syntax =
         settings.framework === "Flutter"
           ? "PLAINTEXT"
           : settings.framework === "SwiftUI"
             ? "SWIFT"
-            : "HTML";
+            : settings.framework === "Compose"
+              ? "KOTLIN"
+              : "HTML";
       const blocks: CodegenResult[] = [
         {
           title: settings.framework === "SwiftUI" ? "SwiftUI" : "Code",
@@ -54,6 +60,8 @@ export function registerCodegen(userPluginSettings: PluginSettings) {
           language: "JAVASCRIPT",
         });
       }
+      for (const file of files)
+        blocks.push({ title: file.name, code: file.code, language: syntax });
       blocks.push({ title: "Text Styles", code: textStyles, language: syntax });
       return blocks;
     },

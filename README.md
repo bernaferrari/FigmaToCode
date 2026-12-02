@@ -91,7 +91,7 @@ This claim is intentionally narrow: Figma itself is a connected product and hand
 
 - Auto Layout, nested frames, groups, alignment, sizing, and stacking
 - Figma grid tracks, gaps, and cell spans in HTML, Tailwind, Flutter, SwiftUI, and Compose. Selected native grids with flexible columns adapt to the host width. Flutter grid exports use `flutter_layout_grid`. SwiftUI grids require iOS 16 or macOS 13 or later. Compose grids use the experimental Grid API in Compose Foundation 1.11.0 or later.
-- Mixed flow and absolute positioning
+- Mixed flow and absolute positioning. For overlapping Auto Layout layers, the Flutter snippet includes a companion `figma_layer_stack.dart` file. Widget and full-app exports include the helper inline.
 - Typography, fills, borders, corner radii, and many effects
 - Color variables and several gradient types
 - Images and local asset export

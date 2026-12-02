@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultPluginSettings } from "types/src/defaultSettings";
 import { nodesToJSON } from "./altNodes/jsonNodeConversion";
-import { convertToCode } from "./common/retrieveUI/convertToCode";
+import {
+  convertToCode,
+  renderSelection,
+} from "./common/retrieveUI/convertToCode";
 import { generateHTMLPreview, htmlMain } from "./html/htmlMain";
 import { exportNodeAsPNG, restoreExportVisibility } from "./common/images";
 
@@ -478,6 +481,7 @@ it("preserves grid tracks, cell spans, gaps and placement in web and native outp
   const native = { ...settings, framework: "Flutter" as const };
   const nativeNodes = await nodesToJSON(asSelection(root), native);
   const dart = await convertToCode(nativeNodes, native);
+  expect(dart).toContain("textDirection: TextDirection.ltr");
   expect(dart).toContain("columnSizes: [80.px, 2.fr]");
   expect(dart).toContain("rowSizes: [auto, 1.fr]");
   expect(dart).toContain("columnSpan: 2");
@@ -607,17 +611,17 @@ it("keeps floating layers out of native auto layout and flex parent data outside
     ...settings,
     framework: "Compose",
   });
-  expect(compose).toMatch(/Box\([\s\S]*?Row\(\s*modifier = Modifier.padding\(/);
+  expect(compose).toMatch(/Row\([\s\S]*?\.padding\(/);
   expect(compose).toContain("Modifier.weight(1f)");
-  expect(compose).toContain("Modifier.matchParentSize()");
-  expect(compose).toContain("absoluteOffset(x = 30.dp, y = 4.dp)");
+  expect(compose).toContain("LayerSlot(");
+  expect(compose).toContain("atFrameOffset(30.dp, 4.dp)");
   const dart = await convertToCode(nodes, {
     ...settings,
     framework: "Flutter",
   });
   expect(dart).not.toMatch(/\bspacing: 8/);
-  expect(dart).toMatch(/Row\([\s\S]*Expanded\(\s*child: Opacity\(/);
-  expect(dart).toMatch(/Positioned\(\s*left: 26,\s*top: 1,/);
+  expect(dart).toMatch(/FigmaLayerFlex\([\s\S]*Expanded\(\s*child: Opacity\(/);
+  expect(dart).toMatch(/Positioned\(\s*left: 30,\s*top: 4,/);
   const swift = await convertToCode(nodes, {
     ...settings,
     framework: "SwiftUI",
@@ -1644,6 +1648,20 @@ it.each([
         Number(match[1]),
       ),
     ).toEqual(itemReverseZIndex ? [3, 1] : []);
+    const { code: dart, files } = await renderSelection(nodes, {
+      ...settings,
+      framework: "Flutter",
+      flutterGenerationMode: "snippet",
+    });
+    expect(dart).toContain(
+      itemReverseZIndex
+        ? "order: const [3, 1, 2, 0]"
+        : "order: const [0, 2, 1, 3]",
+    );
+    expect(dart).toContain("overlap: 6");
+    expect(dart).not.toContain("class FigmaLayerStack");
+    expect(files.map((file) => file.name)).toEqual(["figma_layer_stack.dart"]);
+    expect(files[0].code).toContain("bool hitTestChildren");
     const swift = await convertToCode(nodes, {
       ...settings,
       framework: "SwiftUI",
@@ -1701,12 +1719,12 @@ it("allocates ordinary SwiftUI stack space to fill layers after its fixed siblin
 it.each([false, true])(
   "draws overlapping Flutter and Compose grid layers in order (reverse=%s)",
   async (itemReverseZIndex) => {
-    const children = [20, 30, 40, 50].map((width, i) => ({
+    const children = [20, 30, 40, 50, 60].map((width, i) => ({
       id: String(i),
       name: "Layer" + i,
       type: "RECTANGLE",
       absoluteBoundingBox: { ...box, width },
-      layoutPositioning: i === 0 || i === 3 ? "ABSOLUTE" : "AUTO",
+      layoutPositioning: i % 2 === 0 ? "ABSOLUTE" : "AUTO",
     }));
     const root = {
       ...liveLayer({
@@ -1738,8 +1756,10 @@ it.each([false, true])(
       dartOptions,
     );
     expect(
-      Array.from(dart.matchAll(/width: (20|30|40|50),/g), (m) => Number(m[1])),
-    ).toEqual(itemReverseZIndex ? [50, 40, 30, 20] : [20, 30, 40, 50]);
+      Array.from(dart.matchAll(/width: (20|30|40|50|60),/g), (m) =>
+        Number(m[1]),
+      ),
+    ).toEqual(itemReverseZIndex ? [60, 50, 40, 30, 20] : [20, 30, 40, 50, 60]);
     const kotlinOptions = { ...settings, framework: "Compose" as const };
     const kotlin = await convertToCode(
       await nodesToJSON(asSelection(root), kotlinOptions),
@@ -1747,7 +1767,7 @@ it.each([false, true])(
     );
     expect(
       Array.from(kotlin.matchAll(/\.zIndex\((\d+)f\)/g), (m) => Number(m[1])),
-    ).toEqual(itemReverseZIndex ? [3, 2, 1, 0] : [0, 1, 2, 3]);
+    ).toEqual(itemReverseZIndex ? [4, 3, 2, 1, 0] : [0, 1, 2, 3, 4]);
   },
 );
 
@@ -1956,6 +1976,13 @@ it("keeps fixed children wider than their Compose grid cell and positions badges
   expect(
     await convertToCode(nodes, { ...settings, framework: "Flutter" }),
   ).toContain("0.004.fr");
+  const dart = await convertToCode(nodes, {
+    ...settings,
+    framework: "Flutter",
+  });
+  expect(dart).toMatch(
+    /OverflowBox\(\s*alignment: Alignment\(0, 1\),\s*maxWidth: double.infinity,\s*maxHeight: double.infinity/,
+  );
   expect(code).toContain("minmax(0.dp, 0.004.fr)");
   expect(code).toContain(
     ".wrapContentSize(Alignment.BottomCenter, unbounded = true)",
@@ -1965,4 +1992,60 @@ it("keeps fixed children wider than their Compose grid cell and positions badges
   );
   expect(code).toContain(".matchParentSize()");
   expect(code).toContain(".absoluteOffset(x = -23.dp, y = 1.dp)");
+});
+
+it.each([
+  ["INSIDE", null],
+  ["CENTER", "-1.50"],
+  ["OUTSIDE", "-3"],
+] as const)(
+  "preserves individual Flutter stroke widths with %s alignment",
+  async (strokeAlign, expectedOffset) => {
+    const layer = liveLayer({
+      id: "stroke",
+      name: "Stroke",
+      type: "RECTANGLE",
+      absoluteBoundingBox: box,
+      strokes: [solid],
+      strokeWeight: 3,
+      strokeAlign,
+      individualStrokeWeights: { top: 3, bottom: 1, left: 0, right: 0 },
+      strokeTopWeight: 3,
+      strokeBottomWeight: 1,
+      strokeLeftWeight: 0,
+      strokeRightWeight: 0,
+    });
+    const options = { ...settings, framework: "Flutter" as const };
+    const code = await convertToCode(
+      await nodesToJSON(asSelection(layer), options),
+      options,
+    );
+    expect(code).toContain("border: Border(");
+    expect(code).toMatch(/top: BorderSide\(\s*width: 3/);
+    expect(code).toMatch(/bottom: BorderSide\(\s*width: 1/);
+    expect(code).not.toMatch(/(?:right|left): BorderSide/);
+    expect(
+      code.match(/Positioned\(\s*left: 0,\s*top: ([\d.-]+)/)?.[1] ?? null,
+    ).toBe(expectedOffset);
+    expect(code.includes("IgnorePointer(")).toBe(expectedOffset !== null);
+  },
+);
+
+it("retains a fixed zero Flutter dimension and omits zero-weight shape strokes", async () => {
+  const layer = liveLayer({
+    id: "empty",
+    name: "Empty",
+    type: "ELLIPSE",
+    absoluteBoundingBox: { ...box, width: 0 },
+    fills: [solid],
+    strokes: [solid],
+    strokeWeight: 0,
+  });
+  const options = { ...settings, framework: "Flutter" as const };
+  const code = await convertToCode(
+    await nodesToJSON(asSelection(layer), options),
+    options,
+  );
+  expect(code).toContain("width: 0,");
+  expect(code).toContain("shape: OvalBorder()");
 });

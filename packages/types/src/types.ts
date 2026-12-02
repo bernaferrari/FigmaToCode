@@ -42,7 +42,13 @@ export interface PluginSettings
   responsiveRoot: boolean;
 }
 // Messaging
+export interface GeneratedFile {
+  name: string;
+  code: string;
+}
+
 export interface ConversionData {
+  files?: GeneratedFile[];
   code: string;
   settings: PluginSettings;
   htmlPreview: HTMLPreview;

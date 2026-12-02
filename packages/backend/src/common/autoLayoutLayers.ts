@@ -6,20 +6,19 @@ export const isAbsoluteChild = (
   layoutPositioning: "ABSOLUTE";
 } => "layoutPositioning" in node && node.layoutPositioning === "ABSOLUTE";
 
-// Native flex and grid containers paint their in-flow children as one layer.
+// Native flex containers paint their in-flow children as one layer.
 export function splitAutoLayoutLayers(
   children: readonly NormalizedNode[],
   reverse: boolean,
-  isOverlay: (child: NormalizedNode) => boolean = isAbsoluteChild,
 ) {
-  const flow = children.filter((child) => !isOverlay(child));
+  const flow = children.filter((child) => !isAbsoluteChild(child));
   const behind: NormalizedNode[] = [];
   const above: NormalizedNode[] = [];
   let sawFlow = false;
   let interleaved = false;
   const paintOrder = reverse ? [...children].reverse() : children;
   for (const child of paintOrder) {
-    if (isOverlay(child)) {
+    if (isAbsoluteChild(child)) {
       (sawFlow ? above : behind).push(child);
     } else {
       sawFlow = true;

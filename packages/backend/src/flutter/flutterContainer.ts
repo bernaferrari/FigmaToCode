@@ -1,5 +1,5 @@
 import type { NormalizedNode } from "../normalizedNode";
-import { flutterBorder } from "./builderImpl/flutterBorder";
+import { flutterBorder, flutterStrokeAlign } from "./builderImpl/flutterBorder";
 import { flutterSize } from "./builderImpl/flutterSize";
 import { flutterPadding } from "./builderImpl/flutterPadding";
 import { flutterShadow } from "./builderImpl/flutterShadow";
@@ -21,15 +21,29 @@ export const flutterContainer = (
   child: string,
   imagePlaceholderMode: "remote" | "asset" = "remote",
 ): string => {
-  // ignore the view when size is zero or less
-  // while technically it shouldn't get less than 0, due to rounding errors,
-  // it can get to values like: -0.000004196293048153166
+  // Rounding a transformed layer can produce a tiny negative dimension.
   if (node.width < 0 || node.height < 0) {
     return child;
   }
 
-  // ignore for Groups
-  const propBoxDecoration = getDecoration(node, imagePlaceholderMode);
+  const stroke = commonStroke(node);
+  const sides = stroke && !("all" in stroke) ? stroke : null;
+  const radius = generateBorderRadius(node);
+  // Flutter paints a square nonuniform Border inside its own bounds. Expand the
+  // paint box for outside/center strokes without moving or resizing the layer.
+  const outset =
+    node.strokeAlign === "OUTSIDE"
+      ? 1
+      : node.strokeAlign === "CENTER"
+        ? 0.5
+        : 0;
+  const outerBorder = sides && !radius && outset > 0;
+  const propBoxDecoration = getDecoration(
+    node,
+    imagePlaceholderMode,
+    radius,
+    outerBorder ? "" : flutterBorder(node, stroke),
+  );
   const { width, height, constraints } = flutterSize(node);
 
   const clipBehavior =
@@ -37,82 +51,63 @@ export const flutterContainer = (
       ? "Clip.antiAlias"
       : "";
 
-  // todo Image & multiple fills
-
-  // [propPadding] will be "padding: const EdgeInsets.symmetric(...)" or ""
-  let propPadding = "";
-  if ("paddingLeft" in node) {
-    propPadding = flutterPadding(node);
-  }
-
-  let result: string;
-  const hasConstraints = constraints && Object.keys(constraints).length > 0;
-
-  const properties: Record<string, string> = {};
-
-  // If node has rotation, get the matrix for the transform property
-  if ("rotation" in node) {
-    const matrix = generateRotationMatrix(node);
-    if (matrix) {
-      properties.transform = matrix;
-    }
-  }
-
-  if (width || height || propBoxDecoration || clipBehavior) {
-    properties.width = skipDefaultProperty(width, "0");
-    properties.height = skipDefaultProperty(height, "0");
-    properties.padding = propPadding;
-    properties.clipBehavior = clipBehavior;
-
-    const parsedDecoration = skipDefaultProperty(
-      propBoxDecoration,
-      "BoxDecoration()",
-    );
-    properties.decoration = clipBehavior ? propBoxDecoration : parsedDecoration;
-
-    const isEmptyProps = hasEmptyProps(properties);
-    if (isEmptyProps) {
-      result = child;
-    } else {
-      properties.child = child;
-      result = generateWidgetCode("Container", {
-        ...properties,
-      });
-    }
-  } else if (propPadding) {
-    // if there is just a padding, add Padding
-    result = generateWidgetCode("Padding", {
-      padding: propPadding,
-      child: child,
+  const matrix = generateRotationMatrix(node);
+  const properties = {
+    transform: outerBorder ? "" : matrix,
+    width,
+    height,
+    padding: "paddingLeft" in node ? flutterPadding(node) : "",
+    clipBehavior,
+    decoration: clipBehavior
+      ? propBoxDecoration
+      : skipDefaultProperty(propBoxDecoration, "BoxDecoration()"),
+  };
+  let result = child || "const SizedBox.shrink()";
+  if (Object.values(properties).some(Boolean)) {
+    result = generateWidgetCode("Container", {
+      ...properties,
+      child,
     });
-  } else {
-    result = child;
   }
-
-  // Apply constraints if any exist
-  if (hasConstraints) {
+  if (Object.keys(constraints).length) {
     result = generateWidgetCode("ConstrainedBox", {
       constraints: generateWidgetCode("BoxConstraints", constraints),
       child: result,
     });
   }
 
-  return result;
-};
-
-const hasEmptyProps = (props: Record<string, string>): boolean => {
-  let isEmpty = true;
-  for (const key in props) {
-    const value = props[key];
-    const defValue = value.length > 0 ? "0" : "";
-    isEmpty = isEmpty && skipDefaultProperty(value, defValue).length == 0;
+  if (outerBorder) {
+    const border = generateWidgetCode("BoxDecoration", {
+      border: flutterBorder(node, stroke, true),
+    });
+    const overlay = generateWidgetCode("Positioned", {
+      left: -outset * sides.left,
+      top: -outset * sides.top,
+      right: -outset * sides.right,
+      bottom: -outset * sides.bottom,
+      child: generateWidgetCode("IgnorePointer", {
+        child: generateWidgetCode("DecoratedBox", { decoration: border }),
+      }),
+    });
+    result = generateWidgetCode("Stack", {
+      fit: "StackFit.passthrough",
+      clipBehavior: "Clip.none",
+      children: [result, overlay],
+    });
+    if (matrix)
+      result = generateWidgetCode("Transform", {
+        transform: matrix,
+        child: result,
+      });
   }
-  return isEmpty;
+  return result;
 };
 
 const getDecoration = (
   node: NormalizedNode,
   imagePlaceholderMode: "remote" | "asset",
+  borderRadius: string,
+  border: string,
 ): string => {
   if (!("fills" in node)) {
     return "";
@@ -132,11 +127,6 @@ const getDecoration = (
     shapeDecorationBorder = generatePolygonBorder(node);
   } else if (node.type === "ELLIPSE") {
     shapeDecorationBorder = generateOvalBorder(node);
-  } else if ("strokeWeight" in node && typeof node.strokeWeight === "number") {
-    shapeDecorationBorder = skipDefaultProperty(
-      generateRoundedRectangleBorder(node),
-      "RoundedRectangleBorder()",
-    );
   }
 
   if (shapeDecorationBorder) {
@@ -149,36 +139,24 @@ const getDecoration = (
 
   return generateWidgetCode("BoxDecoration", {
     ...decorationBackground,
-    borderRadius: generateBorderRadius(node),
-    border: flutterBorder(node),
+    borderRadius,
+    border,
     boxShadow: propBoxShadow,
-  });
-};
-
-const generateRoundedRectangleBorder = (node: NormalizedNode): string => {
-  return generateWidgetCode("RoundedRectangleBorder", {
-    side: generateBorderSideCode(node),
-    borderRadius: generateBorderRadius(node),
   });
 };
 
 const generateBorderSideCode = (node: NormalizedNode): string => {
   const strokeWidth = getSingleStrokeWidth(node);
+  if (!strokeWidth) return "";
 
-  return skipDefaultProperty(
-    generateWidgetCode("BorderSide", {
-      width: skipDefaultProperty(strokeWidth, 0),
-      strokeAlign: skipDefaultProperty(
-        getStrokeAlign(node, strokeWidth),
-        "BorderSide.strokeAlignInside",
-      ),
-      color: skipDefaultProperty(
-        flutterColorFromFills(node, "strokes"),
-        "Colors.black",
-      ),
-    }),
-    "BorderSide()",
-  );
+  return generateWidgetCode("BorderSide", {
+    width: strokeWidth,
+    strokeAlign: flutterStrokeAlign(node),
+    color: skipDefaultProperty(
+      flutterColorFromFills(node, "strokes"),
+      "Colors.black",
+    ),
+  });
 };
 
 const getSingleStrokeWidth = (node: NormalizedNode) => {
@@ -221,25 +199,6 @@ const generateStarBorder = (node: NormalizedNode<"STAR">): string => {
     rotation: numberToFixedString(rotation),
     squash: numberToFixedString(squash),
   });
-};
-
-export const getStrokeAlign = (
-  node: NormalizedNode,
-  strokeWeight: number,
-): string => {
-  if (strokeWeight === 0) {
-    return "";
-  }
-  switch (node.strokeAlign) {
-    case "CENTER":
-      return "BorderSide.strokeAlignCenter";
-    case "OUTSIDE":
-      return "BorderSide.strokeAlignOutside";
-    case "INSIDE":
-      return "BorderSide.strokeAlignInside";
-    default:
-      return "";
-  }
 };
 
 const generateOvalBorder = (node: NormalizedNode<"ELLIPSE">): string => {

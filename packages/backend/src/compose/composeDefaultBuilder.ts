@@ -1,3 +1,4 @@
+import { numberToFixedString as num } from "../common/numToAutoFixed";
 import type { NormalizedNode } from "../normalizedNode";
 import {
   composeVisibility,
@@ -9,6 +10,25 @@ import {
   commonIsAbsolutePosition,
   getCommonPositionValue,
 } from "../common/commonPosition";
+
+// Absolute children can extend past the frame. Keep a finite proposal on fill axes.
+export function composeAbsoluteOffset(
+  node: NormalizedNode,
+  x: number,
+  y: number,
+) {
+  const width = node.layoutSizingHorizontal !== "FILL";
+  const height = node.layoutSizingVertical !== "FILL";
+  const wrap =
+    width && height
+      ? "wrapContentSize(AbsoluteAlignment.TopLeft, unbounded = true)."
+      : width
+        ? "wrapContentWidth(AbsoluteAlignment.Left, unbounded = true)."
+        : height
+          ? "wrapContentHeight(Alignment.Top, unbounded = true)."
+          : "";
+  return `${wrap}absoluteOffset(x = ${num(x)}.dp, y = ${num(y)}.dp)`;
+}
 
 export class ComposeDefaultBuilder {
   child: string;
@@ -35,7 +55,7 @@ export class ComposeDefaultBuilder {
     if (commonIsAbsolutePosition(node)) {
       const { x, y } = getCommonPositionValue(node);
       this.child = `Box(
-    modifier = Modifier.absoluteOffset(x = ${x}.dp, y = ${y}.dp)
+    modifier = Modifier.${composeAbsoluteOffset(node, x, y)}
 ) {
     ${this.child}
 }`;

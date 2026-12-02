@@ -18,6 +18,7 @@
     { "label": "Styled Components", "value": "html_styled_components" },
     { "label": "Tailwind", "value": "tailwind" },
     { "label": "Tailwind (JSX)", "value": "tailwind_jsx" },
+    { "label": "Jetpack Compose", "value": "compose" },
     { "label": "Flutter", "value": "flutter" },
     { "label": "SwiftUI", "value": "swiftUI" }
   ]

@@ -1,18 +1,22 @@
 import type { NormalizedNode } from "../../normalizedNode";
-import { commonStroke } from "../../common/commonStroke";
-import { getStrokeAlign } from "../flutterContainer";
+import type { commonStroke } from "../../common/commonStroke";
 import {
   generateWidgetCode,
   skipDefaultProperty,
 } from "./../../common/numToAutoFixed";
 import { flutterColorFromFills } from "./flutterColor";
 
-export const flutterBorder = (node: NormalizedNode): string => {
-  if (!("strokes" in node)) {
-    return "";
-  }
+export function flutterStrokeAlign(node: NormalizedNode): string {
+  if (node.strokeAlign === "CENTER") return "BorderSide.strokeAlignCenter";
+  if (node.strokeAlign === "OUTSIDE") return "BorderSide.strokeAlignOutside";
+  return "";
+}
 
-  const stroke = commonStroke(node);
+export const flutterBorder = (
+  node: NormalizedNode,
+  stroke: ReturnType<typeof commonStroke>,
+  paintInside = false,
+): string => {
   if (!stroke) {
     return "";
   }
@@ -22,10 +26,7 @@ export const flutterBorder = (node: NormalizedNode): string => {
     "Colors.black",
   );
 
-  const strokeAlign = skipDefaultProperty(
-    getStrokeAlign(node, 2),
-    "BorderSide.strokeAlignInside",
-  );
+  const strokeAlign = paintInside ? "" : flutterStrokeAlign(node);
 
   if ("all" in stroke) {
     if (stroke.all === 0) {
@@ -38,7 +39,7 @@ export const flutterBorder = (node: NormalizedNode): string => {
       color: color,
     });
   } else {
-    return generateWidgetCode("Border.only", {
+    return generateWidgetCode("Border", {
       left: generateBorderSideCode(stroke.left, strokeAlign, color),
       top: generateBorderSideCode(stroke.top, strokeAlign, color),
       right: generateBorderSideCode(stroke.right, strokeAlign, color),
@@ -52,8 +53,9 @@ const generateBorderSideCode = (
   strokeAlign: string,
   color: string,
 ): string => {
+  if (width === 0) return ""; // Omitted sides default to BorderSide.none.
   return generateWidgetCode("BorderSide", {
-    width: skipDefaultProperty(width, 0),
+    width,
     strokeAlign: strokeAlign,
     color: color,
   });
