@@ -1,3 +1,4 @@
+import { socialCard } from "../../socialCard";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -39,6 +40,7 @@ export async function generateMetadata({
       description: comparison.description,
       url: new URL(`/compare/${comparison.slug}`, getSiteUrl()),
       type: "article",
+      images: [socialCard],
     },
   };
 }

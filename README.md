@@ -1,78 +1,89 @@
-[![Figma to Code converting a Figma selection into multiple code targets](assets/git_preview.png)](https://figma-to-code-plugin.vercel.app/)
+[![Figma to Code](assets/readme-header.png)](https://figma-to-code-plugin.vercel.app/)
 
 <h1 align="center">Figma to Code</h1>
 
 <p align="center">
-  <strong>Fast, flexible Figma-to-code conversion. Private by design.</strong>
+  Turn Figma layers into editable HTML, React, Svelte, Tailwind CSS, Flutter, SwiftUI, or Jetpack Compose code.<br>
+  Free and open source. Conversion runs inside Figma without uploading your design to another service.
 </p>
 
 <p align="center">
-  Generate editable HTML, React, Svelte, Tailwind, Flutter, and SwiftUI from a Figma selection—without an account, generation credits, or design uploads.
-</p>
-
-<p align="center">
-  <a href="https://www.figma.com/community/plugin/842128343887142055"><strong>Install the free plugin</strong></a>
+  <a href="https://www.figma.com/community/plugin/842128343887142055"><strong>Install the plugin</strong></a>
   ·
-  <a href="https://figma-to-code-plugin.vercel.app"><strong>Explore the website</strong></a>
+  <a href="https://figma-to-code-plugin.vercel.app/#preview"><strong>Try it with sample layers</strong></a>
+  ·
+  <a href="#how-conversion-works">Explore the source</a>
 </p>
 
-## Why this plugin exists
+## From selection to code
 
-Figma to Code is for the moment between a visual design and a real implementation. Select a frame, component, or smaller group of layers and get a readable visual scaffold that you can copy, refine, or download as a starter project.
+Select a frame, component, group, or individual layer. Copy the output into an existing app or download a starter project with the code and image assets.
 
-The generator is deterministic and runs inside Figma's plugin sandbox. It does not call an AI model, inspect a repository, or send the selection to another service. That makes it useful for quick handoffs as well as teams where external design processing is not allowed.
+[![A Figma frame beside its generated React JSX. Three 16px circles become size-4 elements and the 8px gap becomes gap-2.](assets/readme-output.png)](https://figma-to-code-plugin.vercel.app/#preview)
 
-- **Free and open source** — no account, trial, credits, or generation limits.
-- **Private by architecture** — the published plugin configuration allows no network domains and requests no permissions.
-- **Works in Design and Dev Mode** — run the regular plugin or use it as a Dev Mode code generator.
-- **Web and native targets** — generate several output shapes from the same selection.
-- **Flexible, inspectable output** — tune framework-specific settings, preview the result, copy the code, or download a starter project.
-- **Warnings instead of silent guesses** — target-specific gaps are surfaced in the interface.
+In this example, the frame’s Auto Layout settings become a flex row in React. With Tailwind’s default spacing scale, changing `gap-2` to `gap-4` doubles the space between the circles from 8px to 16px. The circles stay the same size.
+
+### Try your first export
+
+1. [Install Figma to Code](https://www.figma.com/community/plugin/842128343887142055) and select a small Auto Layout frame, such as a toolbar or card.
+2. Run the plugin in **Figma Design**. Choose **Tailwind** and set **Format** to **React (JSX)**. Turn off **Round colors** to keep the exact colors from your design.
+3. Check the preview and any conversion warnings. Copy the code, or choose **Download project → Vite** to try it in a standalone React app.
+
+In **Dev Mode**, select a layer and choose a Figma to Code output in the code generation panel. The plugin returns a snippet and any relevant warnings. Open the plugin in Design to adjust export settings, select multiple frames, or download a project.
 
 ## Output targets
 
-| Target       | Available output modes                                      |
-| ------------ | ----------------------------------------------------------- |
-| HTML         | HTML, React (JSX), Svelte, styled-components                |
-| Tailwind CSS | HTML, React (JSX), Twig; supports Tailwind 3 and Tailwind 4 |
-| Flutter      | Full app, stateless widget, or snippet                      |
-| SwiftUI      | Preview, `View` struct, or snippet                          |
+| Generator       | Code formats                                 | Downloads                                                   |
+| --------------- | -------------------------------------------- | ----------------------------------------------------------- |
+| HTML            | HTML, React (JSX), Svelte, styled-components | Static HTML, Vite, Next.js, Svelte, styled-components       |
+| Tailwind CSS    | HTML, React (JSX), Twig                      | Static HTML, Vite, Next.js, Twig                            |
+| Flutter         | Snippet, stateless widget, full app          | Dart source, `pubspec.yaml`, assets, setup instructions     |
+| SwiftUI         | Snippet, `View` struct, preview              | iOS Xcode project with an asset catalog                     |
+| Jetpack Compose | Snippet, composable, full screen             | Android Gradle project with a launch activity and drawables |
 
-The plugin can also package generated code and local image assets into downloadable starters:
+**Copy** uses the format you see in the plugin. **Download** generates the code again for the project you choose. For example, a Vite download uses JSX even if you were viewing HTML.
 
-- Web: Vite, Next.js, or static HTML
-- Flutter: source, `pubspec.yaml`, assets, and setup instructions
-- SwiftUI: source, asset catalog, and setup instructions
+### Export settings
 
-These exports are deliberately small and dependency-light. They are starting points, not generated production applications.
+- **Tailwind** supports v3 and v4. Keep exact values or round spacing and colors to nearby tokens. Enter `tw-` in v3 for `tw-flex`, or `tw` in v4 for `tw:flex`.
+- **HTML and Tailwind** can include layer names in classes and embed supported vectors as SVG. In HTML, enable **Embed Images** to include images as Base64.
+- Enable **Color Variables** to use supported Figma color bindings in HTML, Tailwind, and Flutter. Check the generated names against your project’s theme.
 
-## What you can tune
+<details>
+<summary><strong>Project requirements and offline previews</strong></summary>
 
-Options appear only when they apply to the selected target:
+- **Tailwind HTML and Twig** downloads include an offline `index.html` preview with inline CSS. The generated `tailwind.html` or `index.twig` loads the Tailwind browser compiler from a CDN. Register any `<twig:…>` components in your Symfony application.
+- **Flutter** exports require Flutter 3.47 or later and use [`material_ui`](packages/backend/src/flutter/flutterMaterial.ts). Grid layouts also use `flutter_layout_grid`. For overlapping Auto Layout layers, copy the companion `figma_layer_stack.dart` file with the snippet. Widget and full-app exports include the helper inline.
+- **SwiftUI** downloads target iOS 16 or later. Open `FigmaExport.xcodeproj` in Xcode and run the `FigmaExport` scheme on a simulator.
+- **Compose** downloads use JDK 17 and Android SDK 37.2. Open the folder in Android Studio or run `./gradlew assembleDebug` on macOS or Linux, or `gradlew.bat assembleDebug` on Windows. Grid layouts use the experimental Compose Foundation Grid API.
 
-- Include Figma layer names in generated classes.
-- Keep exact values or round spacing and colors to nearby Tailwind tokens.
-- Export Tailwind v3 or v4 with an optional class prefix, such as `tw-flex` in v3 or `tw:flex` in v4.
-- Use Figma color variables in supported output.
-- Embed images as Base64 in HTML.
-- Embed supported vector shapes as SVG for web output.
-- Switch between framework-specific file, component, and snippet modes.
+</details>
 
-The interface also includes a visual preview, light and dark preview backgrounds, conversion warnings, extracted colors and gradients, code copying, and project downloads.
+## Export responsive variants
 
-## How to use it
+Design each layout in a separate frame. Give the frames the same name followed by `@` and a distinct width in pixels, then **select the frames together**. For example, use `Catalog @ 360`, `Catalog @ 768`, and `Catalog @ 1200`.
 
-1. [Install Figma to Code from the Figma Community](https://www.figma.com/community/plugin/842128343887142055).
-2. Select a frame, component, group, or individual layer.
-3. Run the plugin in Figma Design, or choose one of its codegen outputs in Dev Mode.
-4. Pick a target and adjust the relevant options.
-5. Review the preview and warnings, then copy the code or download a starter project.
+![Catalog layouts at three parent widths. One column below 768px, two from 768px to 1199px, and three from 1200px.](assets/readme-responsive.png)
 
-Smaller selections usually create better component boundaries. Instead of converting an entire page at once, try generating one reusable section or control and integrate it into your application yourself.
+The export switches layouts based on the **parent’s width**. An 800px panel on a 1440px screen uses the two-column frame. The smallest frame is the fallback, so the one-column layout also appears below 360px.
+
+All five generators support this convention. Each variant has its own view. If a control should keep its state when the layout changes, store that state in a shared parent.
+
+## What to review before shipping
+
+The plugin translates layout and appearance, including Auto Layout, grid tracks and spans, typography, fills, borders, and supported effects. Start with one reusable section so you can compare it with the original and fit it into your component library.
+
+- **Check the result on the target platform.** The plugin preview uses HTML, including for native exports. Verify fonts, line breaks, clipping, masks, and effects in the browser, simulator, or device where the code will run.
+- **Add behavior and accessibility.** A frame that looks like a button still needs the right control type, label, focus behavior, and action. Connect your own data, navigation, and state.
+- **Integrate changes yourself.** The plugin does not read your repository, map layers to existing components, or synchronize future edits.
+
+The plugin flags some approximations and unsupported layers. See [known gaps](KNOWN_GAPS.md) for details by platform.
+
+The plugin counts nested layers toward its [4,000-layer limit](packages/backend/src/common/selectionSize.ts). Above [1,200 layers](packages/backend/src/code.ts), it skips the preview and palette but still generates code. [Downloads](apps/plugin/plugin-src/downloadProject.ts) allow up to 25 MiB of exported image data and a 10 MiB ZIP.
 
 ## Privacy model
 
-The repository-level [`manifest.json`](manifest.json) is the configuration Figma uses for the published plugin. It contains the following enforceable boundary:
+The plugin reads your selection through Figma’s Plugin API and converts it in memory using TypeScript. It requires no separate account, calls no AI service, and sends no telemetry. The [plugin manifest](manifest.json) declares no additional permissions and allows no network domains.
 
 ```json
 {
@@ -83,100 +94,83 @@ The repository-level [`manifest.json`](manifest.json) is the configuration Figma
 }
 ```
 
-The selected nodes are read through Figma's Plugin API, normalized in memory, converted by framework-specific TypeScript code, and returned to the plugin interface. There is no telemetry, design upload, external model, or separate user account.
-
-This claim is intentionally narrow: Figma itself is a connected product and handles your files according to your Figma plan and policies. This plugin does not add another network destination for the selected design data. See the [privacy architecture](https://figma-to-code-plugin.vercel.app/privacy) for more detail.
-
-## What it handles well
-
-- Auto Layout, nested frames, groups, alignment, sizing, and stacking
-- Figma grid tracks, gaps, and cell spans in HTML, Tailwind, Flutter, SwiftUI, and Compose. Selected native grids with flexible columns adapt to the host width. Flutter grid exports use `flutter_layout_grid`. SwiftUI grids require iOS 16 or macOS 13 or later. Compose grids use the experimental Grid API in Compose Foundation 1.11.0 or later.
-- Flutter exports use the standalone `material_ui` package and require Flutter 3.47 or later. Downloaded projects declare the dependency, and snippets show the import and version.
-- Mixed flow and absolute positioning. For overlapping Auto Layout layers, the Flutter snippet includes a companion `figma_layer_stack.dart` file. Widget and full-app exports include the helper inline.
-- Typography, fills, borders, corner radii, and many effects
-- Color variables and several gradient types
-- Images and local asset export
-- Responsive visual scaffolds across web and native targets
-
-## Deliberate limitations
-
-A Figma document describes visual structure; it does not contain the full intent of an application. Treat the result as editable starter code and review it before shipping.
-
-- **No AI inference.** The plugin does not invent semantics, interactions, or prompt-based redesigns.
-- **No codebase connection.** It cannot inspect a repository, map existing components, import an application into Figma, synchronize generated files, or push later design changes into your code.
-- **No application logic.** It cannot infer state management, data loading, navigation, backend behavior, or business rules.
-- **No invented accessibility.** Semantics, labels, keyboard behavior, dynamic type, and responsive breakpoints still need human review.
-- **Some details are target-dependent.** Vector support is optional for web and limited in native targets; stars, polygons, lines, gradients, and effects do not always have equivalent APIs.
-- **Large selections cost more memory.** Images and complex layer trees take longer to process; focused selections are more reliable.
-
-When a detail cannot translate cleanly, the plugin reports a warning rather than pretending the result is exact.
+This restriction applies to the plugin. Figma handles your files under its own policies. Downloaded projects run independently and may fetch dependencies or load scripts. The [website demo](https://figma-to-code-plugin.vercel.app/#preview) uses built-in samples. [Read more about privacy](https://figma-to-code-plugin.vercel.app/privacy).
 
 ## How conversion works
 
-The generator behaves more like a small compiler than a screenshot-to-code service:
+![The Plugin API reads a frame with three circles. The plugin builds a shared layer tree in memory, then a generator returns code and warnings.](assets/readme-architecture.png)
 
-1. **Read** — inspect the selected Figma nodes and their layout and style metadata.
-2. **Normalize** — convert them into an internal tree that can be transformed without modifying the source document.
-3. **Optimize** — resolve parent-child relationships, Auto Layout, alignment, sizing, and positioning.
-4. **Generate** — send the normalized tree to the selected HTML, Tailwind, Flutter, or SwiftUI backend.
-5. **Explain** — return the code, preview data, extracted assets, and conversion warnings to the UI.
+The [layer reader](packages/backend/src/altNodes/jsonNodeConversion.ts) pairs each exported layer with its Figma node. In the [three-circle example](#from-selection-to-code), the resulting [tree](packages/backend/src/normalizedNode.ts) has one frame and three children. The frame owns the alignment and spacing. Each circle owns its size and fill.
 
-Because the rules are public TypeScript, the conversion can be inspected, tested, and improved without depending on a hosted API.
+### One layer tree, five generators
+
+[`renderSelection()`](packages/backend/src/common/retrieveUI/convertToCode.ts) checks for unsupported features and calls the generator selected by `settings.framework`. Each row below shows what a different generator does with the same `itemSpacing = 8` value.
+
+![Flow from one normalized frame through one selected generator to a common result. HTML emits gap: 8px, Tailwind emits gap-2, Flutter and SwiftUI use spacing: 8, and Compose uses spacedBy with 8.dp.](assets/readme-generators.png)
+
+**Generator entry points** · [HTML](packages/backend/src/html/htmlMain.ts) · [Tailwind](packages/backend/src/tailwind/tailwindMain.ts) · [Flutter](packages/backend/src/flutter/flutterMain.ts) · [SwiftUI](packages/backend/src/swiftui/swiftuiMain.ts) · [Compose](packages/backend/src/compose/composeMain.ts)
+
+Every branch returns `code`, `files`, `textStyles`, and `diagnostics`. Some modes also return `project` metadata for [packaging starter projects](apps/plugin/plugin-src/downloadProject.ts).
+
+### Trace a Tailwind export
+
+Follow the numbered files from a selection change in Design Mode to the function that emits `gap-2`.
+
+![Six files on the path from the plugin controller to Tailwind’s Auto Layout rules, alongside the functions each file defines.](assets/readme-internals.png)
+
+[1. Controller](apps/plugin/plugin-src/code.ts) → [2. Conversion](packages/backend/src/code.ts) → [3. Layer reader](packages/backend/src/altNodes/jsonNodeConversion.ts) → [4. Target selection](packages/backend/src/common/retrieveUI/convertToCode.ts) → [5. Frame builder](packages/backend/src/tailwind/tailwindMain.ts) → [6. Auto Layout](packages/backend/src/tailwind/builderImpl/tailwindAutoLayout.ts)
+
+To change **when** Tailwind emits a gap, edit `getGap()` in step 6. To change **which utility** represents a pixel value, start with [`pxToLayoutSize()`](packages/backend/src/tailwind/conversionTables.ts). The [spacing scale](packages/backend/src/tailwind/tailwindConfig.ts) maps 8px to `2` at the default 16px base size.
+
+In Design Mode, [`run()`](packages/backend/src/code.ts) sends results and warnings through [the message bridge](packages/backend/src/messaging.ts) to the [plugin iframe](apps/plugin/ui-src/App.tsx). [Dev Mode](apps/plugin/plugin-src/codegen.ts) calls the renderer directly. The [website demo](apps/web/app/sampleSelection.ts) starts with built-in layer trees and runs the same generators in the browser.
 
 ## Local development
 
-### Requirements
-
-- Node.js 24 or newer
-- pnpm 11
-
-Install the workspace from the repository root:
+Use **Node.js 24.x** and **pnpm 11**. From the repository root, install dependencies and start the plugin watchers and website together.
 
 ```sh
 pnpm install
-```
-
-Run the plugin watchers and the product website together:
-
-```sh
 pnpm dev
 ```
 
-The website will be available at <http://localhost:3000>. To work only on the Figma plugin:
+The website runs at <http://localhost:3000>. To work only on the plugin, run `pnpm --filter plugin dev` in place of `pnpm dev`.
 
-```sh
-pnpm --filter plugin dev
-```
-
-Then open Figma and use **Plugins → Development → Import plugin from manifest**, selecting this repository's `manifest.json`.
-
-### Useful commands
-
-```sh
-pnpm build          # Build every package and app
-pnpm typecheck      # Check the plugin, backend, and shared UI
-pnpm lint           # Run Oxlint
-pnpm test           # Run the automated tests
-pnpm format         # Format with Oxfmt
-pnpm format:check   # Check formatting without writing
-```
+Once the plugin builds, open Figma Desktop and choose **Plugins → Development → Import plugin from manifest**. Select the [`manifest.json`](manifest.json) at the repository root.
 
 ### Repository structure
 
-| Path                 | Purpose                                                                                  |
-| -------------------- | ---------------------------------------------------------------------------------------- |
-| `packages/backend`   | Figma node processing, intermediate representation, code generators, and project exports |
-| `packages/plugin-ui` | Shared React interface used by the plugin and interactive website demo                   |
-| `packages/types`     | Shared settings, message, preview, and output types                                      |
-| `packages/tsconfig`  | Shared TypeScript configuration                                                          |
-| `apps/plugin`        | Figma controller and UI entry points; builds `code.js` and `index.html`                  |
-| `apps/web`           | Public website, interactive preview, privacy page, and comparison guides                 |
+| Path                                       | Responsibility                                                    |
+| ------------------------------------------ | ----------------------------------------------------------------- |
+| [`apps/plugin`](apps/plugin)               | Figma controller, Dev Mode integration, and iframe entry point    |
+| [`apps/web`](apps/web)                     | Next.js website and interactive demo                              |
+| [`packages/backend`](packages/backend)     | Layer normalization, generators, diagnostics, and project exports |
+| [`packages/plugin-ui`](packages/plugin-ui) | React components shared by the plugin and demo                    |
+| [`packages/types`](packages/types)         | Settings, messages, previews, and generated file types            |
+| [`packages/tsconfig`](packages/tsconfig)   | Shared TypeScript configuration                                   |
+
+### Checks
+
+```sh
+pnpm build
+pnpm typecheck
+pnpm lint
+pnpm format:check
+pnpm test
+```
+
+Run the browser tests separately after building. The first command installs Chromium for Playwright.
+
+```sh
+pnpm --filter plugin exec playwright-core install --only-shell chromium
+pnpm --filter plugin test:browser
+```
+
+See the [CI workflow](.github/workflows/test.yml) for the Flutter, SwiftUI, and Android checks. Run `pnpm format` to apply formatting. To regenerate the README and social images after editing their SVG sources, run `node scripts/render-readme-header.mjs` with Chromium installed.
 
 ## Contributing and support
 
-Focused pull requests, new fixtures, and improvements to existing generators are welcome.
+[Report a bug](https://github.com/bernaferrari/FigmaToCode/issues/new) with the smallest selection that reproduces it, the target and format, and what you expected to see. Include the generated snippet and any warnings. Remove private design content before posting.
 
-- [Try the interactive preview](https://figma-to-code-plugin.vercel.app/#preview)
-- [Review the GPL-3.0 license](LICENSE)
+For a pull request, add a regression test that shows the difference your change makes. The [conversion tests](packages/backend/src/conversion.test.ts) include examples of small Figma fixtures that exercise the full path from a layer to generated code.
 
-If generated output is incorrect, a small reproducible Figma selection and the target/options used are especially helpful.
+Figma to Code is free software under the [GNU General Public License v3](LICENSE).

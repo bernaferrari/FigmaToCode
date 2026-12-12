@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="424" viewBox="0 0 1280 424" role="img" aria-labelledby="title desc">
+  <title id="title">From Figma Auto Layout to React with Tailwind CSS</title>
+  <desc id="desc">A 96 by 48 frame contains three circles. The 8 pixel spacing becomes gap-2. The 16 pixel circles become size-4.</desc>
+  <defs>
+    <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="11" cy="11" r="1.4" fill="#cdcabe"/></pattern>
+    <rect id="handle" x="-6" y="-6" width="12" height="12" fill="white" stroke="#135bff" stroke-width="3"/>
+    <path id="cursor" d="M0 0 9 70 25 52 41 79 56 70 40 44 65 40Z"/>
+    <style>
+      text {font: 22px Menlo, Consolas, monospace}
+      .label {font: bold 27px 'Helvetica Neue',Arial,sans-serif;letter-spacing:-.6px}
+      .code text {font-size:19.5px}
+      .tag {fill:#ff8863} .prop {fill:#83c4ff} .lit {fill:#d6f49d}
+    </style>
+  </defs>
+  <rect width="1280" height="424" fill="#171814"/>
+  <rect width="438" height="424" fill="#f8f6ed"/>
+  <rect width="438" height="424" fill="url(#dots)"/>
+  <g transform="translate(51 0)">
+    <text class="label" y="56" fill="#171814">Figma Auto Layout</text>
+    <g transform="translate(0 122)">
+      <rect width="336" height="168" rx="84" fill="#171814"/>
+      <circle cx="84" cy="84" r="28" fill="#ff6136"/>
+      <circle cx="168" cy="84" r="28" fill="#ffcb39"/>
+      <circle cx="252" cy="84" r="28" fill="#32d586"/>
+      <rect width="336" height="168" fill="none" stroke="#135bff" stroke-width="3"/>
+      <use href="#handle"/><use href="#handle" x="336"/><use href="#handle" y="168"/><use href="#handle" x="336" y="168"/>
+      <path d="M112 67V101M140 67V101M112 84H140M126 84V35" fill="none" stroke="#ff85cc" stroke-width="2"/>
+      <text x="126" y="29" text-anchor="middle" fill="#ffafe1">8</text>
+      <rect x="109" y="186" width="118" height="40" rx="7" fill="#135bff"/>
+      <text x="168" y="214" text-anchor="middle" fill="white">96 × 48</text>
+      <g transform="translate(272 144) rotate(-9) scale(.9)" stroke="#171814" stroke-width="5" stroke-linejoin="round">
+        <use href="#cursor" y="6" fill="#171814"/><use href="#cursor" fill="white"/>
+      </g>
+    </g>
+  </g>
+  <!-- Real generator output, wrapped to fit the illustration. -->
+  <g transform="translate(477 0)" fill="#fff9e9">
+    <text class="label" y="56">React + Tailwind CSS</text>
+    <path d="M0 82H765" stroke="#494a43" stroke-width="2"/>
+    <g class="code" font-variant-ligatures="none">
+      <text y="129">&lt;<tspan class="tag">div</tspan> <tspan class="prop">className</tspan>=<tspan class="lit">"w-24 h-12 bg-[#171814] rounded-3xl</tspan></text>
+      <text x="26" y="166" class="lit">inline-flex justify-center items-center <tspan fill="#ffafe1" font-weight="bold">gap-2</tspan>"<tspan fill="#fff9e9">&gt;</tspan></text>
+      <text x="26" y="222">&lt;<tspan class="tag">div</tspan> <tspan class="prop">className</tspan>=<tspan class="lit">"size-4 shrink-0 <tspan fill="#ff8863">bg-[#ff6136]</tspan> rounded-[50%]"</tspan> /&gt;</text>
+      <text x="26" y="264">&lt;<tspan class="tag">div</tspan> <tspan class="prop">className</tspan>=<tspan class="lit">"size-4 shrink-0 <tspan fill="#ffcb39">bg-[#ffcb39]</tspan> rounded-[50%]"</tspan> /&gt;</text>
+      <text x="26" y="306">&lt;<tspan class="tag">div</tspan> <tspan class="prop">className</tspan>=<tspan class="lit">"size-4 shrink-0 <tspan fill="#32d586">bg-[#32d586]</tspan> rounded-[50%]"</tspan> /&gt;</text>
+      <text y="364">&lt;/<tspan class="tag">div</tspan>&gt;</text>
+    </g>
+  </g>
+</svg>

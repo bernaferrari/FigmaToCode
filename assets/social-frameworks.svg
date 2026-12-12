@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="title description">
+  <title id="title">Figma to Code — Turn selected layers into editable code</title>
+  <desc id="description">Export to HTML, React, Svelte, Tailwind CSS, Flutter, SwiftUI, and Jetpack Compose.</desc>
+  <defs>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse" x="4" y="12">
+      <circle cx="12" cy="12" r="1.25" fill="#c9c6b9"/>
+    </pattern>
+    <rect id="handle" width="14" height="14" x="-7" y="-7" fill="#fff" stroke="#1363ff" stroke-width="3"/>
+    <path id="cursor" d="M0 0 9 70 25 52 41 79 56 70 40 44 65 40Z"/>
+    <path id="burst" d="M0 -103 16 -81 39 -95 46 -69 73 -73 69 -46 95 -39 81 -16 103 0 81 16 95 39 69 46 73 73 46 69 39 95 16 81 0 103 -16 81 -39 95 -46 69 -73 73 -69 46 -95 39 -81 16 -103 0 -81 -16 -95 -39 -69 -46 -73 -73 -46 -69 -39 -95 -16 -81Z"/>
+
+    <ellipse id="orbit" rx="28" ry="10"/>
+  </defs>
+
+  <rect width="1200" height="630" fill="#f8f6ed"/>
+  <rect width="1200" height="368" fill="url(#grid)"/>
+  <g transform="translate(43 -33) scale(.87)">
+  <!-- The selection is drawn in the same coordinate system as the lettering. -->
+  <g transform="translate(77 105)">
+    <rect width="504" height="198" fill="#f8f6ed" stroke="#1363ff" stroke-width="3"/>
+    <use href="#handle"/><use href="#handle" x="504"/>
+    <use href="#handle" y="198"/><use href="#handle" x="504" y="198"/>
+    <g fill="#171814" transform="translate(20 18) scale(.965 1)" fill-rule="evenodd">
+      <path d="M0 4H87V30H30V56H80V82H30V128H0Z"/>
+      <circle cx="112" cy="16" r="16"/>
+      <path d="M98 39H126V128H98Z"/>
+      <path d="M205 39H233V123C233 153 214 170 183 170Q143 170 137 139H165Q169 149 184 149Q205 149 205 127V115Q196 128 177 128C153 128 135 110 135 82S153 36 177 36Q196 36 205 50ZM185 60C172 60 164 69 164 82S172 104 185 104 206 95 206 82 198 60 185 60Z"/>
+      <path d="M245 39H273V51Q282 36 301 36Q320 36 328 53Q340 36 360 36C380 36 393 49 393 72V128H365V78Q365 61 350 61T334 79V128H306V78Q306 61 291 61T273 79V128H245Z" transform="translate(16 0) scale(.93 1)"/>
+      <path d="M392 67C394 46 410 36 435 36Q477 36 477 73V128H450V117Q440 131 421 131C401 131 389 120 389 104Q389 78 424 75L449 72V70Q449 57 434 57Q421 57 419 67ZM449 89 430 92Q417 94 417 102Q417 111 430 111Q449 111 449 92Z" transform="translate(1 0)"/>
+    </g>
+    <g transform="translate(14 164) rotate(-9) scale(.90)" stroke="#171814" stroke-width="5" stroke-linejoin="round">
+      <use href="#cursor" y="6" fill="#171814"/>
+      <use href="#cursor" fill="white"/>
+    </g>
+  </g>
+
+  <!-- Hand-drawn italic connector on a die-cut sticker. -->
+  <g transform="translate(662 201) rotate(-12) scale(.87)">
+    <use href="#burst" x="3" y="7" fill="#171814"/>
+    <use href="#burst" fill="#ff532d" stroke="#171814" stroke-width="3" stroke-linejoin="round"/>
+    <g fill="#171814" fill-rule="evenodd">
+      <path d="M-23 -40 -7 -44 -14 -22H2L-1 -14H-17L-28 17Q-32 31 -12 13L-9 17C-24 37 -52 40 -45 18L-34 -14H-45L-43 -20Q-30 -23 -23 -40Z"/>
+      <path d="M24 -24C42 -24 49 -14 45 3C41 19 27 32 10 32S-14 21 -10 5C-6 -12 8 -24 24 -24ZM26 -18C16 -18 2 26 11 26 21 26 36 -18 26 -18Z"/>
+    </g>
+  </g>
+
+  <!-- A twelve-pixel module sets the rhythm of the terminal letters. -->
+  <g transform="translate(767 125) scale(12)" fill="#171814" fill-rule="evenodd">
+    <path d="M2 0H6V1H7V2H8V3H6V2H2V9H6V8H8V9H7V10H6V11H2V10H1V9H0V2H1V1H2Z"/>
+    <path d="M10 3H15V4H16V10H15V11H10V10H9V4H10ZM11 5V9H14V5Z"/>
+    <path d="M22 0H24V11H18V10H17V4H18V3H22ZM19 5V9H22V5Z"/>
+    <path d="M26 3H31V4H32V8H27V9H32V10H31V11H26V10H25V4H26ZM27 5V6H30V5Z"/>
+    <path fill="#009b65" d="M33 0H36V11H33Z"/>
+  </g>
+  </g>
+  <text x="600" y="319" text-anchor="middle" fill="#171814" font-family="Helvetica Neue, Arial, sans-serif" font-size="51" font-weight="bold" letter-spacing="-1.9">Turn selected layers into editable code.</text>
+
+  <!-- The output formats are grouped by web and native development. -->
+  <path fill="#171814" d="M0 368H1200V630H0Z"/>
+  <path d="M68 499H1132" stroke="#474841" stroke-width="2"/>
+  <g fill="#fff9e9" font-family="Helvetica Neue, Arial, sans-serif" font-size="39" font-weight="bold" letter-spacing="-1.1">
+    <g transform="translate(74 435)">
+      <path fill="#f45123" d="M0 -29H52L47 22 26 29 5 22Z"/>
+      <path fill="#ff763c" d="M26 -25H47L43 19 26 24Z"/>
+      <path fill="#fff" d="M10 -19H42L41 -12H18L19 -5H40L38 14 26 18 14 14 13 4H20L21 9 26 11 32 9 33 2H12Z"/>
+      <text x="69" y="14">HTML</text>
+    </g>
+    <g transform="translate(338 435)">
+      <g stroke="#61dafb" fill="none" stroke-width="2.9">
+        <use href="#orbit"/><use href="#orbit" transform="rotate(60)"/><use href="#orbit" transform="rotate(-60)"/>
+      </g>
+      <circle fill="#61dafb" r="5"/>
+      <text x="46" y="14">React</text>
+    </g>
+    <g transform="translate(568 435)">
+      <path fill="#ff4920" d="M5 -25C21 -34 35 -15 24 -1C30 12 21 17 10 23L1 28C-15 36 -30 17 -20 3C-26 -9 -17 -14 -6 -20Z"/>
+      <path fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" d="M16 -13Q12 -21 3 -16L-8 -10C-17 -4 -10 8 -2 3L5 -1C15 -6 20 7 11 12L0 18Q-8 22 -12 14"/>
+      <text x="45" y="14">Svelte</text>
+    </g>
+    <g transform="translate(807 435)">
+      <path fill="#38bdf8" d="M0 -20Q-13 -20 -17 -7Q-11 -14 -3 -10C4 -6 5 0 16 0Q30 0 34 -13Q27 -6 20 -10C13 -14 11 -20 0 -20ZM-17 0Q-30 0 -34 13Q-27 6 -20 10C-13 14 -11 20 0 20Q13 20 17 7Q11 14 3 10C-4 6 -5 0 -17 0Z"/>
+      <text x="50" y="14">Tailwind CSS</text>
+    </g>
+    <g transform="translate(118 563)">
+      <path fill="#4bd1ff" d="M0 4 32 -28H51L10 14ZM13 17 32 -2H51L23 26Z"/>
+      <path fill="#2389de" d="M23 7 44 28H25L13 17Z"/>
+      <path fill="#1369b1" d="M13 17 23 7 32 17 23 26Z"/>
+      <text x="68" y="14">Flutter</text>
+    </g>
+    <g transform="translate(421 563)">
+      <path fill="#ff713c" d="M-25 -16Q-13 -6 1 1Q-11 -9 -18 -21Q-1 -7 13 -1Q18 -11 9 -27C22 -18 27 -5 23 6Q30 15 28 24Q21 15 12 20C-2 27 -20 18 -28 6Q-13 16 2 9Q-12 1 -25 -16Z"/>
+      <text x="44" y="14">SwiftUI</text>
+    </g>
+    <g transform="translate(716 563)">
+      <path fill="#55df8d" d="M0 -30 26 -15 14 -8 0 -16 -14 -8 -26 -15Z"/>
+      <path fill="#64b8ff" d="M-26 -15 -14 -8V8L0 16V30L-26 15Z"/>
+      <path fill="#4285f4" d="M26 -15 14 -8V8L0 16V30L26 15Z"/>
+      <path fill="#b7edff" d="M0 -11 10 -5V6L0 12 -10 6V-5Z"/>
+      <text x="44" y="14">Jetpack Compose</text>
+    </g>
+  </g>
+</svg>

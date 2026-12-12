@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="468" viewBox="0 0 1280 468" role="img" aria-labelledby="title desc">
+  <title id="title">One catalog, three layouts</title>
+  <desc id="desc">The smallest frame is the fallback. Two columns appear at a parent width of 768 pixels and three at 1200 pixels.</desc>
+  <defs>
+    <style>
+      text {font: bold 26px 'Helvetica Neue',Arial,sans-serif;fill:#171814;letter-spacing:-.6px}
+      .measure {font: bold 23px Menlo,Consolas,monospace; fill:#154ad9;letter-spacing:-.75px}
+    </style>
+    <pattern id="dot" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="12" cy="12" r="1.4" fill="#c6bfe0"/></pattern>
+    <g id="sun">
+      <rect width="156" height="156" fill="#ff623a"/>
+      <g transform="translate(78 78)" fill="#fff1ca">
+        <path id="petal" d="M0 0Q-34 -66 0 -68Q34 -66 0 0"/>
+        <use href="#petal" transform="rotate(45)"/><use href="#petal" transform="rotate(90)"/><use href="#petal" transform="rotate(135)"/><use href="#petal" transform="rotate(180)"/><use href="#petal" transform="rotate(225)"/><use href="#petal" transform="rotate(270)"/><use href="#petal" transform="rotate(315)"/>
+        <circle r="23" fill="#171814"/>
+        <path d="M-10 5Q0 16 10 5M-7 -8V-3M7 -8V-3" fill="none" stroke="#fff1ca" stroke-width="3.5" stroke-linecap="round"/>
+      </g>
+    </g>
+    <g id="waves">
+      <rect width="156" height="156" fill="#1749f5"/>
+      <path id="wave" d="M0 22C52 -22 104 66 156 22V44C104 88 52 0 0 44Z" fill="#93ebff"/>
+      <use href="#wave" y="44"/><use href="#wave" y="88"/>
+    </g>
+    <g id="orbit">
+      <rect width="156" height="156" fill="#c6fd5c"/>
+      <g transform="translate(78 78) rotate(-32)" stroke="#171814" stroke-width="7" fill="none">
+        <ellipse rx="66" ry="24"/><ellipse rx="66" ry="42"/><ellipse rx="66" ry="60"/>
+        <circle r="12" fill="#171814"/>
+      </g>
+    </g>
+    <g id="menu" fill="#171814"><path d="M0 0H26V4H0ZM0 9H26V13H0Z"/></g>
+    <g id="product">
+      <use href="#sun" y="58"/>
+      <text y="245" style="font-size:20px">Bloom</text>
+    </g>
+    <g id="pair">
+      <use href="#product"/>
+      <use href="#waves" x="172" y="58"/>
+      <text x="172" y="245" style="font-size:20px">Tide</text>
+    </g>
+  </defs>
+  <rect width="1280" height="468" fill="#e8e3fb"/>
+  <rect width="1280" height="468" fill="url(#dot)"/>
+  <!-- These are illustrative frame variants. The labels below refer to the parent width. -->
+  <g transform="translate(56 0)">
+    <text x="98" y="55" text-anchor="middle" class="measure">Catalog @ 360</text>
+    <rect x="5" y="88" width="196" height="272" fill="#171814"/>
+    <rect y="81" width="196" height="272" fill="#fffdf5" stroke="#171814" stroke-width="3"/>
+    <g transform="translate(20 87)"><text y="39">Prints</text><use href="#menu" x="130" y="24"/><use href="#product"/></g>
+    <text x="98" y="419" text-anchor="middle">Below 768 px</text>
+  </g>
+  <g transform="translate(284 0)">
+    <text x="184" y="55" text-anchor="middle" class="measure">Catalog @ 768</text>
+    <rect x="5" y="88" width="368" height="272" fill="#171814"/>
+    <rect y="81" width="368" height="272" fill="#fffdf5" stroke="#171814" stroke-width="3"/>
+    <g transform="translate(20 87)"><text y="39">Prints</text><use href="#menu" x="302" y="24"/><use href="#pair"/></g>
+    <text x="184" y="419" text-anchor="middle">768–1199 px</text>
+  </g>
+  <g transform="translate(684 0)">
+    <text x="270" y="55" text-anchor="middle" class="measure">Catalog @ 1200</text>
+    <rect x="5" y="88" width="540" height="272" fill="#171814"/>
+    <rect y="81" width="540" height="272" fill="#fffdf5" stroke="#171814" stroke-width="3"/>
+    <g transform="translate(20 87)"><text y="39">Prints</text><use href="#menu" x="474" y="24"/><use href="#pair"/>
+      <use href="#orbit" x="344" y="58"/><text x="344" y="245" style="font-size:20px">Orbit</text>
+    </g>
+    <text x="270" y="419" text-anchor="middle">1200 px and up</text>
+  </g>
+</svg>

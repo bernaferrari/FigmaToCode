@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="620" viewBox="0 0 1280 620" role="img" aria-labelledby="title desc">
+  <title id="title">One layer tree, five generators, one result format</title>
+  <desc id="desc">renderSelection routes the normalized frame to one generator. The same 8px gap is shown in HTML, Tailwind, Flutter, SwiftUI and Compose. Each branch returns code, files, text styles and diagnostics.</desc>
+  <defs>
+    <style>
+      text {font: 25px 'Helvetica Neue',Arial,sans-serif;fill:#171814;text-anchor:middle;letter-spacing:-.5px}
+      .heading {font-size:32px;font-weight:bold;letter-spacing:-1px}
+      .mono,.snippet {font: 22px Menlo,Consolas,monospace;letter-spacing:-.85px}
+      .target {font-size:27px;font-weight:bold;fill:#fff9e9;text-anchor:start}
+      .snippet {fill:#c5f875;text-anchor:end}
+    </style>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="12" cy="12" r="1.25" fill="#d0ccbe"/></pattern>
+    <path id="split" d="M294 328H326M326 328V160Q326 136 350 136H365M326 256Q326 232 350 232H365M326 328H365M326 400Q326 424 350 424H365M326 328V496Q326 520 350 520H365"/>
+    <path id="tip" d="M-10 -10 0 0 -10 10"/>
+    <path id="page" d="M-56 -68H24L56 -36V68H-56ZM24 -68V-36H56" stroke="#171814" stroke-width="4" stroke-linejoin="round"/>
+  </defs>
+  <rect width="1280" height="620" fill="#f8f6ed"/>
+  <rect width="1280" height="620" fill="url(#grid)"/>
+  <g class="titles">
+    <text class="heading" x="157" y="56">Shared input</text>
+    <text class="heading" x="640" y="56">One generator per export</text>
+    <text class="heading" x="1120" y="56">Shared result</text>
+  </g>
+
+  <!-- Each route is an alternative branch of renderSelection(). -->
+  <g stroke="#1749f5" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <use href="#split"/><use href="#split" transform="translate(1280 0) scale(-1 1)"/>
+    <path d="M904 136h11M904 232h11M904 328h11M904 424h11M904 520h11"/>
+    <use href="#tip" x="365" y="136"/><use href="#tip" x="365" y="232"/><use href="#tip" x="365" y="328"/>
+    <use href="#tip" x="365" y="424"/><use href="#tip" x="365" y="520"/><use href="#tip" x="987" y="328"/>
+  </g>
+  <g transform="translate(157 0)">
+    <text class="mono" y="146" style="fill:#154ad9;font-weight:bold">nodesToJSON()</text>
+    <path d="M0 167V207M-83 318V282H83V318M0 238V318" fill="none" stroke="#171814" stroke-width="4"/>
+    <rect x="-102" y="192" width="204" height="96" rx="48" fill="#171814"/>
+    <circle cx="-51" cy="240" r="17" fill="#ff6136"/><circle cy="240" r="17" fill="#ffcb39"/><circle cx="51" cy="240" r="17" fill="#32d586"/>
+    <g stroke="#171814" stroke-width="4">
+      <circle cx="-83" cy="328" r="24" fill="#ff6136"/><circle cy="328" r="24" fill="#ffcb39"/><circle cx="83" cy="328" r="24" fill="#32d586"/>
+    </g>
+    <text class="mono" y="409">NormalizedNode[]</text>
+    <text class="mono" y="450" style="fill:#154ad9;font-weight:bold">itemSpacing = 8</text>
+  </g>
+  <rect x="376" y="88" width="528" height="480" rx="15" fill="#171814"/>
+  <path d="M402 184H878M402 280H878M402 376H878M402 472H878" stroke="#474841" stroke-width="2"/>
+    <g transform="translate(0 136)">
+      <g transform="translate(423 0) scale(.84) translate(-26 0)">
+      <path fill="#f45123" d="M0 -29H52L47 22 26 29 5 22Z"/>
+      <path fill="#ff763c" d="M26 -25H47L43 19 26 24Z"/>
+      <path fill="#fff" d="M10 -19H42L41 -12H18L19 -5H40L38 14 26 18 14 14 13 4H20L21 9 26 11 32 9 33 2H12Z"/>
+      </g>
+      <text class="target" x="468" y="9">HTML</text>
+      <text class="snippet" x="878" y="8">gap: 8px</text>
+    </g>
+    <g transform="translate(0 232)">
+      <g transform="translate(423 0) scale(.84) translate(0 0)">
+      <path fill="#38bdf8" d="M0 -20Q-13 -20 -17 -7Q-11 -14 -3 -10C4 -6 5 0 16 0Q30 0 34 -13Q27 -6 20 -10C13 -14 11 -20 0 -20ZM-17 0Q-30 0 -34 13Q-27 6 -20 10C-13 14 -11 20 0 20Q13 20 17 7Q11 14 3 10C-4 6 -5 0 -17 0Z"/>
+      </g>
+      <text class="target" x="468" y="9">Tailwind</text>
+      <text class="snippet" x="878" y="8">gap-2</text>
+    </g>
+    <g transform="translate(0 328)">
+      <g transform="translate(423 0) scale(.84) translate(-26 0)">
+      <path fill="#4bd1ff" d="M0 4 32 -28H51L10 14ZM13 17 32 -2H51L23 26Z"/>
+      <path fill="#2389de" d="M23 7 44 28H25L13 17Z"/>
+      <path fill="#1369b1" d="M13 17 23 7 32 17 23 26Z"/>
+      </g>
+      <text class="target" x="468" y="9">Flutter</text>
+      <text class="snippet" x="878" y="8">spacing: 8</text>
+    </g>
+    <g transform="translate(0 424)">
+      <g transform="translate(423 0) scale(.84) translate(0 0)">
+      <path fill="#ff713c" d="M-25 -16Q-13 -6 1 1Q-11 -9 -18 -21Q-1 -7 13 -1Q18 -11 9 -27C22 -18 27 -5 23 6Q30 15 28 24Q21 15 12 20C-2 27 -20 18 -28 6Q-13 16 2 9Q-12 1 -25 -16Z"/>
+      </g>
+      <text class="target" x="468" y="9">SwiftUI</text>
+      <text class="snippet" x="878" y="8">HStack(spacing: 8)</text>
+    </g>
+    <g transform="translate(0 520)">
+      <g transform="translate(423 0) scale(.84) translate(0 0)">
+      <path fill="#55df8d" d="M0 -30 26 -15 14 -8 0 -16 -14 -8 -26 -15Z"/>
+      <path fill="#64b8ff" d="M-26 -15 -14 -8V8L0 16V30L-26 15Z"/>
+      <path fill="#4285f4" d="M26 -15 14 -8V8L0 16V30L26 15Z"/>
+      <path fill="#b7edff" d="M0 -11 10 -5V6L0 12 -10 6V-5Z"/>
+      </g>
+      <text class="target" x="468" y="9">Compose</text>
+      <text class="snippet" x="878" y="8">spacedBy(8.dp, …)</text>
+    </g>
+  <g transform="translate(1120 0)">
+    <use href="#page" transform="translate(0 204) rotate(-12)" fill="#ff855f"/>
+    <use href="#page" transform="translate(0 204) rotate(10)" fill="#c5f875"/>
+    <use href="#page" y="204" fill="#fffdf6"/>
+    <path d="M-22 193 -41 211 -22 229M22 193 41 211 22 229M7 187 -7 237" fill="none" stroke="#1749f5" stroke-width="7"/>
+    <text class="mono" y="337">code</text>
+    <text class="mono" y="375">files</text>
+    <text class="mono" y="413">textStyles</text>
+    <text class="mono" y="451">diagnostics</text>
+    <text class="mono" y="489" style="fill:#706e64">project?</text>
+  </g>
+</svg>

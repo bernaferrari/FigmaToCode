@@ -1,3 +1,4 @@
+import { socialCard } from "../socialCard";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Check, Code2, ShieldCheck, WifiOff } from "lucide-react";
@@ -63,6 +64,7 @@ export const metadata: Metadata = {
       "No design upload, no external model and no account. Read the source-backed privacy architecture behind Figma to Code.",
     url: new URL("/privacy", getSiteUrl()),
     type: "article",
+    images: [socialCard],
   },
 };
 

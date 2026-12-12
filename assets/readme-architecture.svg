@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="492" viewBox="0 0 1280 492" role="img" aria-labelledby="title desc">
+  <title id="title">Inside the Figma plugin</title>
+  <desc id="desc">The Plugin API reads a frame with three circles. The plugin normalizes the layers into an in-memory tree. The chosen generator returns code and diagnostics without a network request.</desc>
+  <defs>
+    <pattern id="dots" width="25" height="25" patternUnits="userSpaceOnUse"><circle cx="12" cy="12" r="1.2" fill="#426dff"/></pattern>
+    <path id="arrow" d="M0 0H72M54 -18L72 0 54 18" fill="none" stroke="#c8ff55" stroke-width="6"/>
+    <rect id="handle" x="-6" y="-6" width="12" height="12" fill="#fff9e9" stroke="#171814" stroke-width="3"/>
+    <g id="file" stroke="#171814" stroke-width="4" stroke-linejoin="round">
+      <path d="M0 0H125L170 45V178H0Z"/>
+      <path d="M125 0V45H170" fill="none"/>
+    </g>
+    <style>
+      text {font: 24px 'Helvetica Neue',Arial,sans-serif; fill:#fff9e9;text-anchor:middle}
+      .heading {font-size:33px;font-weight:bold;letter-spacing:-.9px}
+      .mono {font:bold 23px Menlo,Consolas,monospace;letter-spacing:-.9px}
+    </style>
+  </defs>
+  <rect width="1280" height="492" fill="#1749f5"/>
+  <rect width="1280" height="492" fill="url(#dots)"/>
+  <path d="M50 57V40H405M875 40H1230V57M50 434V451H1230V434" fill="none" stroke="#93abff" stroke-width="2"/>
+  <text x="640" y="48" class="mono">Inside the Figma plugin</text>
+  <!-- The same example as readme-output.svg. -->
+  <g transform="translate(226 182)">
+    <rect x="-122" y="-61" width="244" height="122" rx="61" fill="#171814"/>
+    <circle cx="-61" r="20" fill="#ff6136"/><circle r="20" fill="#ffcb39"/><circle cx="61" r="20" fill="#32d586"/>
+    <rect x="-122" y="-61" width="244" height="122" fill="none" stroke="#fff9e9" stroke-width="3"/>
+    <use href="#handle" x="-122" y="-61"/><use href="#handle" x="122" y="-61"/><use href="#handle" x="-122" y="61"/><use href="#handle" x="122" y="61"/>
+    <text y="153" class="heading">Figma selection</text>
+    <text y="198">The Plugin API reads</text><text y="228">the frame and its layers.</text>
+  </g>
+  <use href="#arrow" x="393" y="182"/>
+  <g transform="translate(640 182)">
+    <path d="M0 -30V48M-102 48V4H102V48" stroke="#fff9e9" stroke-width="4" fill="none"/>
+    <rect x="-82" y="-90" width="164" height="62" fill="#171814"/>
+    <rect x="-86" y="-96" width="164" height="62" fill="#fff9e9" stroke="#171814" stroke-width="3"/>
+    <text class="mono" x="-4" y="-57" style="fill:#171814">Frame</text>
+    <g stroke="#171814" stroke-width="4">
+      <circle cx="-102" cy="70" r="30" fill="#ff6136"/><circle cy="70" r="30" fill="#ffcb39"/><circle cx="102" cy="70" r="30" fill="#32d586"/>
+    </g>
+    <text y="153" class="heading">Shared layer tree</text>
+    <text y="198">The plugin resolves layout</text><text y="228">and styles in memory.</text>
+  </g>
+  <use href="#arrow" x="815" y="182"/>
+  <g transform="translate(1054 182)">
+    <use href="#file" x="-85" y="-87" fill="#ff6136" transform="rotate(-12)"/>
+    <use href="#file" x="-85" y="-88" fill="#c8ff55" transform="rotate(10)"/>
+    <use href="#file" x="-85" y="-92" fill="#fff9e9"/>
+    <path d="M-34 -19L-60 5 -34 29M34 -19L60 5 34 29M10 -30L-10 40" stroke="#171814" stroke-width="10" fill="none"/>
+    <text y="153" class="heading">Target generator</text>
+    <text y="198">The chosen generator returns</text><text y="228">code and warnings.</text>
+  </g>
+</svg>

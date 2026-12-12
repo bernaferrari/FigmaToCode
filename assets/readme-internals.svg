@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800" role="img" aria-labelledby="title desc">
+  <title id="title">Where an 8px gap becomes gap-2</title>
+  <desc id="desc">A partial repository tree matches six source files to the Design Mode execution path. The Figma controller calls the backend, which reads the selected layers, chooses Tailwind and converts frame spacing to a utility.</desc>
+  <defs>
+    <style>
+      text {font: 24px 'Helvetica Neue',Arial,sans-serif;fill:#171814;letter-spacing:-.35px}
+      .heading {font-weight:bold;font-size:36px;letter-spacing:-1.2px}
+      .tree text,.fn,.token {font: 23px Menlo,Consolas,monospace;letter-spacing:-.85px}
+      .tree .folder {font-weight:bold}
+      .step text {fill:#fff9e9}
+      .step .fn {font-size:26px;font-weight:bold}
+      .index text {font:bold 21px Menlo,Consolas,monospace;text-anchor:middle}
+    </style>
+    <pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="11" cy="11" r="1" fill="#d7d4c9"/></pattern>
+    <g id="folder" stroke="#171814" stroke-width="2.3" stroke-linejoin="round">
+      <path d="M0 -11H11L15 -7H30V11H0Z" fill="#ffbd45"/>
+      <path d="M0 -4H30V11H0Z" fill="#ffda70"/>
+    </g>
+    <path id="file" d="M3 -13H17L25 -5V13H3ZM17 -13V-5H25" fill="#fff" stroke="#171814" stroke-width="2" stroke-linejoin="round"/>
+    <g id="badge"><circle r="18" stroke="#171814" stroke-width="2.5"/></g>
+    <g id="one" class="index"><use href="#badge" fill="#ff9067"/><text y="7">1</text></g>
+    <g id="two" class="index"><use href="#badge" fill="#b2cbff"/><text y="7">2</text></g>
+    <g id="three" class="index"><use href="#badge" fill="#b2cbff"/><text y="7">3</text></g>
+    <g id="four" class="index"><use href="#badge" fill="#b2cbff"/><text y="7">4</text></g>
+    <g id="five" class="index"><use href="#badge" fill="#c5f875"/><text y="7">5</text></g>
+    <g id="six" class="index"><use href="#badge" fill="#c5f875"/><text y="7">6</text></g>
+  </defs>
+  <rect width="1280" height="800" fill="#171814"/>
+  <rect width="566" height="800" fill="#f8f6ed"/>
+  <rect width="566" height="800" fill="url(#grid)"/>
+  <text class="heading" x="38" y="62">Source tree</text>
+  <text class="heading" x="605" y="62" style="fill:#fff9e9">How 8px becomes gap-2</text>
+  <path d="M38 90H528" stroke="#c4c3b9" stroke-width="2"/>
+  <path d="M605 90H1240" stroke="#484943" stroke-width="2"/>
+
+  <!-- Expand only the folders on the route from the controller to getGap. -->
+  <g transform="translate(38 133)">
+    <path d="M15 18V96H38M15 48H38 M15 176V446H38M15 206H38M15 254H38M15 350H38
+      M53 272V302H76M53 368V398H76M53 464V542H76M53 494H76M91 560V590H114" fill="none" stroke="#a9a99e" stroke-width="2.5"/>
+    <g class="tree">
+      <use href="#folder"/><text class="folder" x="44" y="8">apps/plugin/</text>
+      <use href="#file" x="38" y="48"/><text x="81" y="56">plugin-src/code.ts</text>
+      <use href="#file" x="38" y="96"/><text x="81" y="104">ui-src/App.tsx</text>
+
+      <use href="#folder" y="158"/><text class="folder" x="44" y="166">packages/backend/src/</text>
+      <use href="#file" x="38" y="206"/><text x="81" y="214">code.ts</text>
+      <use href="#folder" x="38" y="254"/><text class="folder" x="81" y="262">altNodes/</text>
+      <use href="#file" x="76" y="302"/><text x="119" y="310">jsonNodeConversion.ts</text>
+      <use href="#folder" x="38" y="350"/><text class="folder" x="81" y="358">common/retrieveUI/</text>
+      <use href="#file" x="76" y="398"/><text x="119" y="406">convertToCode.ts</text>
+      <use href="#folder" x="38" y="446"/><text class="folder" x="81" y="454">tailwind/</text>
+      <use href="#file" x="76" y="494"/><text x="119" y="502">tailwindMain.ts</text>
+      <use href="#folder" x="76" y="542"/><text class="folder" x="119" y="550">builderImpl/</text>
+      <rect x="105" y="569" width="346" height="43" fill="#def7ae"/>
+      <use href="#file" x="114" y="590"/><text x="157" y="598">tailwindAutoLayout.ts</text>
+    </g>
+    <use href="#one" x="478" y="48"/>
+    <use href="#two" x="478" y="206"/>
+    <use href="#three" x="478" y="302"/>
+    <use href="#four" x="478" y="398"/>
+    <use href="#five" x="478" y="494"/>
+    <use href="#six" x="478" y="590"/>
+  </g>
+  <path d="M625 138V633" stroke="#686a60" stroke-width="3"/>
+  <g transform="translate(625 137)">
+    <use href="#one"/>
+    <use href="#two" y="98"/>
+    <use href="#three" y="196"/>
+    <use href="#four" y="294"/>
+    <use href="#five" y="392"/>
+    <use href="#six" y="490"/>
+    <g class="step" transform="translate(42 0)">
+      <text class="fn" y="8">safeRun()</text>
+      <text y="42">Starts a conversion when the selection changes.</text>
+      <text class="fn" y="106">run()</text>
+      <text y="140">Reads the selection from the Figma Plugin API.</text>
+      <text class="fn" y="204">nodesToJSON()</text>
+      <text y="238">Builds a layer tree with the frame’s spacing.</text>
+      <text class="fn" y="302">renderSelection()</text>
+      <text y="336">Routes the tree to the selected generator.</text>
+      <text class="fn" y="400">tailwindFrame()</text>
+      <text y="434">Applies Auto Layout rules to the frame.</text>
+      <text class="fn" y="498">tailwindAutoLayoutProps()</text>
+      <text y="532">Calls getGap() to convert pixels to a utility.</text>
+    </g>
+  </g>
+  <g transform="translate(666 729)">
+    <text class="token" y="8" style="fill:#b2cbff">itemSpacing = 8</text>
+    <path d="M232 0H302M289 -13L302 0 289 13" fill="none" stroke="#fff9e9" stroke-width="4"/>
+    <rect x="329" y="-24" width="109" height="48" fill="#c5f875"/>
+    <text class="token" x="349" y="8" style="font-weight:bold">gap-2</text>
+  </g>
+</svg>
