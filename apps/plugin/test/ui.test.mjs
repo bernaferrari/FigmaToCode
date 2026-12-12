@@ -97,5 +97,17 @@ test("palette entries paint the six-digit color provided by the host", () => {
       },
     ],
   });
-  assert.match(html, /background-color:#FF0000/i);
+  assert.match(html, /background:#FF0000/i);
+});
+
+test("the preview replaces placeholder image sources without rewriting design text or links", () => {
+  const url = "https://placehold.co/80x30";
+  const html = render({
+    htmlPreview: {
+      size: { width: 80, height: 30 },
+      content: `<div data-layer="${url}" style="background-image: url(${url})"><a href="${url}">${url}</a><img src="${url}" /></div>`,
+    },
+  });
+  assert.equal(html.split(url).length - 1, 3);
+  assert.equal(html.match(/data:image\/svg\+xml,/g)?.length, 2);
 });

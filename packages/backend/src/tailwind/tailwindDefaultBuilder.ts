@@ -1,4 +1,6 @@
+import { backgroundStyles } from "../html/builderImpl/htmlColor";
 import { webGridStyles } from "../common/webGrid";
+import { webAnchorAttribute } from "../common/textLinks";
 import { prefixUtilities } from "types/src/tailwindPrefix";
 import type { NormalizedNode } from "../normalizedNode";
 import {
@@ -23,14 +25,11 @@ import {
 } from "./builderImpl/tailwindColor";
 import { tailwindSizePartial } from "./builderImpl/tailwindSize";
 import { tailwindPadding } from "./builderImpl/tailwindPadding";
-import {
-  commonIsAbsolutePosition,
-  getCommonPositionValue,
-} from "../common/commonPosition";
+import { webAbsoluteLayout } from "../common/webAbsoluteLayout";
 import { pxToBlur } from "./conversionTables";
 import {
-  formatDataAttribute,
-  formatTwigAttribute,
+  formatStyleAttribute,
+  formatLayerAttributes,
   formatClassAttribute,
 } from "../common/commonFormatAttributes";
 import { TailwindColorType, TailwindSettings } from "types";
@@ -38,14 +37,14 @@ import { Paint } from "../api_types";
 
 const isNotEmpty = (s: string) => s !== "" && s !== null && s !== undefined;
 const dropEmptyStrings = (strings: string[]) => strings.filter(isNotEmpty);
+type BuilderSettings = TailwindSettings & { linkTargets?: ReadonlySet<string> };
 
 export class TailwindDefaultBuilder<T extends NormalizedNode = NormalizedNode> {
   attributes: string[] = [];
-  style: string;
-  data: string[];
-  styleSeparator: string = "";
+  private styles: string[] = [];
+  private readonly data = new Map<string, string | undefined>();
   node: T;
-  settings: TailwindSettings;
+  settings: BuilderSettings;
 
   get name() {
     return this.settings.showLayerNames ? this.node.name : "";
@@ -61,19 +60,13 @@ export class TailwindDefaultBuilder<T extends NormalizedNode = NormalizedNode> {
     return this.isJSX;
   }
 
-  get isTwigComponent() {
-    return (
-      this.settings.tailwindGenerationMode === "twig" &&
-      this.node.type === "INSTANCE"
-    );
-  }
-
-  constructor(node: T, settings: TailwindSettings) {
+  constructor(
+    node: T,
+    settings: BuilderSettings,
+    private readonly isTwigComponent = false,
+  ) {
     this.node = node;
     this.settings = settings;
-    this.styleSeparator = this.isJSX ? "," : ";";
-    this.style = "";
-    this.data = [];
   }
 
   addAttributes = (...newStyles: string[]) => {
@@ -147,22 +140,18 @@ export class TailwindDefaultBuilder<T extends NormalizedNode = NormalizedNode> {
           : `[${property}:${value.replaceAll(" ", "_")}]`,
       );
     }
-    if (commonIsAbsolutePosition(node)) {
-      const { x, y } = getCommonPositionValue(node, this.settings);
-
-      const parsedX = numberToFixedString(x);
-      const parsedY = numberToFixedString(y);
-      if (parsedX === "0") {
-        this.addAttributes(`left-0`);
-      } else {
-        this.addAttributes(`left-[${parsedX}px]`);
+    const absolute = webAbsoluteLayout(node, this.settings);
+    if (absolute) {
+      for (const [property, value] of Object.entries(absolute.insets)) {
+        if (value === undefined) continue;
+        const css =
+          typeof value === "number"
+            ? `${numberToFixedString(value)}px`
+            : value.replaceAll(" ", "_");
+        this.addAttributes(
+          css === "0px" ? `${property}-0` : `${property}-[${css}]`,
+        );
       }
-      if (parsedY === "0") {
-        this.addAttributes(`top-0`);
-      } else {
-        this.addAttributes(`top-[${parsedY}px]`);
-      }
-
       this.addAttributes(`absolute`);
     } else if (node.type === "GROUP" || (node as any).isRelative) {
       this.addAttributes("relative");
@@ -180,7 +169,17 @@ export class TailwindDefaultBuilder<T extends NormalizedNode = NormalizedNode> {
     if (this.visible) {
       let gradient = "";
       if (kind === "bg") {
-        gradient = tailwindGradientFromFills(this.settings, paint);
+        // A single background utility would discard the paints below the top one.
+        if (paint?.filter((fill) => fill.visible !== false).length > 1) {
+          this.styles = backgroundStyles(
+            paint,
+            this.isJSX,
+            undefined,
+            this.node,
+          );
+          return this;
+        }
+        gradient = tailwindGradientFromFills(this.settings, paint, this.node);
 
         // Add background blend mode class if applicable
         const blendModeClass = tailwindBackgroundBlendMode(paint);
@@ -232,42 +231,20 @@ export class TailwindDefaultBuilder<T extends NormalizedNode = NormalizedNode> {
   }
 
   blur() {
-    const { node } = this;
-    if ("effects" in node && node.effects.length > 0) {
-      const blur = node.effects.find(
-        (e) => e.type === "LAYER_BLUR" && e.visible,
+    for (const type of ["LAYER_BLUR", "BACKGROUND_BLUR"] as const) {
+      const effect = this.node.effects.find(
+        (e) => e.type === type && e.visible !== false,
       );
-      if (blur && "radius" in blur) {
-        const blurValue = pxToBlur(this.settings, blur.radius / 2);
-        if (blurValue) {
-          this.addAttributes(
-            blurValue === "blur" ? "blur" : `blur-${blurValue}`,
-          ); // If blur value is 8, it will be "blur". Otherwise, it will be "blur-sm", "blur-md", etc. or "blur-[Xpx]"
-        }
-      }
-
-      const backgroundBlur = node.effects.find(
-        (e) => e.type === "BACKGROUND_BLUR" && e.visible,
-      );
-      if (backgroundBlur && "radius" in backgroundBlur) {
-        const backgroundBlurValue = pxToBlur(
-          this.settings,
-          backgroundBlur.radius / 2,
-        );
-        if (backgroundBlurValue) {
-          this.addAttributes(
-            `backdrop-blur${
-              backgroundBlurValue ? `-${backgroundBlurValue}` : ""
-            }`,
-          );
-        }
-      }
+      if (!effect || !("radius" in effect) || effect.radius <= 0) continue;
+      const value = pxToBlur(this.settings, effect.radius / 2);
+      if (!value) continue;
+      const prefix = type === "BACKGROUND_BLUR" ? "backdrop-blur" : "blur";
+      this.addAttributes(value === "blur" ? prefix : `${prefix}-${value}`);
     }
   }
 
   addData(label: string, value?: string): this {
-    const attribute = formatDataAttribute(label, value);
-    this.data.push(attribute);
+    this.data.set(label, value);
     return this;
   }
 
@@ -280,44 +257,24 @@ export class TailwindDefaultBuilder<T extends NormalizedNode = NormalizedNode> {
       this.addData("layer", this.name.trim());
     }
 
-    if ("componentProperties" in this.node && this.node.componentProperties) {
-      Object.entries(this.node.componentProperties)
-        ?.map((prop) => {
-          if (
-            prop[1].type === "VARIANT" ||
-            prop[1].type === "BOOLEAN" ||
-            (this.isTwigComponent && prop[1].type === "TEXT")
-          ) {
-            const cleanName = prop[0]
-              .split("#")[0]
-              .replace(/\s+/g, "-")
-              .toLowerCase();
-
-            return this.isTwigComponent
-              ? formatTwigAttribute(cleanName, String(prop[1].value))
-              : formatDataAttribute(cleanName, String(prop[1].value));
-          }
-          return "";
-        })
-        .filter(Boolean)
-        .sort()
-        .forEach((d) => this.data.push(d));
-    }
-
     const classes = [
       this.name && stringToClassName(this.name),
       prefixUtilities(this.attributes.filter(Boolean).join(" "), this.settings),
     ].filter(Boolean);
     const classNames = formatClassAttribute(classes, this.isJSX);
-    const styles = this.style.length > 0 ? ` style="${this.style}"` : "";
-    const dataAttributes = this.data.join("");
+    const styles = formatStyleAttribute(this.styles, this.isJSX);
+    const dataAttributes = formatLayerAttributes(
+      this.node,
+      this.data,
+      this.isTwigComponent,
+    );
 
-    return `${dataAttributes}${classNames}${styles}`;
+    return `${webAnchorAttribute(this.node.id, this.settings.linkTargets)}${dataAttributes}${classNames}${styles}`;
   }
 
   reset(): void {
     this.attributes = [];
-    this.data = [];
-    this.style = "";
+    this.data.clear();
+    this.styles = [];
   }
 }

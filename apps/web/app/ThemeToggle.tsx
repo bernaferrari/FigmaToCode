@@ -1,23 +1,54 @@
 "use client";
 
-import { Moon, Sun } from "lucide-react";
+import { Monitor, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
+import { useRef } from "react";
 
 export function ThemeToggle() {
-  const { resolvedTheme, setTheme } = useTheme();
+  const { theme, setTheme } = useTheme();
+  const menu = useRef<HTMLDetailsElement>(null);
+  const choices = [
+    ["system", "System"],
+    ["light", "Light"],
+    ["dark", "Dark"],
+  ] as const;
 
   return (
-    <button
-      className="relative grid size-11 shrink-0 place-items-center rounded-[0.65rem] border-0 bg-transparent p-0 text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-site-ink/5 hover:text-site-ink active:scale-[0.96] dark:hover:bg-white/7"
-      type="button"
-      aria-label="Toggle color theme"
-      title="Toggle color theme"
-      onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
-    >
-      <span className="relative block size-[1.15rem]" aria-hidden="true">
-        <Sun className="absolute inset-0 size-[1.15rem] rotate-0 scale-100 stroke-[1.8] opacity-100 transition-[opacity,transform] duration-200 ease-out dark:rotate-[70deg] dark:scale-75 dark:opacity-0" />
-        <Moon className="absolute inset-0 size-[1.15rem] -rotate-[70deg] scale-75 stroke-[1.8] opacity-0 transition-[opacity,transform] duration-200 ease-out dark:rotate-0 dark:scale-100 dark:opacity-100" />
-      </span>
-    </button>
+    <details ref={menu} className="relative">
+      <summary
+        className="grid size-11 cursor-pointer list-none place-items-center rounded-lg text-muted-foreground hover:bg-site-ink/5 [&::-webkit-details-marker]:hidden"
+        aria-label="Color theme"
+        title="Color theme"
+      >
+        <Sun className="size-4 dark:hidden" aria-hidden="true" />
+        <Moon className="hidden size-4 dark:block" aria-hidden="true" />
+      </summary>
+      <div
+        className="absolute top-full right-0 z-10 mt-1 grid min-w-36 rounded-xl border border-border bg-background p-1 text-sm shadow-lg"
+        aria-label="Color theme choices"
+      >
+        {choices.map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={(theme ?? "system") === value}
+            className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-left hover:bg-muted aria-pressed:bg-muted aria-pressed:font-semibold"
+            onClick={() => {
+              setTheme(value);
+              if (menu.current) menu.current.open = false;
+            }}
+          >
+            {value === "system" ? (
+              <Monitor className="size-4" aria-hidden="true" />
+            ) : value === "light" ? (
+              <Sun className="size-4" aria-hidden="true" />
+            ) : (
+              <Moon className="size-4" aria-hidden="true" />
+            )}
+            {label}
+          </button>
+        ))}
+      </div>
+    </details>
   );
 }

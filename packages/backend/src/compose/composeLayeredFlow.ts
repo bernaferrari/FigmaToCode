@@ -57,7 +57,7 @@ export function composeLayeredFlow(
       );
     })
     .join("\n");
-  return `with(remember { FigmaLayerScope() }) {\n${indentString(flow(content, ".frameRulers()"), 4)}\n}`;
+  return `with(remember { FigmaLayerScope() }) {\n${indentString(flow(content, "frameRulers()"), 4)}\n}`;
 }
 
 const layerScope = `class FigmaLayerScope {

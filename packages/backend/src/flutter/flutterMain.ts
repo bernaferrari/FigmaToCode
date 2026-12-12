@@ -1,3 +1,9 @@
+import { maskLayerGroups } from "../common/maskLayers";
+import { nativeMask } from "../common/nativeMasks";
+import {
+  canRenderLayer,
+  unsupportedLayerMessage,
+} from "../common/layerSupport";
 import {
   flowHelper,
   flowHelperImports,
@@ -8,12 +14,31 @@ import {
   splitAutoLayoutLayers,
 } from "../common/autoLayoutLayers";
 import type { NormalizedAutoLayout } from "../normalizedNode";
+import { boundedFillPlan } from "../common/boundedFill";
+import { flutterFillHelper } from "./flutterBoundedFill";
+import { flutterLinePainter } from "./flutterLinePainter";
+import {
+  flutterOutline,
+  flutterOutlineHelper,
+  flutterPath,
+} from "./flutterOutline";
+import {
+  flutterLinksHelper,
+  launcherDependency,
+  launcherImport,
+  linkGesturesImport,
+} from "./flutterLinks";
+import { hasStrokeDashes, lineCap } from "../common/commonStroke";
 import type { NormalizedNode, NormalizedFrame } from "../normalizedNode";
+import {
+  responsiveSelection,
+  responsiveVariant,
+} from "../common/responsiveSelection";
 import {
   stringToClassName,
   generateWidgetCode,
+  numberToFixedString as num,
 } from "../common/numToAutoFixed";
-import { retrieveTopFill } from "../common/retrieveFill";
 import { FlutterDefaultBuilder } from "./flutterDefaultBuilder";
 import { flutterPadding } from "./builderImpl/flutterPadding";
 import { FlutterTextBuilder } from "./flutterTextBuilder";
@@ -27,18 +52,28 @@ import {
   getWrapCrossAxisAlignment,
 } from "./builderImpl/flutterAutoLayout";
 import { GeneratedFile, PluginSettings } from "types";
-import { addWarning } from "../common/commonConversionWarnings";
 import { getVisibleNodes } from "../common/nodeVisibility";
 
-import { flutterGrid, gridImport, gridDependency } from "./flutterGrid";
+import {
+  flutterGrid,
+  gridImport,
+  gridDependency,
+  flutterAutomaticGrid,
+} from "./flutterGrid";
 import { flutterMaterial } from "./flutterMaterial";
 
 type RenderContext = {
+  reportWarning?: (message: string) => void;
   settings: PluginSettings;
   textStyles: string[];
   usesLayerStack: boolean;
   usesGrid: boolean;
+  usesAutomaticGrid: boolean;
   usesImageFilter: boolean;
+  usesBoundedFill: boolean;
+  usesLinePainter: boolean;
+  usesOutline: boolean;
+  usesLinks: boolean;
 };
 
 const getFullAppTemplate = (name: string, injectCode: string): string =>
@@ -85,57 +120,159 @@ export const flutterMain = (
   settings: PluginSettings,
   textStyles: string[] = [],
   helpers?: GeneratedFile[],
-): string => {
+  reportWarning?: (message: string) => void,
+) => {
   const context = {
+    reportWarning,
     settings,
     textStyles,
     usesLayerStack: false,
     usesGrid: false,
+    usesAutomaticGrid: false,
     usesImageFilter: false,
+    usesBoundedFill: false,
+    usesLinePainter: false,
+    usesOutline: false,
+    usesLinks: false,
   };
 
-  const roots = flutterWidgetList(context, sceneNode);
+  const responsive = responsiveSelection(sceneNode);
+  const roots = responsive
+    ? responsive.variants.map(
+        ({ node }) =>
+          flutterWidgetList(context, [responsiveVariant(node)])[0] ||
+          "const SizedBox.shrink()",
+      )
+    : flutterWidgetList(context, sceneNode);
   const snippet = settings.flutterGenerationMode === "snippet";
-  const selection =
-    snippet && roots.length <= 1
+  const selection = responsive
+    ? `LayoutBuilder(builder: (context, constraints) {
+    final width = constraints.hasBoundedWidth ? constraints.maxWidth : ${responsive.variants[0].node.width}.toDouble();
+    return SizedBox(
+        width: width,
+        child: switch (constraints.maxWidth.isFinite ? width : 0.0) {
+${indentString(
+  responsive.variants
+    .slice(1)
+    .map(({ width }, index) => `>= ${width} => ${roots[index + 1]},`)
+    .reverse()
+    .concat(`_ => ${roots[0]},`)
+    .join("\n"),
+  12,
+)}
+        },
+    );
+})`
+    : snippet && roots.length <= 1
       ? (roots[0] ?? "")
       : generateWidgetCode("Column", {
           mainAxisSize: "MainAxisSize.min",
           crossAxisAlignment: "CrossAxisAlignment.start",
+          textDirection: "TextDirection.ltr",
           children: roots,
         });
+  const helperFiles = [
+    ...(context.usesAutomaticGrid
+      ? [
+          {
+            name: "figma_automatic_grid.dart",
+            code: `import 'package:flutter/widgets.dart';\n${gridImport}\n\n${flutterAutomaticGrid}`,
+          },
+        ]
+      : []),
+    ...(context.usesLayerStack
+      ? [
+          {
+            name: flowHelperName,
+            code: flowHelperImports + "\n\n" + flowHelper,
+          },
+        ]
+      : []),
+    ...(context.usesBoundedFill
+      ? [{ name: "figma_fill_sizes.dart", code: flutterFillHelper }]
+      : []),
+    ...(context.usesLinePainter
+      ? [
+          {
+            name: "figma_line_painter.dart",
+            code:
+              "import 'package:flutter/widgets.dart';\n\n" + flutterLinePainter,
+          },
+        ]
+      : []),
+    ...(context.usesOutline
+      ? [
+          {
+            name: "figma_outline_border.dart",
+            code:
+              "import 'package:flutter/widgets.dart';\n\n" +
+              flutterOutlineHelper,
+          },
+        ]
+      : []),
+    ...(context.usesLinks
+      ? [
+          {
+            name: "figma_linked_text.dart",
+            code: [
+              "import 'package:flutter/widgets.dart';",
+              linkGesturesImport,
+              launcherImport,
+              "",
+              flutterLinksHelper,
+            ].join("\n"),
+          },
+        ]
+      : []),
+  ];
+  const dependencies = {
+    material: !snippet || roots.length > 0,
+    grid: context.usesGrid,
+    launcher: context.usesLinks,
+  };
   const imports = [
+    ...(snippet ? helperFiles.map(({ name }) => `import '${name}';`) : []),
     context.usesLayerStack &&
-      (snippet
-        ? `import '${flowHelperName}';`
-        : "import 'package:flutter/rendering.dart';"),
+      !snippet &&
+      "import 'package:flutter/rendering.dart';",
     context.usesImageFilter && "import 'dart:ui' show ImageFilter;",
-    context.usesGrid && gridImport,
-    (!snippet || roots.length > 0) && flutterMaterial.import,
+    dependencies.grid && gridImport,
+    dependencies.launcher && !snippet && linkGesturesImport,
+    dependencies.launcher && !snippet && launcherImport,
+    dependencies.material && flutterMaterial.import,
   ].filter((entry): entry is string => typeof entry === "string");
   if (settings.flutterGenerationMode === "snippet") {
     const notes = imports.map((entry) => "// " + entry);
-    if (context.usesGrid) notes.unshift("// Requires " + gridDependency);
-    if (roots.length)
+    if (dependencies.grid) notes.unshift("// Requires " + gridDependency);
+    if (dependencies.launcher)
+      notes.unshift("// Requires " + launcherDependency);
+    if (dependencies.material)
       notes.unshift("// Requires " + flutterMaterial.dependency);
-    if (context.usesLayerStack) {
-      const code = flowHelperImports + "\n\n" + flowHelper;
-      if (helpers) helpers.push({ name: flowHelperName, code });
-      else notes.push(`/* Save as ${flowHelperName}:\n${code}\n*/`);
+    for (const file of helperFiles) {
+      if (helpers) helpers.push(file);
+      else notes.push(`/* Save as ${file.name}:\n${file.code}\n*/`);
     }
-    return [...notes, selection].join("\n");
+    return { code: [...notes, selection].join("\n"), dependencies };
   }
 
-  const name = stringToClassName(sceneNode[0]?.name || "Layer") + "FigmaView";
+  const name =
+    stringToClassName(responsive?.name ?? sceneNode[0]?.name ?? "Layer") +
+    "FigmaView";
   const output =
     settings.flutterGenerationMode === "fullApp"
       ? getFullAppTemplate(name, selection)
       : getStatelessTemplate(name, selection);
-  return [
+  const code = [
     imports.join("\n"),
     output,
+    ...(context.usesAutomaticGrid ? [flutterAutomaticGrid] : []),
     ...(context.usesLayerStack ? [flowHelper] : []),
+    ...(context.usesBoundedFill ? [flutterFillHelper] : []),
+    ...(context.usesLinePainter ? [flutterLinePainter] : []),
+    ...(context.usesOutline ? [flutterOutlineHelper] : []),
+    ...(context.usesLinks ? [flutterLinksHelper] : []),
   ].join("\n\n");
+  return { code, dependencies };
 };
 
 const flutterWidgetGenerator = (
@@ -155,6 +292,15 @@ function flutterWidgetList(
   const visibleSceneNode = getVisibleNodes(sceneNode);
 
   visibleSceneNode.forEach((node) => {
+    context.usesOutline ||= Boolean(flutterOutline(node));
+    if (
+      node.type === "LINE" &&
+      (hasStrokeDashes(node) || lineCap(node)) &&
+      node.strokes.length &&
+      typeof node.strokeWeight === "number" &&
+      node.strokeWeight > 0
+    )
+      context.usesLinePainter = true;
     switch (node.type) {
       case "RECTANGLE":
       case "ELLIPSE":
@@ -178,11 +324,16 @@ function flutterWidgetList(
         widgets.push(flutterText(context, node));
         break;
       case "VECTOR":
-        addWarning("VectorNodes are not supported in Flutter");
+      case "BOOLEAN_OPERATION":
+        if (flutterOutline(node))
+          widgets.push(flutterContainer(context, node, ""));
+        else context.reportWarning?.(unsupportedLayerMessage(node, "Flutter"));
         break;
       case "SLICE":
+        break;
       default:
-      // do nothing
+        context.reportWarning?.(unsupportedLayerMessage(node, "Flutter"));
+        break;
     }
   });
 
@@ -193,7 +344,7 @@ const flutterGroup = (
   context: RenderContext,
   node: NormalizedNode<"GROUP" | "SECTION">,
 ): string => {
-  const widget = flutterWidgetGenerator(context, node.children);
+  const widget = flutterFreeformChildren(context, node.children);
   return flutterContainer(
     context,
     node,
@@ -210,10 +361,6 @@ const flutterContainer = (
   child: string,
 ): string => {
   let propChild = "";
-
-  if ("fills" in node && retrieveTopFill(node.fills)?.type === "IMAGE") {
-    addWarning("Image fills are replaced with placeholders");
-  }
 
   if (child.length > 0) {
     propChild = child;
@@ -236,6 +383,7 @@ const flutterText = (
   node: NormalizedNode<"TEXT">,
 ): string => {
   const builder = new FlutterTextBuilder().createText(node);
+  context.usesLinks ||= builder.usesLinks;
   context.textStyles.push(builder.child);
 
   builder.textAutoSize(node).blendAttr(node).position(node);
@@ -248,11 +396,12 @@ const flutterFrame = (
   node: NormalizedFrame,
 ): string => {
   if (node.layoutMode === "GRID" && node.grid) {
-    const child = flutterGrid(node, node.grid, (child) =>
+    const { widget, grows } = flutterGrid(node, node.grid, (child) =>
       flutterWidgetGenerator(context, [child]),
     );
     context.usesGrid = true;
-    return flutterContainer(context, node, child);
+    context.usesAutomaticGrid ||= grows;
+    return flutterContainer(context, node, widget);
   }
   if (node.layoutMode === "HORIZONTAL" || node.layoutMode === "VERTICAL") {
     return flutterFlow(context, node);
@@ -260,6 +409,7 @@ const flutterFrame = (
   const inferred = node.inferredAutoLayout;
   if (
     inferred &&
+    !node.children.some(nativeMask) &&
     (inferred.layoutMode === "HORIZONTAL" ||
       inferred.layoutMode === "VERTICAL") &&
     !node.children.some(
@@ -278,7 +428,7 @@ const flutterFrame = (
       node,
     );
   }
-  const children = flutterWidgetGenerator(context, node.children);
+  const children = flutterFreeformChildren(context, node.children);
   // Default to Stack for frames without any layout
   return flutterContainer(
     context,
@@ -289,6 +439,37 @@ const flutterFrame = (
     }),
   );
 };
+
+function flutterFreeformChildren(
+  context: RenderContext,
+  children: readonly NormalizedNode[],
+) {
+  return maskLayerGroups(children, nativeMask)
+    .map((group) => {
+      if (group.kind === "layer")
+        return flutterWidgetGenerator(context, [group.node]);
+      const { outline, opacity } = group.mask;
+      const content =
+        opacity > 0 ? flutterWidgetGenerator(context, group.layers) : "";
+      if (!content) return "";
+      context.usesOutline = true;
+      const clipped = generateWidgetCode("ClipPath", {
+        clipper: `ShapeBorderClipper(shape: FigmaOutlineBorder((rect) => ${flutterPath(outline, false)}))`,
+        child: generateWidgetCode("Stack", {
+          clipBehavior: "Clip.none",
+          children: [content],
+        }),
+      });
+      return generateWidgetCode("Positioned.fill", {
+        child:
+          opacity < 1
+            ? generateWidgetCode("Opacity", { opacity, child: clipped })
+            : clipped,
+      });
+    })
+    .filter(Boolean)
+    .join(",\n");
+}
 
 function flutterFlow(
   context: RenderContext,
@@ -304,6 +485,47 @@ function flutterFlow(
   const padding = flutterPadding(node);
   const padded = (child: string) =>
     padding ? generateWidgetCode("Padding", { padding, child }) : child;
+  // Omitted layers still report a diagnostic when rendered, but neither they
+  // nor their gaps occupy space in the generated Flex.
+  const plan = boundedFillPlan(
+    node,
+    flow.filter((child) => canRenderLayer(child, "Flutter", false)),
+  );
+  const slots = new Map(plan?.fill.map(({ node }, index) => [node, index]));
+  const renderItem = (layer: NormalizedNode) => {
+    const index = slots.get(layer);
+    if (!plan || index === undefined)
+      return flutterWidgetGenerator(context, [layer]);
+    const fixed = {
+      ...layer,
+      [plan.horizontal ? "layoutSizingHorizontal" : "layoutSizingVertical"]:
+        "FIXED",
+    };
+    const widget = flutterWidgetGenerator(context, [fixed]);
+    return (
+      widget &&
+      generateWidgetCode("SizedBox", {
+        [plan.axis]: `fillSizes[${index}]`,
+        child: widget,
+      })
+    );
+  };
+  // Measure outside the stack so its Flex stays a direct child (or inside Padding).
+  const measure = (child: string) => {
+    if (!plan) return child;
+    context.usesBoundedFill = true;
+    const bounds = plan.horizontal
+      ? "constraints.maxWidth"
+      : "constraints.maxHeight";
+    const minimums = plan.fill.map((slot) => num(slot.min)).join(", ");
+    const maximums = plan.fill
+      .map((slot) => (slot.max == null ? "double.infinity" : num(slot.max)))
+      .join(", ");
+    return `LayoutBuilder(builder: (context, constraints) {
+  final fillSizes = figmaFillSizes((${bounds}.isFinite ? ${bounds} - ${num(plan.padding)} : ${num(plan.fallback)}) - ${num(plan.reserved)}, [${minimums}], [${maximums}]);
+  return ${child};
+})`;
+  };
   const container = (child: string) =>
     flutterContainer(
       context,
@@ -314,7 +536,7 @@ function flutterFlow(
         paddingRight: 0,
         paddingBottom: 0,
       },
-      child,
+      measure(child),
     );
   const overlap =
     node.layoutWrap !== "WRAP" &&
@@ -324,7 +546,7 @@ function flutterFlow(
   if (interleaved || (flow.length > 1 && (overlap || node.itemReverseZIndex))) {
     const rendered = children.flatMap((child) => {
       const absolute = isAbsoluteChild(child);
-      const widget = flutterWidgetGenerator(context, [child]);
+      const widget = renderItem(child);
       return widget ? [{ absolute, widget }] : [];
     });
     const items = rendered.filter((layer) => !layer.absolute);
@@ -351,7 +573,10 @@ function flutterFlow(
       }),
     );
   }
-  const layout = makeRowColumnWrap(node, flutterWidgetGenerator(context, flow));
+  const layout = makeRowColumnWrap(
+    node,
+    flow.map(renderItem).filter(Boolean).join(",\n"),
+  );
   if (!behind.length && !above.length) return container(padded(layout));
   return container(
     generateWidgetCode("Stack", {
@@ -413,6 +638,8 @@ const makeRowColumnWrap = (
   )
     widgetProps.runSpacing = runSpacing;
 
+  // Keep Figma's physical child order without changing descendant text direction.
+  widgetProps.textDirection = "TextDirection.ltr";
   widgetProps.children = children ? [children] : [];
 
   if (layered) {

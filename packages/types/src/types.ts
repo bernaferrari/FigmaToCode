@@ -1,13 +1,14 @@
 import "@figma/plugin-typings";
 // Settings
 export type Framework = "Flutter" | "SwiftUI" | "HTML" | "Tailwind" | "Compose";
+export type ImagePlaceholderMode = "remote" | { assetPrefix: string };
 export interface HTMLSettings {
   showLayerNames: boolean;
   embedImages: boolean;
   embedVectors: boolean;
   useColorVariables: boolean;
   htmlGenerationMode: "html" | "jsx" | "styled-components" | "svelte";
-  imagePlaceholderMode?: "remote" | "asset";
+  imagePlaceholderMode?: ImagePlaceholderMode;
 }
 export interface TailwindSettings extends HTMLSettings {
   tailwindGenerationMode: "html" | "jsx" | "twig";
@@ -39,7 +40,6 @@ export interface PluginSettings
     SwiftUISettings,
     ComposeSettings {
   framework: Framework;
-  responsiveRoot: boolean;
 }
 // Messaging
 export interface GeneratedFile {
@@ -66,29 +66,42 @@ export interface Message {
 export interface UIMessage {
   pluginMessage: Message;
 }
-export type EmptyMessage = Message & { type: "empty" };
-export type ConversionStartMessage = Message & { type: "conversionStart" };
-export type ConversionMessage = Message & {
+type ConversionUpdate = Message & { settingsRevision: number };
+export type EmptyMessage = ConversionUpdate & { type: "empty" };
+export type ConversionStartMessage = ConversionUpdate & {
+  type: "conversionStart";
+};
+export type ConversionMessage = ConversionUpdate & {
   type: "code";
 } & ConversionData;
 export type SettingWillChangeMessage<T> = Message & {
   type: "pluginSettingWillChange";
   key: string;
   value: T;
+  settingsRevision: number;
 };
-export type SettingsChangedMessage = Message & {
+export type SettingsChangedMessage = ConversionUpdate & {
   type: "pluginSettingsChanged";
   settings: PluginSettings;
 };
-export type ErrorMessage = Message & {
+export type ErrorMessage = ConversionUpdate & {
   type: "error";
   error: string;
 };
+export type SelectionJsonMessage = Message & {
+  type: "selection-json";
+  requestId: number;
+  data: unknown;
+};
 export type DownloadProjectFormat =
+  | "compose"
   | "flutter"
   | "html"
   | "nextjs"
+  | "styled-components"
+  | "svelte"
   | "swiftui"
+  | "twig"
   | "vite";
 export type DownloadProjectMessage = Message & {
   type: "download-project";
@@ -184,6 +197,7 @@ export type ColorSpec = {
 
 export type SolidColorConversion = {
   hex: string;
+  opacity?: number;
   colorName: string;
   exportValue: string;
   contrastWhite: number;
@@ -199,6 +213,7 @@ export type LinearGradientConversion = {
 
 export interface HTMLPreview {
   size: { width: number; height: number };
+  viewport?: { width: number; height: number };
   content: string;
 }
 

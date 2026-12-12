@@ -17,12 +17,14 @@ export const postUIMessage = (
 export const postUISettingsChangingMessage = <T>(
   key: string,
   value: T,
+  settingsRevision: number,
   options?: WindowPostMessageOptions,
 ) => {
   const message: SettingWillChangeMessage<T> = {
     type: "pluginSettingWillChange",
     key,
     value,
+    settingsRevision,
   };
   postUIMessage(message, options);
 };

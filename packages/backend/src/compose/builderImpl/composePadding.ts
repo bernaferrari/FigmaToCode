@@ -8,7 +8,7 @@ import { commonPadding } from "../../common/commonPadding";
  * Returns appropriate padding modifiers:
  * - padding(all = X.dp) for uniform padding
  * - padding(horizontal = X.dp, vertical = Y.dp) for symmetric padding
- * - padding(start = X.dp, end = Y.dp, top = Z.dp, bottom = W.dp) for individual padding
+ * - absolutePadding(left = X.dp, right = Y.dp, top = Z.dp, bottom = W.dp) for individual padding
  */
 export const composePadding = (node: NormalizedAutoLayout): string => {
   if (!("layoutMode" in node)) {
@@ -47,20 +47,14 @@ export const composePadding = (node: NormalizedAutoLayout): string => {
     return `padding(${modifiers.join(", ")})`;
   }
 
-  // Grid tracks and Figma offsets are expressed from the physical left edge.
-  const absolute = node.layoutMode === "GRID";
   const modifiers: string[] = [];
 
   if (padding.left !== 0) {
-    modifiers.push(
-      `${absolute ? "left" : "start"} = ${numberToFixedString(padding.left)}.dp`,
-    );
+    modifiers.push(`left = ${numberToFixedString(padding.left)}.dp`);
   }
 
   if (padding.right !== 0) {
-    modifiers.push(
-      `${absolute ? "right" : "end"} = ${numberToFixedString(padding.right)}.dp`,
-    );
+    modifiers.push(`right = ${numberToFixedString(padding.right)}.dp`);
   }
 
   if (padding.top !== 0) {
@@ -75,5 +69,5 @@ export const composePadding = (node: NormalizedAutoLayout): string => {
     return "";
   }
 
-  return `${absolute ? "absolutePadding" : "padding"}(${modifiers.join(", ")})`;
+  return `absolutePadding(${modifiers.join(", ")})`;
 };

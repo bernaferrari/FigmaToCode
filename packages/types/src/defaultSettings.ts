@@ -3,7 +3,6 @@ import type { PluginSettings } from "./types";
 export const defaultPluginSettings: PluginSettings = {
   framework: "HTML",
   showLayerNames: false,
-  responsiveRoot: false,
   flutterGenerationMode: "snippet",
   swiftUIGenerationMode: "snippet",
   composeGenerationMode: "snippet",

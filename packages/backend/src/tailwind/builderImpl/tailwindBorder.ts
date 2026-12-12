@@ -8,7 +8,6 @@ import {
   pxToOutline,
 } from "../conversionTables";
 import { numberToFixedString } from "../../common/numToAutoFixed";
-import { addWarning } from "../../common/commonConversionWarnings";
 
 const getBorder = (
   settings: TailwindSettings,
@@ -99,10 +98,6 @@ export const tailwindBorderWidth = (
           getBorder(settings, weight, "") + (dashed ? " border-dashed" : ""),
       };
     }
-  } else if (strokeAlign === "CENTER" || strokeAlign === "OUTSIDE") {
-    addWarning(
-      'Non-uniform borders are only supported with strokeAlign set to "inside". Will paint inside.',
-    );
   }
 
   // Handle non-uniform borders with individual border properties

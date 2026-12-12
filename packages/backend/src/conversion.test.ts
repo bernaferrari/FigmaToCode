@@ -6,7 +6,12 @@ import {
   renderSelection,
 } from "./common/retrieveUI/convertToCode";
 import { generateHTMLPreview, htmlMain } from "./html/htmlMain";
-import { exportNodeAsPNG, restoreExportVisibility } from "./common/images";
+import {
+  createPreviewImageLoader,
+  exportImageFillAsPNG,
+  removeScratchImages,
+} from "./common/images";
+import { collectLayerSolidColors } from "./common/retrieveUI/retrieveColors";
 
 const settings = { ...defaultPluginSettings, useColorVariables: false };
 const box = { x: 10, y: 20, width: 120, height: 40 };
@@ -68,6 +73,1025 @@ function caption(characters: string, name = "Caption") {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("selection to generated code", () => {
+  it("keeps Twig design copy literal and preserves boolean component properties", async () => {
+    const text = caption("Show {{ count }}");
+    const { document: textDoc } = await text.exportAsync();
+    const slotDoc = {
+      id: "slot",
+      name: "TwigContent",
+      type: "FRAME",
+      absoluteBoundingBox: box,
+      children: [textDoc],
+    };
+    const slot = { ...liveLayer(slotDoc), children: [text] };
+    const instance = {
+      id: "card",
+      name: "Cards:Notice",
+      type: "INSTANCE",
+      absoluteBoundingBox: box,
+      children: [slotDoc],
+      componentProperties: { dismissible: { type: "BOOLEAN", value: false } },
+    };
+    const twig = {
+      ...settings,
+      framework: "Tailwind",
+      tailwindGenerationMode: "twig",
+    } as const;
+    const component = await nodesToJSON(
+      asSelection({ ...liveLayer(instance), children: [slot] }),
+      twig,
+    );
+    const code = await convertToCode(component, twig);
+    expect(code).toContain('<twig:Cards:Notice :dismissible="false">');
+    expect(code).toContain("Show &#123;{ count }}");
+    const empty = await nodesToJSON(
+      asSelection(liveLayer({ ...instance, children: [] })),
+      twig,
+    );
+    expect(await convertToCode(empty, twig)).toContain(
+      '<twig:Cards:Notice :dismissible="false" />',
+    );
+    const ordinary = await nodesToJSON(
+      asSelection({
+        ...liveLayer({ ...instance, name: "Notice card" }),
+        children: [slot],
+      }),
+      twig,
+    );
+    const fallback = await convertToCode(ordinary, twig);
+    expect(fallback).toContain('data-dismissible="false"');
+    expect(fallback).not.toContain("<twig:");
+  });
+
+  it("reports image errors only to the conversion that could not embed the fill", async () => {
+    const image = liveLayer({
+      id: "missing-image",
+      name: "Missing photo",
+      type: "RECTANGLE",
+      absoluteBoundingBox: box,
+      fills: [{ type: "IMAGE", imageRef: "photo", scaleMode: "FILL" }],
+    });
+    vi.stubGlobal("figma", {
+      getNodeByIdAsync: async () => null,
+      mixed: Symbol(),
+    });
+    const [photo, text] = await Promise.all([
+      nodesToJSON(asSelection(image), settings),
+      nodesToJSON(asSelection(caption("A caption")), settings),
+    ]);
+    const [failed, captionResult] = await Promise.all([
+      renderSelection(photo, { ...settings, embedImages: true }),
+      renderSelection(text, { ...settings, embedImages: true }),
+    ]);
+    expect(failed.diagnostics).toEqual([
+      "Missing photo: Could not embed the image fill. A placeholder is shown.",
+    ]);
+    expect(captionResult.diagnostics).toEqual([]);
+  });
+
+  it("serializes styled SVGs as React props in every JSX export", async () => {
+    const icon = liveLayer({
+      id: "icon",
+      name: "Icon",
+      type: "VECTOR",
+      absoluteBoundingBox: box,
+    });
+    const nodes = await nodesToJSON(asSelection(icon), settings);
+    nodes[0].svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path fill-rule="evenodd" style="opacity: 0.5" d="M0 0h20v20z"/></svg>';
+    nodes[0].canBeFlattened = true;
+    const options = { ...settings, embedVectors: true };
+    for (const output of [
+      { framework: "HTML", htmlGenerationMode: "jsx" },
+      { framework: "HTML", htmlGenerationMode: "styled-components" },
+      { framework: "Tailwind", tailwindGenerationMode: "jsx" },
+    ] as const) {
+      expect(await convertToCode(nodes, { ...options, ...output })).toContain(
+        'fillRule={"evenodd"} style={{"opacity":"0.5"}}',
+      );
+    }
+    expect(await convertToCode(nodes, options)).toContain(
+      'fill-rule="evenodd" style="opacity: 0.5"',
+    );
+  });
+
+  it("exports editable ring geometry across frameworks", async () => {
+    const ring = liveLayer({
+      id: "ring",
+      name: "Ring",
+      type: "ELLIPSE",
+      absoluteBoundingBox: box,
+      fills: [solid],
+      arcData: { startingAngle: 0, endingAngle: 2 * Math.PI, innerRadius: 0.6 },
+    });
+    const nodes = await nodesToJSON(asSelection(ring), settings);
+    for (const [framework, path] of [
+      ["HTML", 'd="M1 0.5 C'],
+      ["Tailwind", 'd="M1 0.5 C'],
+      ["Compose", "cubicTo("],
+      ["Flutter", "..cubicTo("],
+      ["SwiftUI", "path.addCurve("],
+    ] as const) {
+      const result = await renderSelection(nodes, { ...settings, framework });
+      expect(result.code).toContain(path);
+      expect(result.diagnostics).toEqual([]);
+    }
+  });
+
+  it("preserves measured boolean holes, rounded corners, and vector stroke settings", async () => {
+    const hole = {
+      windingRule: "EVENODD",
+      data: "M 0 0 L 120 0 L 120 40 L 0 40 Z M 30 10 L 90 10 L 90 30 L 30 30 Z",
+    };
+    const boolean = liveLayer({
+      id: "boolean",
+      name: "Cutout",
+      type: "BOOLEAN_OPERATION",
+      absoluteBoundingBox: box,
+      fills: [solid],
+      strokes: [solid],
+      strokeAlign: "CENTER",
+      strokeWeight: 4,
+      strokeJoin: "BEVEL",
+      fillGeometry: [hole],
+    });
+    const rounded = liveLayer({
+      id: "round",
+      name: "Rounded",
+      type: "POLYGON",
+      pointCount: 3,
+      cornerRadius: 4,
+      absoluteBoundingBox: box,
+      fills: [solid],
+      fillGeometry: [
+        { windingRule: "NONZERO", data: "M 0 40 Q 60 0 120 40 Z" },
+      ],
+    });
+    const open = liveLayer({
+      id: "open",
+      name: "Wire",
+      type: "VECTOR",
+      absoluteBoundingBox: box,
+      strokes: [solid],
+      strokeWeight: 3,
+      strokeCap: "ROUND",
+      strokeJoin: "MITER",
+      strokeMiterLimit: 6,
+      vectorPaths: [{ windingRule: "NONE", data: "M 0 0 L 80 20 L 120 40" }],
+    });
+    const nodes = await nodesToJSON(
+      [boolean, rounded, open] as unknown as SceneNode[],
+      settings,
+    );
+    for (const [framework, tokens] of [
+      [
+        "HTML",
+        [
+          'fill-rule="evenodd"',
+          "Q0.5 0 1 1",
+          'stroke-linejoin="bevel"',
+          'stroke-linecap="round"',
+          'stroke-miterlimit="6"',
+        ],
+      ],
+      [
+        "Tailwind",
+        ['fillRule="evenodd"', "Q0.5 0 1 1", 'strokeLinejoin="bevel"'],
+      ],
+      [
+        "Compose",
+        [
+          "PathFillType.EvenOdd",
+          "quadraticTo(",
+          "StrokeJoin.Bevel",
+          "StrokeCap.Round",
+          "miter = 6f",
+        ],
+      ],
+      [
+        "Flutter",
+        [
+          "PathFillType.evenOdd",
+          "quadraticBezierTo(",
+          "StrokeJoin.bevel",
+          "StrokeCap.round",
+          "miterLimit: 6",
+        ],
+      ],
+      [
+        "SwiftUI",
+        [
+          "FillStyle(eoFill: true)",
+          "addQuadCurve(",
+          "lineJoin: .bevel",
+          "lineCap: .round",
+          "miterLimit: 6",
+        ],
+      ],
+    ] as const) {
+      const result = await renderSelection(nodes, { ...settings, framework });
+      for (const token of tokens) expect(result.code).toContain(token);
+      expect(result.diagnostics).toEqual([]);
+    }
+  });
+
+  it.each([
+    { width: 0, height: 40, axis: "width" },
+    { width: 120, height: 0, axis: "height" },
+  ])(
+    "keeps stroked vectors visible with zero $axis",
+    async ({ width, height, axis }) => {
+      const vector = liveLayer({
+        id: "wire",
+        name: "Wire",
+        type: "VECTOR",
+        absoluteBoundingBox: { ...box, width, height },
+        strokes: [solid],
+        strokeWeight: 4,
+        strokeCap: "ROUND",
+        vectorPaths: [
+          { windingRule: "NONE", data: `M 0 0 L ${width} ${height}` },
+        ],
+      });
+      const editable = { ...settings, embedVectors: false };
+      const nodes = await nodesToJSON(asSelection(vector), editable);
+      for (const framework of ["HTML", "Tailwind"] as const) {
+        const code = await convertToCode(nodes, { ...editable, framework });
+        expect(code).toMatch(new RegExp(`<svg [^>]*${axis}: "?1px`));
+      }
+      const preview = await generateHTMLPreview(nodes, editable);
+      expect(preview.viewport).toEqual({
+        width: width + 4,
+        height: height + 4,
+      });
+    },
+  );
+
+  it("reports unsupported endings and preserves editable dash patterns", async () => {
+    const vector = liveLayer({
+      id: "wire",
+      name: "Wire",
+      type: "VECTOR",
+      absoluteBoundingBox: box,
+      strokes: [solid],
+      strokeWeight: 4,
+      strokeCap: "ARROW_LINES",
+      dashPattern: [6, 4],
+      vectorPaths: [{ windingRule: "NONE", data: "M 0 0 L 120 40" }],
+    });
+    const editable = { ...settings, embedVectors: false };
+    const nodes = await nodesToJSON(asSelection(vector), editable);
+    const html = await renderSelection(nodes, {
+      ...editable,
+      framework: "HTML",
+    });
+    expect(html.diagnostics).toEqual(["Wire: HTML omits this line ending."]);
+    expect(html.code).toContain('stroke-dasharray="6 4"');
+    const flutter = await renderSelection(nodes, {
+      ...editable,
+      framework: "Flutter",
+    });
+    expect(flutter.code).toContain("dashes: [6, 4]");
+    expect(flutter.diagnostics).toEqual([
+      "Wire: Flutter omits this line ending.",
+    ]);
+  });
+
+  it.each(["INSIDE", "OUTSIDE"] as const)(
+    "preserves %s web strokes on editable outlines with holes",
+    async (strokeAlign) => {
+      const vector = liveLayer({
+        id: "ring",
+        name: "Ring",
+        type: "VECTOR",
+        absoluteBoundingBox: box,
+        strokes: [solid],
+        strokeWeight: 4,
+        strokeAlign,
+        vectorPaths: [
+          {
+            windingRule: "EVENODD",
+            data: "M 0 0 L 120 0 L 120 40 L 0 40 Z M 30 10 L 90 10 L 90 30 L 30 30 Z",
+          },
+        ],
+      });
+      const editable = { ...settings, embedVectors: false };
+      const nodes = await nodesToJSON(asSelection(vector), editable);
+      for (const framework of ["HTML", "Tailwind"] as const) {
+        const result = await renderSelection(nodes, { ...editable, framework });
+        expect(result.code).toMatch(/stroke(?:-w|W)idth="8"/);
+        expect(result.code).toMatch(
+          strokeAlign === "INSIDE"
+            ? /clip(?:-p|P)ath:.*path\(evenodd, .*view-box/
+            : /<mask id="figma-stroke-.*maskUnits="userSpaceOnUse".*fill(?:-r|R)ule="evenodd" fill="black".*mask="url\(#figma-stroke-/,
+        );
+        expect(result.diagnostics).toEqual([]);
+      }
+    },
+  );
+
+  it("applies a drop shadow to the editable web outline instead of its box", async () => {
+    const triangle = liveLayer({
+      id: "triangle",
+      name: "Triangle",
+      type: "POLYGON",
+      pointCount: 3,
+      absoluteBoundingBox: box,
+      fills: [solid],
+      effects: [
+        {
+          type: "DROP_SHADOW",
+          offset: { x: 2, y: 3 },
+          radius: 6,
+          color: { r: 0, g: 0, b: 0, a: 0.5 },
+        },
+      ],
+    });
+    const nodes = await nodesToJSON(asSelection(triangle), settings);
+    for (const framework of ["HTML", "Tailwind"] as const) {
+      const code = await convertToCode(nodes, { ...settings, framework });
+      expect(code).toMatch(/<svg [^>]*filter: "?drop-shadow\(2px 3px 3px rgba/);
+      expect(code).not.toContain("box-shadow");
+    }
+  });
+
+  it("exports a stroke-only vector without closing or filling its path", async () => {
+    const vector = liveLayer({
+      id: "curve",
+      name: "Curve",
+      type: "VECTOR",
+      absoluteBoundingBox: box,
+      strokes: [solid],
+      strokeWeight: 4,
+      strokeAlign: "CENTER",
+      vectorPaths: [{ windingRule: "NONE", data: "M 0 20 Q 60 0 120 20" }],
+    });
+    const nodes = await nodesToJSON(asSelection(vector), settings);
+    const html = await convertToCode(nodes, settings);
+    expect(html).toContain('d="M0 0.5 Q0.5 0 1 0.5" fill="none"');
+    const compose = await convertToCode(nodes, {
+      ...settings,
+      framework: "Compose",
+    });
+    expect(compose).toContain("quadraticTo(size.width * 0.5f");
+    expect(compose).not.toContain("close()");
+    const swift = await convertToCode(nodes, {
+      ...settings,
+      framework: "SwiftUI",
+    });
+    expect(swift).toContain("path.addQuadCurve");
+    expect(swift).not.toContain("path.closeSubpath()");
+  });
+
+  it("exports a rounded Compose border outside the shape without changing layout", async () => {
+    const node = liveLayer({
+      id: "outline",
+      name: "Outline",
+      type: "RECTANGLE",
+      absoluteBoundingBox: box,
+      cornerRadius: 8,
+      strokes: [solid],
+      strokeWeight: 4,
+      strokeAlign: "OUTSIDE",
+    });
+    const nodes = await nodesToJSON(asSelection(node), settings);
+    const compose = await renderSelection(nodes, {
+      ...settings,
+      framework: "Compose",
+    });
+    expect(compose.code).toContain("RoundedCornerShape(8.dp).createOutline");
+    expect(compose.code).toContain("ClipOp.Difference");
+    expect(compose.code).toContain("Stroke(width = 8.dp.toPx()");
+    expect(compose.diagnostics).toEqual([]);
+  });
+
+  it("exports resize-sensitive freeform children in Compose and SwiftUI", async () => {
+    const document = {
+      id: "child",
+      name: "Resized child",
+      type: "RECTANGLE",
+      fills: [solid],
+      absoluteBoundingBox: {
+        x: box.x + 10,
+        y: box.y + 10,
+        width: 60,
+        height: 20,
+      },
+      constraints: { horizontal: "STRETCH", vertical: "SCALE" },
+    };
+    const frame = liveLayer({
+      id: "panel",
+      name: "Panel",
+      type: "FRAME",
+      layoutMode: "NONE",
+      absoluteBoundingBox: box,
+      children: [document],
+    });
+    const nodes = await nodesToJSON(
+      asSelection({ ...frame, children: [liveLayer(document)] }),
+      settings,
+    );
+    const compose = await renderSelection(nodes, {
+      ...settings,
+      framework: "Compose",
+    });
+    const swift = await renderSelection(nodes, {
+      ...settings,
+      framework: "SwiftUI",
+    });
+    expect(compose.code).toContain("Modifier.matchParentSize()");
+    expect(compose.code).toContain("constraints.maxWidth * 1f + -60.dp.toPx()");
+    expect(compose.code).toContain("constraints.maxHeight * 0.5f");
+    expect(swift.code).toContain("FigmaFreeformLayout(designSize:");
+    expect(swift.code).toContain("size: .init(fraction: 1, offset: -60)");
+    expect(swift.code).toContain("size: .init(fraction: 0.5, offset: 0)");
+    expect(swift.code).not.toContain(".offset(");
+    expect(swift.diagnostics).toEqual([]);
+    expect(compose.diagnostics).toEqual([]);
+  });
+
+  it("isolates inline SVG definitions and preserves color variables in XML and JSX", async () => {
+    const nodes = await nodesToJSON(
+      ["1:2", "3:4"].flatMap((id) =>
+        asSelection(
+          liveLayer({
+            id,
+            name: `Icon ${id}`,
+            type: "VECTOR",
+            absoluteBoundingBox: box,
+          }),
+        ),
+      ),
+      settings,
+    );
+    for (const node of nodes) {
+      node.canBeFlattened = true;
+      node.svg =
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><defs><linearGradient id="paint0"><stop stop-color="#ff0000" /></linearGradient></defs><path id="part" fill="url(#paint0)" style="fill: #ff0000; stroke: #00ff00" d="M0 0h20v20z"/><use href="#part" /></svg>';
+      node.colorVariableMappings = new Map([
+        ["#ff0000", { variableName: "accent", variableId: "red" }],
+        ["#00ff00", { variableName: "trim", variableId: "green" }],
+      ]);
+    }
+    for (const mode of ["html", "jsx"] as const) {
+      const code = await convertToCode(nodes, {
+        ...settings,
+        embedVectors: true,
+        htmlGenerationMode: mode,
+      });
+      const ids = [...code.matchAll(/\bid=(?:\{)?"([^"]+)"/g)].map(
+        (match) => match[1],
+      );
+      expect(new Set(ids).size).toBe(4);
+      expect(code).not.toContain('"paint0"');
+      expect(code).not.toContain('"#part"');
+      for (const id of ids.filter((id) => id.endsWith("paint0")))
+        expect(code).toContain(`url(#${id})`);
+      expect(code.match(/var\(--accent, #ff0000\)/g)).toHaveLength(4);
+      expect(code.match(/var\(--trim, #00ff00\)/g)).toHaveLength(2);
+    }
+  });
+
+  it("limits native ellipsis to the lines that fit a fixed text box", async () => {
+    const label = caption("First\nSecond\nThird");
+    const { document } = await label.exportAsync();
+    const nodes = await nodesToJSON(
+      asSelection({
+        ...label,
+        exportAsync: async () => ({
+          document: {
+            ...document,
+            style: { ...style, textTruncation: "ENDING", maxLines: null },
+          },
+        }),
+        getStyledTextSegments: () => [
+          {
+            ...label.getStyledTextSegments()[0],
+            lineHeight: { unit: "PIXELS", value: 19 },
+          },
+        ],
+      }),
+      settings,
+    );
+    for (const [framework, limit] of [
+      ["Flutter", "maxLines: 2"],
+      ["Compose", "maxLines = 2"],
+      ["SwiftUI", ".lineLimit(2)"],
+    ] as const) {
+      expect(await convertToCode(nodes, { ...settings, framework })).toContain(
+        limit,
+      );
+    }
+  });
+
+  it("only emits internal links to layers with generated web elements", async () => {
+    const label = caption("Jump to star");
+    const target = liveLayer({
+      id: "unsupported",
+      name: "Star",
+      type: "STAR",
+      absoluteBoundingBox: box,
+    });
+    const labeled = {
+      ...label,
+      getStyledTextSegments: () => [
+        {
+          ...label.getStyledTextSegments()[0],
+          hyperlink: { type: "NODE", value: target.id },
+        },
+      ],
+    };
+    const nodes = await nodesToJSON(
+      [...asSelection(labeled), ...asSelection(target)],
+      settings,
+    );
+    for (const framework of ["HTML", "Tailwind"] as const) {
+      const result = await renderSelection(nodes, { ...settings, framework });
+      expect(result.code).not.toContain("#figma-layer-unsupported");
+      expect(result.diagnostics).toContain(
+        "Caption: Some design links may need to be wired up in the exported view.",
+      );
+    }
+  });
+
+  it("keeps original swatches that round to the same Tailwind token", async () => {
+    const node = liveLayer({
+      id: "colors",
+      name: "Colors",
+      type: "RECTANGLE",
+      absoluteBoundingBox: box,
+      fills: [255, 254].map((r) => ({
+        ...solid,
+        color: { r: r / 255, g: 0, b: 0 },
+      })),
+    });
+    const nodes = await nodesToJSON(asSelection(node), settings);
+    const colors = collectLayerSolidColors(nodes, {
+      ...settings,
+      framework: "Tailwind",
+      roundTailwindColors: true,
+    });
+    expect(colors.map(({ hex }) => hex)).toEqual(["FE0000", "FF0000"]);
+    expect(new Set(colors.map(({ exportValue }) => exportValue)).size).toBe(1);
+  });
+
+  it("exports a SwiftUI linear-gradient stroke with both stops", async () => {
+    const layer = liveLayer({
+      id: "stroke",
+      name: "Outline",
+      type: "RECTANGLE",
+      absoluteBoundingBox: box,
+      strokeWeight: 3,
+      strokeAlign: "INSIDE",
+      strokes: [
+        {
+          type: "GRADIENT_LINEAR",
+          opacity: 0.5,
+          gradientHandlePositions: [
+            { x: 0, y: 0 },
+            { x: 1, y: 1 },
+            { x: 0, y: 1 },
+          ],
+          gradientStops: [
+            { position: 0, color: { r: 1, g: 0, b: 0, a: 0.5 } },
+            { position: 1, color: { r: 0, g: 0, b: 1, a: 1 } },
+          ],
+        },
+      ],
+    });
+    const code = await convertToCode(
+      await nodesToJSON(asSelection(layer), settings),
+      { ...settings, framework: "SwiftUI" },
+    );
+    expect(code).toContain(".stroke(\n");
+    expect(code).toContain("LinearGradient(stops:");
+    expect(code).toContain(".opacity(0.25), location: 0");
+    expect(code).toContain(".opacity(0.50), location: 1");
+  });
+
+  it("exports title case across runs, links, and box-height truncation", async () => {
+    const label = caption("hELLO wORLD");
+    const { document } = await label.exportAsync();
+    const headlineStyle = {
+      ...style,
+      textCase: "TITLE",
+      lineHeight: { unit: "PIXELS", value: 20 },
+      hyperlink: { type: "URL", value: "https://example.org/?a=1&b=2" },
+    };
+    const nodes = await nodesToJSON(
+      asSelection({
+        ...label,
+        exportAsync: async () => ({
+          document: {
+            ...document,
+            style: { ...style, textTruncation: "ENDING", maxLines: null },
+          },
+        }),
+        getStyledTextSegments: () => [
+          { ...headlineStyle, start: 0, end: 2, characters: "hE" },
+          {
+            ...headlineStyle,
+            start: 2,
+            end: 11,
+            characters: "LLO wORLD",
+            fontWeight: 700,
+          },
+        ],
+      }),
+      settings,
+    );
+    const html = await convertToCode(nodes, settings);
+    expect(html).toContain("-webkit-line-clamp: 2");
+    expect(html.match(/<a href=/g)).toHaveLength(1);
+    expect(html).toContain('href="https://example.org/?a=1&amp;b=2"');
+    expect(html).toMatch(/>He<\/span>[\s\S]*>llo World<\/span>/);
+    const swift = await convertToCode(nodes, {
+      ...settings,
+      framework: "SwiftUI",
+    });
+    expect(swift).toContain(
+      'caption.link = URL(string: "https://example.org/?a=1&b=2")',
+    );
+    const compose = await convertToCode(nodes, {
+      ...settings,
+      framework: "Compose",
+    });
+    expect(compose).toContain(
+      'withLink(LinkAnnotation.Url("https://example.org/?a=1&b=2"))',
+    );
+    const flutter = await convertToCode(nodes, {
+      ...settings,
+      framework: "Flutter",
+    });
+    expect(flutter).toContain('recognizer("https://example.org/?a=1&b=2")');
+    expect(flutter).toContain("package:url_launcher/url_launcher.dart");
+  });
+
+  it("applies shape masks and absolute resize constraints in web exports", async () => {
+    const layer = {
+      id: "mask",
+      name: "Mask",
+      type: "RECTANGLE",
+      absoluteBoundingBox: { ...box, width: 20 },
+      isMask: true,
+      fills: [solid],
+    };
+    const masked = {
+      ...layer,
+      id: "content",
+      name: "Content",
+      isMask: false,
+      absoluteBoundingBox: { ...box, width: 60, x: box.x + 10 },
+      constraints: { horizontal: "STRETCH", vertical: "MIN" },
+    };
+    const frame = liveLayer({
+      id: "frame",
+      name: "Frame",
+      type: "FRAME",
+      layoutMode: "NONE",
+      absoluteBoundingBox: box,
+      children: [layer, masked],
+    });
+    const nodes = await nodesToJSON(
+      asSelection({
+        ...frame,
+        children: [liveLayer(layer), liveLayer(masked)],
+      }),
+      settings,
+    );
+    const html = await convertToCode(nodes, {
+      ...settings,
+      showLayerNames: true,
+    });
+    expect(html).toContain("clip-path: inset(0px calc(100% - 20px)");
+    expect(html).toMatch(
+      /data-layer="Content"[^>]*width: auto[^>]*left: 10px; top: 0px; right: 50px/,
+    );
+    expect(html).not.toContain('data-layer="Mask"');
+    const tailwind = await convertToCode(nodes, {
+      ...settings,
+      framework: "Tailwind",
+    });
+    expect(tailwind).toContain("clipPath: ");
+    expect(tailwind).toContain("w-auto");
+    expect(tailwind).toContain("right-[50px]");
+  });
+
+  it("clips rotated rectangles and vector holes in the parent's web coordinates", async () => {
+    const rectangle = {
+      id: "mask",
+      name: "Rotated mask",
+      type: "RECTANGLE",
+      absoluteBoundingBox: { ...box, width: 40, height: 20 },
+      isMask: true,
+      fills: [solid],
+    };
+    const vector = {
+      id: "mask",
+      name: "Cutout mask",
+      type: "VECTOR",
+      absoluteBoundingBox: box,
+      isMask: true,
+      fills: [solid],
+      vectorPaths: [
+        {
+          windingRule: "EVENODD",
+          data: "M 0 0 L 120 0 L 120 40 L 0 40 Z M 30 10 L 90 10 L 90 30 L 30 30 Z",
+        },
+      ],
+    };
+    const tile = {
+      id: "tile",
+      name: "Masked tile",
+      type: "RECTANGLE",
+      absoluteBoundingBox: box,
+      fills: [solid],
+    };
+    const fixtures = [
+      {
+        layer: {
+          ...liveLayer(rectangle),
+          absoluteTransform: [
+            [0, -1, box.x + 60],
+            [1, 0, box.y],
+          ],
+        },
+        path: "M60 0 L60 40 L40 40 L40 0 Z",
+      },
+      {
+        layer: liveLayer(vector),
+        path: "M0 0 L120 0 L120 40 L0 40 Z M30 10 L90 10 L90 30 L30 30 Z",
+      },
+    ];
+    const web = { ...settings, embedVectors: false, showLayerNames: true };
+    for (const { layer, path } of fixtures) {
+      const parent = liveLayer({
+        id: "parent",
+        name: "Parent",
+        type: "FRAME",
+        layoutMode: "NONE",
+        absoluteBoundingBox: box,
+        children: [layer.type === "VECTOR" ? vector : rectangle, tile],
+      });
+      const nodes = await nodesToJSON(
+        asSelection({ ...parent, children: [layer, liveLayer(tile)] }),
+        web,
+      );
+      for (const framework of ["HTML", "Tailwind"] as const) {
+        const result = await renderSelection(nodes, { ...web, framework });
+        expect(result.code).toContain(path);
+        expect(result.code).toContain('data-layer="Masked tile"');
+        expect(result.code).not.toContain(`data-layer="${layer.name}"`);
+        expect(result.diagnostics).toEqual([]);
+        expect(result.code.includes("path(evenodd,")).toBe(
+          layer.type === "VECTOR",
+        );
+      }
+    }
+  });
+
+  it("reports the placeholder when an attempted SVG embed fails", async () => {
+    const vector = liveLayer({
+      id: "unavailable",
+      name: "Unavailable vector",
+      type: "VECTOR",
+      absoluteBoundingBox: box,
+      vectorPaths: [],
+    });
+    const embedded = { ...settings, embedVectors: true };
+    const nodes = await nodesToJSON(asSelection(vector), embedded);
+    nodes[0].canBeFlattened = true;
+    vi.stubGlobal("figma", { getNodeByIdAsync: async () => null });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      for (const framework of ["HTML", "Tailwind"] as const) {
+        const result = await renderSelection(nodes, { ...embedded, framework });
+        expect(result.code).toContain("<div");
+        expect(result.diagnostics).toEqual([
+          "Unavailable vector: Could not embed the SVG. This vector uses a placeholder.",
+        ]);
+      }
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it("normalizes REST constraint names before web and native placement", async () => {
+    const layer = {
+      id: "pinned",
+      name: "Pinned",
+      type: "RECTANGLE",
+      absoluteBoundingBox: {
+        ...box,
+        x: box.x + 10,
+        y: box.y + 5,
+        width: 60,
+        height: 20,
+      },
+      constraints: { horizontal: "LEFT_RIGHT", vertical: "BOTTOM" },
+      fills: [solid],
+    };
+    const frame = liveLayer({
+      id: "frame",
+      name: "Parent",
+      type: "FRAME",
+      layoutMode: "NONE",
+      absoluteBoundingBox: box,
+      children: [layer],
+    });
+    const snapshot = liveLayer(layer);
+    const { constraints: _restOnly, ...liveChild } = snapshot;
+    const nodes = await nodesToJSON(
+      asSelection({ ...frame, children: [liveChild] }),
+      settings,
+    );
+    const root = nodes[0];
+    expect("children" in root && root.children[0]).toMatchObject({
+      constraints: { horizontal: "STRETCH", vertical: "MAX" },
+    });
+    const html = await convertToCode(nodes, { ...settings, framework: "HTML" });
+    expect(html).toContain("left: 10px");
+    expect(html).toContain("right: 50px");
+    expect(html).toContain("bottom: 15px");
+  });
+
+  it("uses the host size for centered and scaled Flutter absolute children", async () => {
+    const rectangle = (mode: ConstraintType, x: number) => ({
+      id: mode,
+      name: mode,
+      type: "RECTANGLE",
+      absoluteBoundingBox: { ...box, x: box.x + x, width: 30 },
+      constraints: { horizontal: mode, vertical: "MIN" },
+      fills: [solid],
+    });
+    const children = [rectangle("CENTER", 45), rectangle("SCALE", 30)];
+    const frame = liveLayer({
+      id: "parent",
+      name: "Parent",
+      type: "FRAME",
+      layoutMode: "NONE",
+      absoluteBoundingBox: box,
+      children,
+    });
+    const nodes = await nodesToJSON(
+      asSelection({ ...frame, children: children.map(liveLayer) }),
+      settings,
+    );
+    const flutter = await convertToCode(nodes, {
+      ...settings,
+      framework: "Flutter",
+    });
+    expect(flutter).toContain("left: bounds.maxWidth / 2 + (-15)");
+    expect(flutter).toContain("left: bounds.maxWidth * 0.25");
+    expect(flutter).toContain("right: bounds.maxWidth * 0.5");
+  });
+
+  it("gives a zero-height preview room for its painted stroke", async () => {
+    const layer = liveLayer({
+      id: "line",
+      name: "Line",
+      type: "LINE",
+      absoluteBoundingBox: { ...box, height: 0 },
+      strokes: [solid],
+      strokeWeight: 6,
+    });
+    const preview = await generateHTMLPreview(
+      await nodesToJSON(asSelection(layer), settings),
+      settings,
+    );
+    expect(preview.size).toEqual({ width: 120, height: 0 });
+    expect(preview.viewport).toEqual({ width: 120, height: 6 });
+    expect(preview.content).toContain("top: 3px; width: 120px; height: 0px");
+  });
+
+  it("includes a remote grandchild's painted stroke even when the host omits render bounds", async () => {
+    const doc = {
+      id: "outer",
+      name: "Outer",
+      type: "FRAME",
+      absoluteBoundingBox: box,
+      children: [
+        {
+          id: "middle",
+          name: "Middle",
+          type: "FRAME",
+          absoluteBoundingBox: box,
+          children: [
+            {
+              id: "badge",
+              name: "Badge",
+              type: "RECTANGLE",
+              absoluteBoundingBox: {
+                x: box.x + 110,
+                y: box.y,
+                width: 20,
+                height: 10,
+              },
+              strokes: [solid],
+              strokeWeight: 4,
+              strokeAlign: "OUTSIDE",
+            },
+          ],
+        },
+      ],
+    };
+    const middle = doc.children[0];
+    const [badge] = middle.children;
+    const live = {
+      ...liveLayer(doc),
+      children: [{ ...liveLayer(middle), children: [liveLayer(badge)] }],
+    };
+    const preview = await generateHTMLPreview(
+      await nodesToJSON(asSelection(live), settings),
+      settings,
+    );
+    expect(preview.viewport).toEqual({ width: 134, height: 44 });
+    const clippedMiddle = { ...middle, clipsContent: true };
+    const clipped = {
+      ...liveLayer({ ...doc, children: [clippedMiddle] }),
+      children: [{ ...liveLayer(clippedMiddle), children: [liveLayer(badge)] }],
+    };
+    const clippedPreview = await generateHTMLPreview(
+      await nodesToJSON(asSelection(clipped), settings),
+      settings,
+    );
+    expect(clippedPreview.viewport).toEqual({ width: 120, height: 40 });
+  });
+
+  it("builds valid blend modes aligned with the CSS background layers that are emitted", async () => {
+    const layer = liveLayer({
+      id: "paint",
+      name: "Paint",
+      type: "RECTANGLE",
+      absoluteBoundingBox: box,
+      fills: [
+        solid,
+        { type: "VIDEO", videoRef: "unavailable", blendMode: "SCREEN" },
+        { ...solid, opacity: 0.5 },
+        { ...solid, opacity: 0.5, blendMode: "HARD_LIGHT" },
+      ],
+    });
+    const html = await convertToCode(
+      await nodesToJSON(asSelection(layer), settings),
+      settings,
+    );
+    expect(html.split("linear-gradient(")).toHaveLength(3);
+    expect(html).toContain("background-blend-mode: hard-light, normal");
+    expect(html).not.toContain("hard_light");
+    expect(html).not.toContain("screen");
+  });
+
+  it("uses an adjustable background box for an absolute stretched image", async () => {
+    const picture = {
+      id: "photo",
+      name: "Cover",
+      type: "RECTANGLE",
+      absoluteBoundingBox: {
+        x: box.x + 10,
+        y: box.y + 3,
+        width: 80,
+        height: 20,
+      },
+      constraints: { horizontal: "STRETCH", vertical: "STRETCH" },
+      fills: [{ type: "IMAGE", imageRef: "cover", scaleMode: "FILL" }],
+    };
+    const frame = {
+      id: "outer",
+      name: "Outer",
+      type: "FRAME",
+      absoluteBoundingBox: box,
+      children: [picture],
+    };
+    const nodes = await nodesToJSON(
+      asSelection({ ...liveLayer(frame), children: [liveLayer(picture)] }),
+      settings,
+    );
+    const html = await convertToCode(nodes, settings);
+    expect(html).toContain("width: auto; height: auto");
+    expect(html).toContain("right: 30px; bottom: 17px");
+    expect(html).toContain("background-size: 100% 100%");
+    expect(html).not.toContain("<img");
+    const tailwind = await convertToCode(nodes, {
+      ...settings,
+      framework: "Tailwind",
+    });
+    expect(tailwind).toContain("bg-[length:100%_100%]");
+    expect(tailwind).not.toContain("<img");
+
+    const covered = await nodesToJSON(
+      asSelection(
+        liveLayer({
+          ...picture,
+          fills: [...picture.fills, solid],
+        }),
+      ),
+      settings,
+    );
+    expect(await convertToCode(covered, settings)).not.toContain(
+      "placehold.co",
+    );
+  });
+
   it("preserves punctuation, interpolation markers and markup as literal design text", async () => {
     vi.stubGlobal("figma", { mixed: Symbol() });
     const text = 'Don\'t press "Save" <b>yet</b> $price \\path\nNext';
@@ -354,7 +1378,7 @@ describe("selection to generated code", () => {
     for (const [framework, opacity] of [
       ["Flutter", "opacity: 0.50"],
       ["SwiftUI", ".opacity(0.50)"],
-      ["Compose", "alpha(0.50f)"],
+      ["Compose", "graphicsLayer(alpha = 0.50f"],
     ] as const) {
       expect(await convertToCode(nodes, { ...settings, framework })).toContain(
         opacity,
@@ -383,7 +1407,108 @@ describe("selection to generated code", () => {
     expect(two.textStyles).not.toContain("Alpha");
   });
 
-  it("exports a frame background from the live layer without baking in its children", async () => {
+  function rasterHost(exportAsync: () => Promise<Uint8Array>) {
+    const image = {
+      x: 0,
+      y: 0,
+      removed: false,
+      resizeWithoutConstraints:
+        vi.fn<(width: number, height: number) => void>(),
+      setFillsAsync: vi.fn<(fills: readonly Paint[]) => Promise<void>>(
+        async () => {},
+      ),
+      remove: vi.fn<() => void>(() => {
+        image.removed = true;
+      }),
+      exportAsync,
+    };
+    return {
+      image,
+      figma: {
+        mixed: Symbol(),
+        viewport: { bounds: box },
+        createRectangle: () => image,
+      },
+    };
+  }
+
+  it("uses bounded image thumbnails in the design reference without changing copied placeholders", async () => {
+    const photo = liveLayer({
+      id: "photo",
+      name: "Photo",
+      type: "RECTANGLE",
+      absoluteBoundingBox: { ...box, width: 1280, height: 960 },
+      fills: [{ type: "IMAGE", imageHash: "photo", scaleMode: "FILL" }],
+    });
+    const exportAsync = vi.fn<() => Promise<Uint8Array>>(async () =>
+      Uint8Array.of(1, 2, 3),
+    );
+    const host = rasterHost(exportAsync);
+    vi.stubGlobal("figma", {
+      ...host.figma,
+      getNodeByIdAsync: async () => photo,
+      base64Encode: (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)),
+    });
+    const nodes = await nodesToJSON(asSelection(photo), settings);
+    const preview = await generateHTMLPreview(
+      nodes,
+      { ...settings, framework: "SwiftUI", embedImages: false },
+      undefined,
+      createPreviewImageLoader(() => true),
+    );
+    expect(preview.content).toContain("data:image/png;base64,AQID");
+    expect(preview.size).toEqual({ width: 1280, height: 960 });
+    expect(exportAsync).toHaveBeenCalledWith(
+      expect.objectContaining({
+        constraint: { type: "SCALE", value: 0.5 },
+      }),
+    );
+    expect(host.image.remove).toHaveBeenCalledOnce();
+    expect(
+      await convertToCode(nodes, {
+        ...settings,
+        framework: "HTML",
+        embedImages: false,
+      }),
+    ).toContain("https://placehold.co/1280x960");
+  });
+
+  it("wraps a photo and a vector in a single JSX fragment", async () => {
+    const photo = liveLayer({
+      id: "photo",
+      name: "Photo",
+      type: "RECTANGLE",
+      absoluteBoundingBox: box,
+      fills: [{ type: "IMAGE", imageRef: "photo", scaleMode: "FILL" }],
+    });
+    const vector = liveLayer({
+      id: "vector",
+      name: "Vector",
+      type: "VECTOR",
+      absoluteBoundingBox: box,
+      fills: [solid],
+      vectorPaths: [
+        { windingRule: "NONZERO", data: "M 0 0 L 120 0 L 60 40 Z" },
+      ],
+    });
+    const nodes = await nodesToJSON(
+      [...asSelection(photo), ...asSelection(vector)],
+      settings,
+    );
+    for (const framework of ["HTML", "Tailwind"] as const) {
+      const jsx = await convertToCode(nodes, {
+        ...settings,
+        framework,
+        embedVectors: false,
+        embedImages: false,
+        htmlGenerationMode: "jsx",
+        tailwindGenerationMode: "jsx",
+      });
+      expect(jsx).toMatch(/^<>\n[\s\S]*<img[\s\S]*<svg[\s\S]*\n<\/>$/);
+    }
+  });
+
+  it("rasterizes only the fill on a scratch layer without changing the frame's children", async () => {
     const leaf = {
       id: "2:2",
       name: "Foreground",
@@ -391,63 +1516,82 @@ describe("selection to generated code", () => {
       visible: true,
       absoluteBoundingBox: box,
     };
+    const paint = {
+      type: "IMAGE",
+      imageHash: "photo",
+      scaleMode: "CROP",
+      imageTransform: [
+        [0.8, 0, 0.1],
+        [0, 0.8, 0.1],
+      ],
+    };
     const doc = {
       id: "2:1",
       name: "Photo",
       type: "FRAME",
       absoluteBoundingBox: box,
       children: [leaf],
-      fills: [{ type: "IMAGE", imageRef: "photo", scaleMode: "FILL" }],
+      fills: [paint],
     };
     const child = liveLayer(leaf);
     const frame = { ...liveLayer(doc), children: [child] };
     const exportAsync = vi.fn<() => Promise<Uint8Array>>(async () => {
-      expect(child.visible).toBe(false);
+      expect(child.visible).toBe(true);
       return Uint8Array.of(1, 2, 3);
     });
+    const host = rasterHost(exportAsync);
     vi.stubGlobal("figma", {
-      mixed: Symbol(),
-      ui: { postMessage: vi.fn<() => void>() },
-      getNodeByIdAsync: async () => ({ ...frame, exportAsync }),
+      ...host.figma,
+      getNodeByIdAsync: async () => frame,
       base64Encode: (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)),
     });
     const nodes = await nodesToJSON(asSelection(frame), settings);
     const html = await convertToCode(nodes, { ...settings, embedImages: true });
     expect(html).toContain("data:image/png;base64,AQID");
+    expect(html).toContain("background-size: 100% 100%");
+    expect(host.image.setFillsAsync).toHaveBeenCalledWith([paint]);
+    expect(host.image.resizeWithoutConstraints).toHaveBeenCalledWith(120, 40);
     expect(exportAsync).toHaveBeenCalledOnce();
+    expect(host.image.remove).toHaveBeenCalledOnce();
     expect(child.visible).toBe(true);
   });
 
-  it("restores layers synchronously when Figma closes an unfinished export", async () => {
-    const children = [{ visible: true }, { visible: false }];
-    let finish!: (bytes: Uint8Array) => void;
-    const pending = new Promise<Uint8Array>((resolve) => {
-      finish = resolve;
+  it("removes scratch image layers synchronously when an unfinished export is closed", async () => {
+    const { promise, resolve } = Promise.withResolvers<Uint8Array>();
+    const host = rasterHost(() => promise);
+    const node = liveLayer({
+      id: "frame",
+      name: "Photo",
+      type: "FRAME",
+      absoluteBoundingBox: box,
+      fills: [{ type: "IMAGE" }],
     });
-    const node = { children, exportAsync: () => pending };
-    const exporting = exportNodeAsPNG(node as unknown as FrameNode, true);
-    expect(children.map((child) => child.visible)).toEqual([false, false]);
-    restoreExportVisibility();
-    expect(children.map((child) => child.visible)).toEqual([true, false]);
-    children[0].visible = false;
-    finish(new Uint8Array());
+    vi.stubGlobal("figma", host.figma);
+    const exporting = exportImageFillAsPNG(asSelection(node)[0]);
+    expect(host.image.removed).toBe(false);
+    removeScratchImages();
+    expect(host.image.removed).toBe(true);
+    resolve(new Uint8Array());
     await exporting;
-    expect(children[0].visible).toBe(false);
+    expect(host.image.remove).toHaveBeenCalledOnce();
   });
 
-  it("restores visibility after a rejected image export and preserves hidden layers", async () => {
-    const children = [{ visible: true }, { visible: false }];
-    const frame = {
-      children,
-      exportAsync: async () => {
-        expect(children.map((child) => child.visible)).toEqual([false, false]);
-        throw new Error("export failed");
-      },
-    };
-    await expect(
-      exportNodeAsPNG(frame as unknown as FrameNode, true),
-    ).rejects.toThrow("export failed");
-    expect(children.map((child) => child.visible)).toEqual([true, false]);
+  it("removes the scratch image layer after a rejected PNG export", async () => {
+    const host = rasterHost(async () => {
+      throw new Error("export failed");
+    });
+    const node = liveLayer({
+      id: "frame",
+      name: "Photo",
+      type: "FRAME",
+      absoluteBoundingBox: box,
+      fills: [{ type: "IMAGE" }],
+    });
+    vi.stubGlobal("figma", host.figma);
+    await expect(exportImageFillAsPNG(asSelection(node)[0])).rejects.toThrow(
+      "export failed",
+    );
+    expect(host.image.remove).toHaveBeenCalledOnce();
   });
 });
 
@@ -576,8 +1720,8 @@ it("preserves grid tracks, cell spans, gaps and placement in web and native outp
   expect(kotlin).toContain("minmax(0.dp, 2.fr)");
   expect(kotlin).toContain("row(GridTrackSize.Auto)");
   expect(kotlin).toContain("gap(row = 6.dp, column = 10.dp)");
-  expect(kotlin).toContain(
-    "gridItem(row = 2, column = 1, columnSpan = 2, alignment = Alignment.BottomCenter).fillMaxWidth().width(0.dp)",
+  expect(kotlin).toMatch(
+    /gridItem\(row = 2, column = 1, columnSpan = 2, alignment = Alignment.BottomCenter\)\s*\.fillMaxWidth\(\)\s*\.width\(0\.dp\)/,
   );
   expect(kotlin).not.toContain("absoluteOffset");
   const native = { ...settings, framework: "Flutter" as const };
@@ -713,7 +1857,9 @@ it("keeps floating layers out of native auto layout and flex parent data outside
     ...settings,
     framework: "Compose",
   });
-  expect(compose).toMatch(/Row\([\s\S]*?\.padding\(/);
+  expect(compose).toMatch(
+    /Row\([\s\S]*?\.absolutePadding\(left = 4\.dp, top = 3\.dp\)/,
+  );
   expect(compose).toContain("Modifier.weight(1f)");
   expect(compose).toContain("LayerSlot(");
   expect(compose).toContain("atFrameOffset(30.dp, 4.dp)");
@@ -870,7 +2016,7 @@ it.each([
   ["TRUNCATE", undefined, null, true],
   ["TRUNCATE", "DISABLED", 3, false],
 ] as const)(
-  "exports trailing ellipsis from %s/%s without inventing a line limit",
+  "uses the fixed text box height when %s/%s requests ellipsis",
   async (textAutoResize, textTruncation, maxLines, ellipsis) => {
     const label = caption("A long caption");
     const { document } = await label.exportAsync();
@@ -891,13 +2037,13 @@ it.each([
       framework: "Flutter",
     });
     expect(dart.includes("overflow: TextOverflow.ellipsis")).toBe(ellipsis);
-    expect(dart).not.toContain("maxLines:");
+    expect(dart.includes("maxLines: 2")).toBe(ellipsis);
     const swift = await convertToCode(nodes, {
       ...settings,
       framework: "SwiftUI",
     });
     expect(swift.includes(".truncationMode(.tail)")).toBe(ellipsis);
-    expect(swift).not.toContain(".lineLimit(");
+    expect(swift.includes(".lineLimit(2)")).toBe(ellipsis);
   },
 );
 
@@ -1005,12 +2151,17 @@ it("passes Compose size limits to hugging frames and capped weighted children", 
     ...settings,
     framework: "Compose",
   });
-  expect(code).toContain(
-    "Modifier.heightIn(min = 50.dp, max = 64.dp).width(120.dp)",
+  expect(code).toMatch(
+    /Modifier\s*\.heightIn\(min = 50\.dp, max = 64\.dp\)\s*\.width\(120\.dp\)/,
   );
-  expect(code).toContain("Modifier.weight(1f, fill = false)");
-  expect(code).toContain("widthIn(min = 20.dp, max = 48.dp).fillMaxWidth()");
-  expect(code).toContain("Modifier.weight(1f)");
+  expect(code).toMatch(
+    /widthIn\(min = 20\.dp, max = 48\.dp\)\s*\.fillMaxWidth\(\)/,
+  );
+  expect(code).toContain(
+    "listOf(20f, 0f), listOf(48f, Float.POSITIVE_INFINITY)",
+  );
+  expect(code).toContain("Modifier.width(fillSizes[0].dp)");
+  expect(code).toContain("Modifier.width(fillSizes[1].dp)");
 });
 
 it("keeps bottom-aligned mixed text inline and clamps the paragraph once", async () => {
@@ -1522,10 +2673,24 @@ it("preserves a zero-height frame as the origin of its overhanging children", as
     ...settings,
     framework: "Compose",
   });
-  expect(compose).toContain("Modifier.width(120.dp).height(0.dp)");
+  expect(compose).toContain(
+    "modifier = Modifier\n        .width(120.dp)\n        .height(0.dp)",
+  );
   expect(compose).toContain("absoluteOffset(x = 7.dp, y = -5.dp)");
   expect(compose).toContain(
-    "Spacer(modifier = Modifier.width(0.dp).height(12.dp))",
+    [
+      "    Box(",
+      "        modifier = Modifier",
+      "            .wrapContentSize(AbsoluteAlignment.TopLeft, unbounded = true)",
+      "            .absoluteOffset(x = 0.dp, y = 0.dp)",
+      "    ) {",
+      "        Spacer(",
+      "            modifier = Modifier",
+      "                .width(0.dp)",
+      "                .height(12.dp)",
+      "        )",
+      "    }",
+    ].join("\n"),
   );
 });
 
@@ -1544,11 +2709,15 @@ it("centers one painted stroke on a zero-height line", async () => {
     settings,
   );
   const html = await convertToCode(nodes, settings);
-  expect(html).toContain("border-top: 4px dashed black");
+  expect(html).toContain(
+    'stroke="black" stroke-width="4" stroke-dasharray="3 2"',
+  );
   expect(html).toContain("translateY(-50%)");
   expect(html).not.toContain("outline:");
   const tw = await convertToCode(nodes, { ...settings, framework: "Tailwind" });
-  expect(tw).toContain("border-t-[4px] border-current border-dashed");
+  expect(tw).toContain(
+    'stroke="currentColor" strokeWidth="4" strokeDasharray="3 2"',
+  );
   const swift = await convertToCode(nodes, {
     ...settings,
     framework: "SwiftUI",
@@ -1564,7 +2733,9 @@ it("centers one painted stroke on a zero-height line", async () => {
     ...settings,
     framework: "Compose",
   });
-  expect(compose).toContain("Modifier.width(120.dp).height(0.dp).drawBehind");
+  expect(compose).toMatch(
+    /Modifier\s*\.width\(120\.dp\)\s*\.height\(0\.dp\)\s*\.drawBehind/,
+  );
   expect(compose.match(/drawLine\(/g)).toHaveLength(1);
   expect(compose).toContain("strokeWidth = 4.dp.toPx()");
   expect(compose).toContain(
@@ -1575,8 +2746,10 @@ it("centers one painted stroke on a zero-height line", async () => {
     framework: "Flutter",
   });
   expect(dart).toMatch(/width: 120,\s+height: 0,/);
-  expect(dart).toMatch(/top: -2,\s+height: 4,\s+child: ColoredBox/);
-  expect(dart.match(/ColoredBox\(/g)).toHaveLength(1);
+  expect(dart).toMatch(/top: -2,\s+height: 4,\s+child: CustomPaint/);
+  expect(dart).toContain(
+    "FigmaLinePainter(Colors.black, const [3, 2], StrokeCap.butt)",
+  );
   expect(dart).not.toContain("Border.all(");
 });
 
@@ -1604,6 +2777,139 @@ it("keeps Compose line opacity on its stroke and normalizes odd dash lists", asy
     "floatArrayOf(3.dp.toPx(), 2.dp.toPx(), 1.dp.toPx(), 3.dp.toPx(), 2.dp.toPx(), 1.dp.toPx())",
   );
 });
+
+it("keeps the Flutter paint bounds large enough for round line ends and dots", async () => {
+  const line = liveLayer({
+    id: "dotted",
+    type: "LINE",
+    name: "Dotted",
+    absoluteBoundingBox: { ...box, height: 0 },
+    strokeWeight: 4,
+    strokeCap: "ROUND",
+    dashPattern: [0, 8],
+    strokes: [solid],
+  });
+  const options = { ...settings, framework: "Flutter" } as const;
+  const { code, diagnostics } = await renderSelection(
+    await nodesToJSON(asSelection(line), options),
+    options,
+  );
+  expect(code).toMatch(/left: -2,\s+right: -2,\s+top: -2,\s+height: 4,/);
+  expect(code).toContain(
+    "FigmaLinePainter(Colors.black, const [0, 8], StrokeCap.round)",
+  );
+  expect(diagnostics).toEqual([]);
+});
+
+it("keeps web line caps and zero-length dashes in HTML and React exports", async () => {
+  const line = liveLayer({
+    id: "dotted-web",
+    type: "LINE",
+    name: "Dotted",
+    absoluteBoundingBox: { ...box, height: 0 },
+    strokeWeight: 4,
+    strokeCap: "ROUND",
+    dashPattern: [0, 8],
+    strokes: [solid],
+  });
+  const nodes = await nodesToJSON(asSelection(line), settings);
+  const html = await renderSelection(nodes, settings);
+  const tailwind = await renderSelection(nodes, {
+    ...settings,
+    framework: "Tailwind",
+    tailwindGenerationMode: "jsx",
+  });
+  expect(html.code).toContain('stroke-linecap="round" stroke-dasharray="0 8"');
+  expect(tailwind.code).toContain(
+    'strokeLinecap="round" strokeDasharray="0 8"',
+  );
+  expect(html.diagnostics).toEqual([]);
+  expect(tailwind.diagnostics).toEqual([]);
+  expect((await generateHTMLPreview(nodes, settings)).viewport).toEqual({
+    width: 124,
+    height: 4,
+  });
+});
+
+it("keeps centered and end-pinned fixed children relative to their Compose parent", async () => {
+  const child = {
+    id: "badge",
+    name: "Badge",
+    type: "RECTANGLE",
+    fills: [solid],
+    absoluteBoundingBox: {
+      x: box.x + 40,
+      y: box.y + 10,
+      width: 30,
+      height: 12,
+    },
+    constraints: { horizontal: "CENTER", vertical: "MAX" },
+  };
+  const frame = liveLayer({
+    id: "panel",
+    name: "Panel",
+    type: "FRAME",
+    layoutMode: "NONE",
+    absoluteBoundingBox: box,
+    children: [child],
+  });
+  const options = { ...settings, framework: "Compose" } as const;
+  const nodes = await nodesToJSON(
+    asSelection({ ...frame, children: [liveLayer(child)] }),
+    options,
+  );
+  const { code, diagnostics } = await renderSelection(nodes, options);
+  expect(code).toMatch(/Modifier\s*\.align\(Alignment.BottomCenter\)/);
+  expect(code).toContain("absoluteOffset(x = -5.dp, y = -18.dp)");
+  expect(diagnostics).toEqual([]);
+});
+
+it.each([
+  ["INSIDE", 4, 6, 0, 0],
+  ["CENTER", 2, 3, 2, 3],
+  ["OUTSIDE", 0, 0, 4, 6],
+] as const)(
+  "preserves uneven square borders with %s alignment in Compose and SwiftUI",
+  async (strokeAlign, topInset, rightInset, topOutset, rightOutset) => {
+    const layer = liveLayer({
+      id: "square",
+      name: "Square corner panel",
+      type: "RECTANGLE",
+      absoluteBoundingBox: box,
+      strokes: [solid],
+      strokeWeight: 4,
+      strokeAlign,
+      individualStrokeWeights: { top: 4, bottom: 2, left: 0, right: 6 },
+    });
+    const nodes = await nodesToJSON(asSelection(layer), settings);
+    const compose = await renderSelection(nodes, {
+      ...settings,
+      framework: "Compose",
+    });
+    const swift = await renderSelection(nodes, {
+      ...settings,
+      framework: "SwiftUI",
+    });
+    expect(compose.code).toContain("PathFillType.EvenOdd");
+    expect(compose.code).toContain(`innerTop = ${topInset}.dp.toPx()`);
+    expect(compose.code).toContain(
+      `innerRight = size.width - ${rightInset}.dp.toPx()`,
+    );
+    expect(compose.code).toContain(
+      `Rect(0.dp.toPx(), ${-topOutset}.dp.toPx(), size.width + ${rightOutset}.dp.toPx()`,
+    );
+    expect(swift.code).toContain("FillStyle(eoFill: true)");
+    expect(swift.code).toContain(
+      `CGRect(x: 0, y: ${-topOutset}, width: width + ${rightOutset}`,
+    );
+    expect(swift.code).toContain(`innerWidth = width - ${rightInset}`);
+    expect(swift.code).toContain(
+      `CGRect(x: 0, y: ${topInset}, width: innerWidth`,
+    );
+    expect(compose.diagnostics).toEqual([]);
+    expect(swift.diagnostics).toEqual([]);
+  },
+);
 
 describe("export precision", () => {
   const rectangle = (properties: Record<string, unknown> = {}) =>
@@ -1731,6 +3037,54 @@ describe("export precision", () => {
     spread: 1,
     color: { r: 0, g: 0, b: 0, a: 1 },
   };
+  it("keeps default-visible text and backdrop blur aligned with shape blur", async () => {
+    const effects = [
+      { type: "LAYER_BLUR", radius: 16 },
+      { type: "BACKGROUND_BLUR", radius: 16 },
+    ];
+    const text = caption("Blur");
+    const { document } = await text.exportAsync();
+    for (const layer of [
+      rectangle({ effects }),
+      {
+        ...text,
+        exportAsync: async () => ({ document: { ...document, effects } }),
+      },
+    ]) {
+      const nodes = await nodesToJSON(asSelection(layer), settings);
+      const html = await convertToCode(nodes, settings);
+      expect(html).toContain("filter: blur(8px)");
+      expect(html).toContain("backdrop-filter: blur(8px)");
+      const tw = await convertToCode(nodes, { ...exact, useTailwind4: false });
+      expect(tw).toMatch(/\sblur(?:\s|")/);
+      expect(tw).toMatch(/\sbackdrop-blur(?:\s|")/);
+    }
+  });
+
+  it("keeps asymmetric Auto Layout padding when the REST export omits the zero left edge", async () => {
+    const child = rectangle();
+    const frame = liveLayer({
+      id: "panel",
+      type: "FRAME",
+      name: "Panel",
+      absoluteBoundingBox: box,
+      layoutMode: "VERTICAL",
+      paddingRight: 12,
+      paddingTop: 8,
+      children: [(await child.exportAsync()).document],
+    });
+    const nodes = await nodesToJSON(
+      asSelection({ ...frame, children: [child] }),
+      settings,
+    );
+    const html = await convertToCode(nodes, settings);
+    expect(html).toContain("padding-right: 12px");
+    expect(html).toContain("padding-top: 8px");
+    const tw = await convertToCode(nodes, exact);
+    expect(tw).toContain("pr-3");
+    expect(tw).toContain("pt-2");
+  });
+
   it("exports blur without painting an extra shadow", async () => {
     const nodes = await nodesToJSON(
       asSelection(
@@ -1852,9 +3206,14 @@ describe("fill sizing inside auto layout", () => {
         ...settings,
         framework: "Compose",
       });
-      expect(code.trimStart()).toMatch(horizontal ? /^Row\(/ : /^Column\(/);
-      expect(code).toContain("Arrangement.SpaceBetween");
-      expect(code.match(/Modifier\.weight\(1f\)/g)).toHaveLength(2);
+      expect(code).toMatch(horizontal ? /\bRow\(/ : /\bColumn\(/);
+      expect(code).toContain(
+        horizontal
+          ? "Arrangement.Absolute.SpaceBetween"
+          : "Arrangement.SpaceBetween",
+      );
+      expect(code).toContain("listOf(0f, 24f)");
+      expect(code.match(/fillSizes\[\d+\]/g)).toHaveLength(2);
       expect(code).toContain("Modifier.alpha(0.50f)");
     },
   );
@@ -1910,6 +3269,71 @@ it.each([
   },
 );
 
+it("keeps paragraph-specific wrap and line heights and leaves mixed-font truncation to native layout", async () => {
+  const text = "Small first paragraph\nBigger second paragraph";
+  const source = caption(text);
+  const { document } = await source.exportAsync();
+  const firstEnd = text.indexOf("\n") + 1;
+  const layer = {
+    ...source,
+    exportAsync: async () => ({
+      document: {
+        ...document,
+        style: { ...document.style, textAutoResize: "NONE" },
+      },
+    }),
+    getStyledTextSegments: () => [
+      {
+        ...style,
+        characters: text.slice(0, firstEnd),
+        start: 0,
+        end: firstEnd,
+        fontSize: 10,
+        lineHeight: { unit: "PIXELS", value: 12 },
+        textWrapStyle: "BALANCE",
+      },
+      {
+        ...style,
+        characters: text.slice(firstEnd),
+        start: firstEnd,
+        end: text.length,
+        fontSize: 22,
+        lineHeight: { unit: "PIXELS", value: 28 },
+        textWrapStyle: "PRETTY",
+      },
+    ],
+  };
+  const nodes = await nodesToJSON(asSelection(layer), settings);
+  const compose = await convertToCode(nodes, {
+    ...settings,
+    framework: "Compose",
+  });
+  expect(compose).toContain("LineBreak.Strategy.Balanced");
+  expect(compose).toContain("LineHeightStyle.Alignment.Center");
+  expect(compose).toContain("lineHeight = 12.sp");
+  expect(compose).toContain("lineHeight = 28.sp");
+  const swift = await convertToCode(nodes, {
+    ...settings,
+    framework: "SwiftUI",
+  });
+  expect(swift).toContain("FigmaLineHeight(points: 12");
+  expect(swift).toContain("FigmaLineHeight(points: 28");
+  const flutter = await convertToCode(nodes, {
+    ...settings,
+    framework: "Flutter",
+  });
+  expect(flutter).toContain("TextLeadingDistribution.even");
+  const node = nodes[0];
+  if (node.type !== "TEXT") throw new Error("Expected a text layer");
+  const clipped = [{ ...node, textTruncation: "ENDING" as const, maxLines: 3 }];
+  expect(
+    await convertToCode(clipped, { ...settings, framework: "Compose" }),
+  ).toContain("maxLines = 3");
+  expect(
+    await convertToCode(clipped, { ...settings, framework: "SwiftUI" }),
+  ).toContain(".lineLimit(3)");
+});
+
 it.each([true, false])(
   "wraps long words inside a width-constrained Tailwind label (v4=%s)",
   async (useTailwind4) => {
@@ -1943,16 +3367,16 @@ it.each([
     0,
     "AUTO",
     "FlowColumn",
-    "horizontalArrangement = Arrangement.End",
-    "Alignment.End",
+    "horizontalArrangement = Arrangement.Absolute.Right",
+    "AbsoluteAlignment.Right",
   ],
   [
     "VERTICAL",
     13,
     "SPACE_BETWEEN",
     "FlowColumn",
-    "horizontalArrangement = Arrangement.SpaceBetween",
-    "Alignment.End",
+    "horizontalArrangement = Arrangement.Absolute.SpaceBetween",
+    "AbsoluteAlignment.Right",
   ],
 ])(
   "wraps %s Compose items with run gap %s and %s alignment",
@@ -1995,7 +3419,11 @@ it.each([
     });
     expect(compose).toContain(container + "(");
     expect(compose).toContain(runArrangement);
-    expect(compose).toContain("Arrangement.spacedBy(7.dp, Alignment.Center");
+    expect(compose).toContain(
+      layoutMode === "HORIZONTAL"
+        ? "Arrangement.Absolute.spacedBy(7.dp, Alignment.CenterHorizontally)"
+        : "Arrangement.spacedBy(7.dp, Alignment.CenterVertically)",
+    );
     expect(compose.split(`align(${itemAlignment})`)).toHaveLength(3);
   },
 );
@@ -2688,7 +4116,7 @@ describe("Compose frame and shape rendering", () => {
     expect(code).toMatch(
       /Surface\([\s\S]*?\) \{\s*Box\(contentAlignment = AbsoluteAlignment.TopLeft\) \{\s*Overflow\(\)/,
     );
-    expect(code).toContain("width(120.dp).height(40.dp)");
+    expect(code).toMatch(/width\(120\.dp\)\s*\.height\(40\.dp\)/);
   });
 });
 

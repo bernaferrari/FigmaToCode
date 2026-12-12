@@ -57,7 +57,7 @@ const faqs = [
   {
     question: "Which frameworks are supported?",
     answer:
-      "Web output includes HTML, React JSX, Svelte, styled-components and Tailwind. Native output includes Flutter and SwiftUI, plus Jetpack Compose in Dev Mode. Tailwind can generate HTML, JSX or Twig-shaped output.",
+      "Web output includes HTML, React JSX, Svelte, styled-components and Tailwind. Native output includes Flutter, SwiftUI, and Jetpack Compose. Tailwind can generate HTML, JSX or Twig-shaped output.",
   },
 ];
 
@@ -143,7 +143,7 @@ export default function Web() {
                 <CheckIcon /> No account
               </li>
               <li>
-                <CheckIcon /> No generation limits
+                <CheckIcon /> No generation credits
               </li>
               <li>
                 <CheckIcon /> No network access

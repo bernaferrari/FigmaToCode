@@ -24,7 +24,9 @@ import {
 } from "types";
 import { toExportPaint } from "../../altNodes/pluginPaint";
 import type { Paint as ExportPaint } from "../../api_types";
-import { processColorVariables } from "../../altNodes/jsonNodeConversion";
+import type { NormalizedNode } from "../../normalizedNode";
+import { processColorVariables } from "../../altNodes/pluginColorVariables";
+import { composePaint } from "../../compose/builderImpl/composeColor";
 
 export const retrieveGenericSolidUIColors = async (
   settings: PluginSettings,
@@ -32,29 +34,56 @@ export const retrieveGenericSolidUIColors = async (
   const selectionColors = figma.getSelectionColors();
   if (!selectionColors || selectionColors.paints.length === 0) return [];
 
-  const colors: Array<SolidColorConversion> = [];
-
-  // Process all paints in parallel to handle variables
-  await Promise.all(
+  const paints = await Promise.all(
     selectionColors.paints.map(async (d) => {
       const paint = toExportPaint(d);
       if (!paint) return;
       if (settings.useColorVariables) await processColorVariables(paint);
 
-      const fill = convertSolidColor(paint, settings);
-      if (fill) {
-        const exists = colors.find(
-          (col) => col.exportValue === fill.exportValue,
-        );
-        if (!exists) {
-          colors.push(fill);
-        }
-      }
+      return paint;
     }),
   );
 
-  return colors.sort((a, b) => a.hex.localeCompare(b.hex));
+  return solidPalette(paints, settings);
 };
+
+function solidPalette(
+  paints: Iterable<ExportPaint | undefined>,
+  settings: PluginSettings,
+) {
+  const colors = new Map<string, SolidColorConversion>();
+  for (const paint of paints) {
+    if (paint?.type !== "SOLID" || paint.visible === false) continue;
+    const color = convertSolidColor(paint, settings);
+    if (color) {
+      const key = JSON.stringify([
+        color.hex,
+        paint.opacity ?? 1,
+        color.exportValue,
+      ]);
+      if (!colors.has(key)) colors.set(key, color);
+    }
+  }
+  return [...colors.values()].sort((a, b) => a.hex.localeCompare(b.hex));
+}
+
+export function collectLayerSolidColors(
+  nodes: readonly NormalizedNode[],
+  settings: PluginSettings,
+) {
+  const paints: ExportPaint[] = [];
+  function visit(node: NormalizedNode) {
+    if (node.visible === false) return;
+    paints.push(...node.fills, ...node.strokes);
+    if (node.type === "TEXT") {
+      for (const run of node.styledTextSegments ?? [])
+        paints.push(...run.fills);
+    }
+    if ("children" in node) node.children.forEach(visit);
+  }
+  nodes.forEach(visit);
+  return solidPalette(paints, settings);
+}
 
 export const convertSolidColor = (
   fill: ExportPaint,
@@ -68,6 +97,7 @@ export const convertSolidColor = (
   const opacity = fill.opacity ?? 1.0;
   const output = {
     hex: rgbTo6hex(fill.color).toUpperCase(),
+    opacity,
     colorName: "",
     exportValue: "",
     contrastBlack: calculateContrastRatio(fill.color, black),
@@ -77,7 +107,7 @@ export const convertSolidColor = (
   if (settings.framework === "Flutter") {
     output.exportValue = flutterColor(fill.color, opacity);
   } else if (settings.framework === "HTML") {
-    output.exportValue = htmlColorFromFill(fill as any);
+    output.exportValue = htmlColorFromFill(fill);
   } else if (settings.framework === "Tailwind") {
     // Pass true to use CSS variable syntax for variables
     const color = tailwindColor(settings, fill, true);
@@ -85,6 +115,8 @@ export const convertSolidColor = (
     output.exportValue = prefixUtilities(color.exportValue, settings);
   } else if (settings.framework === "SwiftUI") {
     output.exportValue = swiftuiColor(fill.color, opacity);
+  } else if (settings.framework === "Compose") {
+    output.exportValue = composePaint(fill) ?? "";
   }
 
   return output;
@@ -94,14 +126,12 @@ export const retrieveGenericLinearGradients = async (
   settings: PluginSettings,
 ): Promise<Array<LinearGradientConversion>> => {
   const selectionColors = figma.getSelectionColors();
-  const colorStr: Array<LinearGradientConversion> = [];
 
   if (!selectionColors || selectionColors.paints.length === 0) return [];
 
-  // Process all gradient paints
-  await Promise.all(
+  const gradients = await Promise.all(
     selectionColors.paints.map(async (paint) => {
-      if (paint.type === "GRADIENT_LINEAR") {
+      if (paint.type === "GRADIENT_LINEAR" && paint.visible !== false) {
         const fill = toExportPaint(paint);
         if (fill?.type !== "GRADIENT_LINEAR") return;
         if (settings.useColorVariables) await processColorVariables(fill);
@@ -122,14 +152,17 @@ export const retrieveGenericLinearGradients = async (
           case "SwiftUI":
             exportValue = swiftuiGradient(fill);
             break;
+          case "Compose":
+            exportValue = composePaint(fill) ?? "";
+            break;
         }
-        colorStr.push({
+        return {
           cssPreview: htmlGradientFromFills(fill),
           exportValue,
-        });
+        };
       }
     }),
   );
 
-  return colorStr;
+  return gradients.filter((entry) => entry !== undefined);
 };

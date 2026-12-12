@@ -55,7 +55,7 @@ describe("generated framework syntax", () => {
         composeGenerationMode,
       });
       expect(code).toContain(
-        "horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.Start)",
+        "horizontalArrangement = Arrangement.Absolute.spacedBy(8.dp, AbsoluteAlignment.Left)",
       );
       expect(code).toContain("verticalAlignment = Alignment.Top");
       expect(code).toContain("Modifier.alpha(0.20f)");
@@ -101,7 +101,7 @@ describe("generated framework syntax", () => {
     expect(code).toContain(
       "verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Top)",
     );
-    expect(code).toContain("horizontalAlignment = Alignment.Start");
+    expect(code).toContain("horizontalAlignment = AbsoluteAlignment.Left");
   });
 
   it("keeps section children and their opacity in each native renderer", async () => {

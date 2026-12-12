@@ -1,4 +1,5 @@
 import { webGridStyles } from "../common/webGrid";
+import { webAnchorAttribute } from "../common/textLinks";
 import type { Paint } from "../api_types";
 import type { NormalizedNode } from "../normalizedNode";
 import { formatWithJSX } from "../common/parseJSX";
@@ -9,17 +10,11 @@ import {
   htmlOpacity,
   htmlBlendMode,
 } from "./builderImpl/htmlBlend";
-import {
-  buildBackgroundValues,
-  htmlColorFromFills,
-} from "./builderImpl/htmlColor";
+import { backgroundStyles, htmlColorFromFills } from "./builderImpl/htmlColor";
 import { htmlPadding } from "./builderImpl/htmlPadding";
 import { htmlSizePartial } from "./builderImpl/htmlSize";
 import { htmlBorderRadius } from "./builderImpl/htmlBorderRadius";
-import {
-  commonIsAbsolutePosition,
-  getCommonPositionValue,
-} from "../common/commonPosition";
+import { webAbsoluteLayout } from "../common/webAbsoluteLayout";
 import {
   numberToFixedString,
   stringToClassName,
@@ -27,7 +22,7 @@ import {
 import { commonStroke, hasStrokeDashes } from "../common/commonStroke";
 import {
   formatClassAttribute,
-  formatDataAttribute,
+  formatLayerAttributes,
   formatStyleAttribute,
 } from "../common/commonFormatAttributes";
 import {
@@ -39,7 +34,7 @@ import {
 
 export class HtmlDefaultBuilder<T extends NormalizedNode = NormalizedNode> {
   styles: Array<string>;
-  data: Array<string>;
+  private readonly data = new Map<string, string | undefined>();
   node: T;
   settings: HtmlRenderContext;
   cssClassName: string | null = null;
@@ -85,7 +80,6 @@ export class HtmlDefaultBuilder<T extends NormalizedNode = NormalizedNode> {
     this.node = node;
     this.settings = settings;
     this.styles = [];
-    this.data = [];
 
     // For both Svelte and styled-components, use sequential class names
     if (
@@ -285,15 +279,13 @@ export class HtmlDefaultBuilder<T extends NormalizedNode = NormalizedNode> {
       );
     for (const [property, value] of Object.entries(webGridStyles(node)))
       this.addStyles(formatWithJSX(property, isJSX, value));
-    const isAbsolutePosition = commonIsAbsolutePosition(node);
-    if (isAbsolutePosition) {
-      const { x, y } = getCommonPositionValue(node, this.settings);
-
-      this.addStyles(
-        formatWithJSX("left", isJSX, x),
-        formatWithJSX("top", isJSX, y),
-        formatWithJSX("position", isJSX, "absolute"),
-      );
+    const absolute = webAbsoluteLayout(node, this.settings);
+    if (absolute) {
+      for (const [property, value] of Object.entries(absolute.insets)) {
+        if (value !== undefined)
+          this.addStyles(formatWithJSX(property, isJSX, value));
+      }
+      this.addStyles(formatWithJSX("position", isJSX, "absolute"));
     } else {
       if (node.type === "GROUP" || (node as any).isRelative) {
         this.addStyles(formatWithJSX("position", isJSX, "relative"));
@@ -318,44 +310,10 @@ export class HtmlDefaultBuilder<T extends NormalizedNode = NormalizedNode> {
       return this;
     }
 
-    const backgroundValues = buildBackgroundValues(paintArray as any);
-    if (backgroundValues) {
-      this.addStyles(formatWithJSX("background", this.isJSX, backgroundValues));
-
-      // Add blend mode property if multiple fills exist with different blend modes
-      {
-        const blendModes = this.buildBackgroundBlendModes(paintArray);
-        if (blendModes) {
-          this.addStyles(
-            formatWithJSX("background-blend-mode", this.isJSX, blendModes),
-          );
-        }
-      }
-    }
-
+    this.addStyles(
+      ...backgroundStyles(paintArray, this.isJSX, undefined, this.node),
+    );
     return this;
-  }
-
-  buildBackgroundBlendModes(paintArray: ReadonlyArray<Paint>): string {
-    if (
-      paintArray.length === 0 ||
-      paintArray.every(
-        (d) => d.blendMode === "NORMAL" || d.blendMode === "PASS_THROUGH",
-      )
-    ) {
-      return "";
-    }
-
-    // Reverse the array to match the background order
-    const blendModes = [...paintArray].reverse().map((paint) => {
-      if (paint.blendMode === "PASS_THROUGH") {
-        return "normal";
-      }
-
-      return paint.blendMode?.toLowerCase();
-    });
-
-    return blendModes.join(", ");
   }
 
   shadow(): this {
@@ -404,7 +362,7 @@ export class HtmlDefaultBuilder<T extends NormalizedNode = NormalizedNode> {
     const { node } = this;
     if ("effects" in node && node.effects.length > 0) {
       const blur = node.effects.find(
-        (e) => e.type === "LAYER_BLUR" && e.visible,
+        (e) => e.type === "LAYER_BLUR" && e.visible !== false,
       );
       if (blur && "radius" in blur) {
         this.addStyles(
@@ -417,7 +375,7 @@ export class HtmlDefaultBuilder<T extends NormalizedNode = NormalizedNode> {
       }
 
       const backgroundBlur = node.effects.find(
-        (e) => e.type === "BACKGROUND_BLUR" && e.visible,
+        (e) => e.type === "BACKGROUND_BLUR" && e.visible !== false,
       );
       if (backgroundBlur && "radius" in backgroundBlur) {
         this.addStyles(
@@ -432,8 +390,7 @@ export class HtmlDefaultBuilder<T extends NormalizedNode = NormalizedNode> {
   }
 
   addData(label: string, value?: string): this {
-    const attribute = formatDataAttribute(label, value);
-    this.data.push(attribute);
+    this.data.set(label, value);
     return this;
   }
 
@@ -452,24 +409,6 @@ export class HtmlDefaultBuilder<T extends NormalizedNode = NormalizedNode> {
       }
     }
 
-    if ("componentProperties" in this.node && this.node.componentProperties) {
-      Object.entries(this.node.componentProperties)
-        ?.map((prop) => {
-          if (prop[1].type === "VARIANT" || prop[1].type === "BOOLEAN") {
-            const cleanName = prop[0]
-              .split("#")[0]
-              .replace(/\s+/g, "-")
-              .toLowerCase();
-
-            return formatDataAttribute(cleanName, String(prop[1].value));
-          }
-          return "";
-        })
-        .filter(Boolean)
-        .sort()
-        .forEach((d) => this.data.push(d));
-    }
-
     let tag = element;
     let styleAttribute = "";
     if (this.cssClassName && this.styles.length) {
@@ -481,7 +420,8 @@ export class HtmlDefaultBuilder<T extends NormalizedNode = NormalizedNode> {
       styleAttribute = formatStyleAttribute(this.styles, this.isJSX);
     }
 
-    const opening = `<${tag}${this.data.join("")}${formatClassAttribute(classNames, this.isJSX)}${styleAttribute}${attributes}`;
+    const id = webAnchorAttribute(this.node.id, this.settings.linkTargets);
+    const opening = `<${tag}${id}${formatLayerAttributes(this.node, this.data)}${formatClassAttribute(classNames, this.isJSX)}${styleAttribute}${attributes}`;
     if (
       element === "img" ||
       (!content && (this.isJSX || this.useStyledComponents))

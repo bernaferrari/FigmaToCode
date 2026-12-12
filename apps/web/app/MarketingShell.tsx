@@ -40,6 +40,31 @@ export function SiteHeader() {
       </Link>
 
       <nav className="flex items-center gap-1.5" aria-label="Site links">
+        <details className="relative md:hidden">
+          <summary className="grid min-h-11 cursor-pointer list-none place-items-center rounded-lg px-2 text-sm text-site-ink hover:bg-site-ink/5 [&::-webkit-details-marker]:hidden">
+            Menu
+          </summary>
+          <div className="absolute top-full right-0 z-10 mt-1 grid min-w-36 rounded-xl border border-border bg-background p-1 text-sm shadow-lg">
+            <SectionLink
+              className="flex min-h-11 items-center rounded-lg px-3 hover:bg-muted"
+              section="privacy"
+            >
+              Privacy
+            </SectionLink>
+            <SectionLink
+              className="flex min-h-11 items-center rounded-lg px-3 hover:bg-muted"
+              section="outputs"
+            >
+              Outputs
+            </SectionLink>
+            <SectionLink
+              className="flex min-h-11 items-center rounded-lg px-3 hover:bg-muted"
+              section="compare"
+            >
+              Compare
+            </SectionLink>
+          </div>
+        </details>
         <SectionLink
           className="hidden min-h-11 items-center rounded-[0.65rem] px-3.5 text-sm font-[560] text-muted-foreground no-underline transition-colors duration-150 hover:bg-site-ink/5 hover:text-site-ink md:inline-flex dark:hover:bg-white/7"
           section="privacy"

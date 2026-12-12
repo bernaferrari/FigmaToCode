@@ -1,18 +1,10 @@
-import { useState } from "react";
 import { SolidColorConversion } from "types";
+import { PaletteSwatch } from "./PaletteSwatch";
 
 const ColorsPanel = (props: {
   colors: SolidColorConversion[];
-  onColorClick: (color: string) => void;
+  disabled?: boolean;
 }) => {
-  const [isPressed, setIsPressed] = useState(-1);
-
-  const handleButtonClick = (value: string, idx: number) => {
-    setIsPressed(idx);
-    setTimeout(() => setIsPressed(-1), 250);
-    props.onColorClick(value);
-  };
-
   // Helper function to format complex color values
   const formatColorValue = (value: string) => {
     // Extract CSS variable name if present
@@ -37,44 +29,40 @@ const ColorsPanel = (props: {
       </div>
 
       <div className="grid grid-cols-3 gap-2">
-        {props.colors.map((color, idx) => (
-          <button
-            key={"button" + idx}
-            className={`w-full h-16 rounded-lg text-sm font-semibold shadow-sm transition-all duration-300 ${
-              isPressed === idx
-                ? "ring-4 ring-primary ring-opacity-50 animate-pulse"
-                : "ring-0"
-            }`}
-            style={{ backgroundColor: `#${color.hex}` }}
-            onClick={() => {
-              handleButtonClick(color.exportValue, idx);
-            }}
-            title={color.exportValue} // Show full value on hover
-          >
-            <div className="flex flex-col h-full justify-center items-center">
+        {props.colors.map((color) => {
+          const hex = `#${color.hex}`;
+          const opacity = color.opacity ?? 1;
+          const textClass =
+            opacity < 1
+              ? "rounded bg-background px-1 text-foreground"
+              : color.contrastWhite > color.contrastBlack
+                ? "text-white"
+                : "text-black";
+          return (
+            <PaletteSwatch
+              key={JSON.stringify([hex, opacity, color.exportValue])}
+              value={color.exportValue}
+              label={`Copy color ${color.exportValue}`}
+              background={hex}
+              opacity={opacity}
+              disabled={props.disabled}
+            >
               <span
-                className={`text-xs font-semibold ${
-                  color.contrastWhite > color.contrastBlack
-                    ? "text-white"
-                    : "text-black"
-                }`}
+                className={`max-w-full truncate font-semibold ${textClass}`}
               >
-                {color.colorName ? color.colorName : `#${color.hex}`}
+                {color.colorName || hex}
+                {opacity < 1 && ` · ${Math.round(opacity * 100)}%`}
               </span>
-              {color.exportValue !== `#${color.hex}` && (
+              {color.exportValue !== hex && (
                 <span
-                  className={`text-[10px] opacity-70 max-w-full truncate px-1 ${
-                    color.contrastWhite > color.contrastBlack
-                      ? "text-white"
-                      : "text-black"
-                  }`}
+                  className={`mt-0.5 max-w-full truncate text-[10px] ${textClass}`}
                 >
                   {formatColorValue(color.exportValue)}
                 </span>
               )}
-            </div>
-          </button>
-        ))}
+            </PaletteSwatch>
+          );
+        })}
       </div>
     </div>
   );

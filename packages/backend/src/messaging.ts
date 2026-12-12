@@ -18,21 +18,35 @@ const safePostMessage = (message: unknown) => {
 
 export const postBackendMessage = safePostMessage;
 
-export const postEmptyMessage = () =>
-  postBackendMessage({ type: "empty" } as EmptyMessage);
+export const postEmptyMessage = (settingsRevision: number) =>
+  postBackendMessage({
+    type: "empty",
+    settingsRevision,
+  } satisfies EmptyMessage);
 
-export const postConversionStart = () =>
-  postBackendMessage({ type: "conversionStart" } as ConversionStartMessage);
+export const postConversionStart = (settingsRevision: number) =>
+  postBackendMessage({
+    type: "conversionStart",
+    settingsRevision,
+  } satisfies ConversionStartMessage);
 
 export const postConversionComplete = (
   conversionData: ConversionMessage | Omit<ConversionMessage, "type">,
 ) => postBackendMessage({ ...conversionData, type: "code" });
 
-export const postError = (error: string) =>
-  postBackendMessage({ type: "error", error } as ErrorMessage);
+export const postError = (error: string, settingsRevision: number) =>
+  postBackendMessage({
+    type: "error",
+    error,
+    settingsRevision,
+  } satisfies ErrorMessage);
 
-export const postSettingsChanged = (settings: PluginSettings) =>
+export const postSettingsChanged = (
+  settings: PluginSettings,
+  settingsRevision = 0,
+) =>
   postBackendMessage({
     type: "pluginSettingsChanged",
     settings,
-  } as SettingsChangedMessage);
+    settingsRevision,
+  } satisfies SettingsChangedMessage);

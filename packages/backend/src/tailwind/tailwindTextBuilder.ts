@@ -1,19 +1,28 @@
 import { numberToFixedString } from "../common/numToAutoFixed";
 import type { Paint } from "../api_types";
 import type { NormalizedNode, NormalizedTextSegment } from "../normalizedNode";
-import { textNeedsPreservedSpaces, webTextAlignment } from "../common/webText";
+import {
+  textNeedsPreservedSpaces,
+  webSmallCaps,
+  webTextAlignment,
+  webTextContent,
+  webTextShadow,
+} from "../common/webText";
 import { encode } from "html-entities";
+import { cssFontVariations } from "../common/fontVariations";
 import {
   commonLetterSpacing,
   textRunLineHeight,
 } from "../common/commonTextHeightSpacing";
 import { escapeJSXText } from "../common/parseJSX";
-import { tailwindColorFromFills } from "./builderImpl/tailwindColor";
+import {
+  tailwindColorFromFills,
+  tailwindGradientFromFills,
+} from "./builderImpl/tailwindColor";
 import {
   pxToFontSize,
   pxToLetterSpacing,
   pxToLineHeight,
-  pxToBlur,
 } from "./conversionTables";
 import { TailwindDefaultBuilder } from "./tailwindDefaultBuilder";
 import { config } from "./tailwindConfig";
@@ -24,6 +33,7 @@ export class TailwindTextBuilder extends TailwindDefaultBuilder<
   getTextSegments(node: NormalizedNode<"TEXT">): {
     style: string;
     text: string;
+    lines: string[];
     openTypeFeatures: { [key: string]: boolean };
   }[] {
     const segments = node.styledTextSegments;
@@ -36,14 +46,17 @@ export class TailwindTextBuilder extends TailwindDefaultBuilder<
       const color = this.getTailwindColorFromFills(segment.fills);
       const textDecoration = this.textDecoration(segment.textDecoration);
       const textTransform = this.textTransform(segment.textCase);
+      const variations = cssFontVariations(segment.fontName, "'");
+      const caps = webSmallCaps(segment.textCase);
       const lineHeightStyle = this.lineHeight(segment);
       const letterSpacingStyle = this.letterSpacing(
         segment.letterSpacing,
         segment.fontSize,
       );
-      // const textIndentStyle = this.indentStyle(segment.indentation);
-      const blurStyle = this.layerBlur();
-      const shadowStyle = this.textShadow();
+      const shadows = webTextShadow(node);
+      const shadowStyle = shadows
+        ? `[text-shadow:${shadows.replaceAll(" ", "_")}]`
+        : "";
 
       const styleClasses = [
         color,
@@ -53,31 +66,36 @@ export class TailwindTextBuilder extends TailwindDefaultBuilder<
         this.fontFamily(segment.fontName),
         textDecoration,
         textTransform,
+        caps ? `[font-variant-caps:${caps}]` : "",
+        variations
+          ? `[font-variation-settings:${variations.replaceAll(" ", "_")}]`
+          : "",
         lineHeightStyle,
         letterSpacingStyle,
-        // textIndentStyle,
-        blurStyle,
         shadowStyle,
       ]
         .filter(Boolean)
         .join(" ");
 
-      const chars = this.needsJSXTextEscaping
-        ? escapeJSXText(segment.characters)
-        : encode(segment.characters);
-      const charsWithLineBreak = chars.split("\n").join("<br/>");
+      const content = webTextContent(node, segment);
+      const lines = content
+        .split(/\r?\n/)
+        .map((line) =>
+          this.needsJSXTextEscaping ? escapeJSXText(line) : encode(line),
+        );
       return {
         style: styleClasses,
-        text: charsWithLineBreak,
+        text: lines.join("<br/>"),
+        lines,
         openTypeFeatures: segment.openTypeFeatures,
       };
     });
   }
 
   getTailwindColorFromFills = (fills: ReadonlyArray<Paint>) => {
-    // Implement a function to convert fills to the appropriate Tailwind CSS color classes.
-    // This can be based on your project's configuration and color palette.
-    // For example, suppose your project uses the default Tailwind CSS color palette:
+    const gradient = tailwindGradientFromFills(this.settings, fills, this.node);
+    if (gradient) return gradient + " bg-clip-text text-transparent";
+    if (!fills.length) return "text-transparent";
     return tailwindColorFromFills(this.settings, fills, "text");
   };
 
@@ -190,6 +208,7 @@ export class TailwindTextBuilder extends TailwindDefaultBuilder<
    * example: align-top, align-middle, align-bottom
    */
   textLayout(): this {
+    this.blur();
     const node = this.node;
     if (
       node.textAutoResize !== "WIDTH_AND_HEIGHT" ||
@@ -224,8 +243,6 @@ export class TailwindTextBuilder extends TailwindDefaultBuilder<
         return "uppercase";
       case "LOWER":
         return "lowercase";
-      case "TITLE":
-        return "capitalize";
       case "ORIGINAL":
       case "SMALL_CAPS":
       case "SMALL_CAPS_FORCED":
@@ -248,59 +265,6 @@ export class TailwindTextBuilder extends TailwindDefaultBuilder<
         return "";
     }
   }
-
-  /**
-   * https://v3.tailwindcss.com/docs/blur
-   */
-  layerBlur = (): string => {
-    if (this.node && this.node.effects) {
-      const effects = this.node.effects;
-      const blurEffect = effects.find(
-        (effect) => effect.type === "LAYER_BLUR" && effect.visible !== false,
-      );
-      if (
-        blurEffect &&
-        "radius" in blurEffect &&
-        blurEffect.radius &&
-        blurEffect.radius > 0
-      ) {
-        const blurSuffix = pxToBlur(this.settings, blurEffect.radius);
-        if (blurSuffix) {
-          return `blur-${blurSuffix}`;
-        }
-      }
-    }
-    return "";
-  };
-
-  /**
-   * New method to handle text shadow.
-   * When a drop shadow is applied to a text element,
-   * this method returns an arbitrary Tailwind utility class
-   * in the following format:
-   *
-   * [text-shadow:_0px_4px_4px_rgb(0_0_0_/_0.50)]
-   */
-  textShadow = (): string => {
-    if (this.node && this.node.effects) {
-      const effects = this.node.effects;
-      const dropShadow = effects.find(
-        (effect) => effect.type === "DROP_SHADOW" && effect.visible !== false,
-      );
-      if (dropShadow) {
-        const ds = dropShadow as DropShadowEffect;
-        const offsetX = Math.round(ds.offset.x);
-        const offsetY = Math.round(ds.offset.y);
-        const blurRadius = Math.round(ds.radius);
-        const r = Math.round(ds.color.r * 255);
-        const g = Math.round(ds.color.g * 255);
-        const b = Math.round(ds.color.b * 255);
-        const aFixed = ds.color.a.toFixed(2);
-        return `[text-shadow:_${offsetX}px_${offsetY}px_${blurRadius}px_rgb(${r}_${g}_${b}_/_${aFixed})]`;
-      }
-    }
-    return "";
-  };
 
   reset(): void {
     this.attributes = [];

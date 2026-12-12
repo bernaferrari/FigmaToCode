@@ -201,14 +201,6 @@ export const nearestColorFromRgb = (color: RGB) => {
   return { name, value };
 };
 
-export const variableToColorName = async (id: string) => {
-  return (
-    (await figma.variables.getVariableByIdAsync(id))?.name
-      .replaceAll("/", "-")
-      .replaceAll(" ", "-") || id.toLowerCase().replaceAll(":", "-")
-  );
-};
-
 /**
  * Get color information based on given color and user settings
  *
@@ -258,8 +250,11 @@ export function getColorInfo(
     // get tailwind color as comparison
     const { name, value } = nearestColorFromRgb(fill.color);
 
-    // round color
-    if (settings.roundTailwindColors || hex === value) {
+    // The lookup table uses v3 colors. The v4 palette changed to OKLCH.
+    if (
+      settings.roundTailwindColors ||
+      (!settings.useTailwind4 && hex === value)
+    ) {
       colorName = name;
       colorType = "tailwind";
       if (hex !== value) {

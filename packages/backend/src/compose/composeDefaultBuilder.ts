@@ -1,5 +1,9 @@
 import { numberToFixedString as num } from "../common/numToAutoFixed";
+import type { SizeValue } from "types";
+import { nodeSize } from "../common/nodeWidthHeight";
 import type { NormalizedNode } from "../normalizedNode";
+import { composeLayout, composeModifier } from "./composeLayout";
+import { composePhysicalAlignment } from "./builderImpl/composeAutoLayout";
 import {
   composeVisibility,
   composeOpacity,
@@ -11,6 +15,35 @@ import {
   getCommonPositionValue,
 } from "../common/commonPosition";
 
+export function composeFreeformAnchors(node: NormalizedNode) {
+  if (
+    node.parent?.layoutMode !== "NONE" ||
+    !("constraints" in node) ||
+    !node.constraints
+  )
+    return {};
+  const { width, height } = nodeSize(node);
+  const { x, y } = getCommonPositionValue(node);
+  const { horizontal, vertical } = node.constraints;
+  return {
+    horizontal: fixedAnchor(horizontal, x, width, node.parent.width),
+    vertical: fixedAnchor(vertical, y, height, node.parent.height),
+  };
+}
+
+function fixedAnchor(
+  mode: ConstraintType,
+  start: number,
+  size: SizeValue,
+  extent: number,
+) {
+  if (typeof size !== "number" || (mode !== "CENTER" && mode !== "MAX")) return;
+  return {
+    mode,
+    offset: start - (extent - size) / (mode === "CENTER" ? 2 : 1),
+  };
+}
+
 // Absolute children can extend past the frame. Keep a finite proposal on fill axes.
 export function composeAbsoluteOffset(
   node: NormalizedNode,
@@ -21,13 +54,14 @@ export function composeAbsoluteOffset(
   const height = node.layoutSizingVertical !== "FILL";
   const wrap =
     width && height
-      ? "wrapContentSize(AbsoluteAlignment.TopLeft, unbounded = true)."
+      ? "wrapContentSize(AbsoluteAlignment.TopLeft, unbounded = true)"
       : width
-        ? "wrapContentWidth(AbsoluteAlignment.Left, unbounded = true)."
+        ? "wrapContentWidth(AbsoluteAlignment.Left, unbounded = true)"
         : height
-          ? "wrapContentHeight(Alignment.Top, unbounded = true)."
+          ? "wrapContentHeight(Alignment.Top, unbounded = true)"
           : "";
-  return `${wrap}absoluteOffset(x = ${num(x)}.dp, y = ${num(y)}.dp)`;
+  const offset = `absoluteOffset(x = ${num(x)}.dp, y = ${num(y)}.dp)`;
+  return wrap ? [wrap, offset] : [offset];
 }
 
 export class ComposeDefaultBuilder {
@@ -55,11 +89,31 @@ export class ComposeDefaultBuilder {
   position(node: NormalizedNode): this {
     if (commonIsAbsolutePosition(node)) {
       const { x, y } = getCommonPositionValue(node);
-      this.child = `Box(
-    modifier = Modifier.${composeAbsoluteOffset(node, x, y)}
-) {
-    ${this.child}
-}`;
+      const { horizontal, vertical } = composeFreeformAnchors(node);
+      const xAlign = horizontal
+        ? horizontal.mode === "CENTER"
+          ? "Center"
+          : "Right"
+        : "Left";
+      const yAlign = vertical
+        ? vertical.mode === "CENTER"
+          ? "Center"
+          : "Bottom"
+        : "Top";
+      const alignment =
+        horizontal || vertical
+          ? `align(${composePhysicalAlignment(xAlign, yAlign)})`
+          : "";
+      this.child = composeLayout("Box", this.child, {
+        modifier: composeModifier([
+          ...(alignment ? [alignment] : []),
+          ...composeAbsoluteOffset(
+            node,
+            horizontal?.offset ?? x,
+            vertical?.offset ?? y,
+          ),
+        ]),
+      });
     }
     return this;
   }

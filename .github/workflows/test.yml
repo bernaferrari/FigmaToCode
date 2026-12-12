@@ -27,3 +27,41 @@ jobs:
       - run: pnpm test
       - run: pnpm --filter plugin exec playwright-core install --with-deps --only-shell chromium
       - run: pnpm --filter plugin test:browser
+
+  native:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: subosito/flutter-action@v2.23.0
+        with:
+          channel: stable
+          cache: true
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter backend exec vitest run src/flutter/flutterLayeredFlow.test.mjs src/swiftui/swiftuiFlow.test.mjs
+
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platforms;android-37.2
+      - uses: gradle/actions/setup-gradle@v6
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter backend exec vitest run src/compose/composeProject.test.mjs
+        env:
+          FIGMA_COMPOSE_SMOKE: "1"

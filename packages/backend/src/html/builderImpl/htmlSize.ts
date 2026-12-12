@@ -6,6 +6,7 @@ import {
   webFlexMinimums,
 } from "../../common/nodeWidthHeight";
 import { formatWithJSX } from "../../common/parseJSX";
+import { webAbsoluteLayout } from "../../common/webAbsoluteLayout";
 
 export const htmlSizePartial = (
   node: NormalizedNode,
@@ -24,7 +25,9 @@ export const htmlSizePartial = (
 
   const nodeParent = node.parent;
   const fillsContainingBlock =
-    nodeParent?.layoutMode === "GRID" || commonIsAbsolutePosition(node);
+    node.isResponsiveVariant ||
+    nodeParent?.layoutMode === "GRID" ||
+    commonIsAbsolutePosition(node);
 
   let w = "";
   if (typeof size.width === "number") {
@@ -91,6 +94,10 @@ export const htmlSizePartial = (
   if (minHeight !== undefined) {
     constraints.push(formatWithJSX("min-height", isJsx, minHeight));
   }
+
+  const absolute = webAbsoluteLayout(node);
+  if (absolute?.width) w = formatWithJSX("width", isJsx, absolute.width);
+  if (absolute?.height) h = formatWithJSX("height", isJsx, absolute.height);
 
   // Return constraints separately instead of appending to width/height
   return {

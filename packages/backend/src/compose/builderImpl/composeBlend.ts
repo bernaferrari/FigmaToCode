@@ -1,5 +1,7 @@
 import type { NormalizedNode } from "../../normalizedNode";
 import { numberToFixedString } from "../../common/numToAutoFixed";
+import { paintedOutsets } from "../../common/paintedOutsets";
+import { composeLayout } from "../composeLayout";
 
 /**
  * Handles opacity transformations for Jetpack Compose
@@ -8,11 +10,12 @@ import { numberToFixedString } from "../../common/numToAutoFixed";
 export const composeOpacity = (node: NormalizedNode, child: string): string => {
   if (node.opacity !== undefined && node.opacity !== 1 && child !== "") {
     const opacity = numberToFixedString(node.opacity);
-    return `Box(
-    modifier = Modifier.alpha(${opacity}f)
-) {
-    ${child}
-}`;
+    const outsets = paintedOutsets(node);
+    const bounds = Object.entries(outsets).filter(([, value]) => value > 0);
+    const modifier = bounds.length
+      ? `graphicsLayer(alpha = ${opacity}f, outsets = androidx.compose.ui.graphics.LayerOutsets(${bounds.map(([edge, value]) => `${edge} = ${numberToFixedString(value)}.dp`).join(", ")}))`
+      : `alpha(${opacity}f)`;
+    return composeLayout("Box", child, { modifier: `Modifier.${modifier}` });
   }
   return child;
 };
@@ -29,11 +32,7 @@ export const composeVisibility = (
   if (node.visible !== undefined && !node.visible && child !== "") {
     // In Compose, we can either use conditional rendering or set alpha to 0
     // Using alpha(0f) to maintain layout space (similar to visibility: hidden in CSS)
-    return `Box(
-    modifier = Modifier.alpha(0f)
-) {
-    ${child}
-}`;
+    return composeLayout("Box", child, { modifier: "Modifier.alpha(0f)" });
   }
   return child;
 };
@@ -47,12 +46,10 @@ export const composeRotation = (
     -((node.rotation ?? 0) + (node.cumulativeRotation ?? 0)),
   );
   if (Number(degrees) === 0 || !child) return child;
-  return `Box(
-    modifier = Modifier.graphicsLayer {
-        rotationZ = ${degrees}f
-        transformOrigin = TransformOrigin(0f, 0f)
-    }
-) {
-    ${child}
-}`;
+  return composeLayout("Box", child, {
+    modifier: `Modifier.graphicsLayer {
+    rotationZ = ${degrees}f
+    transformOrigin = TransformOrigin(0f, 0f)
+}`,
+  });
 };

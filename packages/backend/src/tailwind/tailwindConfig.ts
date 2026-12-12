@@ -45,7 +45,6 @@ const borderRadius = {
   0.75: "xl",
   1.0: "2xl",
   1.5: "3xl",
-  10: "full",
 };
 
 // Add a set of v4 mappings for the renamed utilities
@@ -58,7 +57,6 @@ const borderRadiusV4 = {
   0.75: "xl", // unchanged
   1.0: "2xl", // unchanged
   1.5: "3xl", // unchanged
-  10: "full", // unchanged
 };
 
 const fontSize = {
@@ -414,7 +412,7 @@ const fontFamily = {
 
 const border = {
   0: "0",
-  1: "1",
+  1: "DEFAULT",
   2: "2",
   4: "4",
   8: "8",

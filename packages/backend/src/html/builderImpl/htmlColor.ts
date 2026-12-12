@@ -1,6 +1,14 @@
 import { numberToFixedString } from "../../common/numToAutoFixed";
+import { formatWithJSX } from "../../common/parseJSX";
 import { retrieveTopFill } from "../../common/retrieveFill";
 import { GradientPaint, Paint } from "../../api_types";
+
+// Paint opacity belongs to the layer, even when a theme overrides the fallback.
+export function withPaintOpacity(color: string, opacity: number): string {
+  if (opacity === 1) return color;
+  const percent = Number((opacity * 100).toFixed(4));
+  return `color-mix(in srgb, ${color} ${percent}%, transparent)`;
+}
 
 /**
  * Helper to process a color with variable binding if present
@@ -14,8 +22,8 @@ export const processColorWithVariable = (fill: {
 
   if (fill.variableColorName) {
     const varName = fill.variableColorName;
-    const fallbackColor = htmlColor(fill.color, opacity);
-    return `var(--${varName}, ${fallbackColor})`;
+    const fallbackColor = htmlColor(fill.color);
+    return withPaintOpacity(`var(--${varName}, ${fallbackColor})`, opacity);
   }
   return htmlColor(fill.color, opacity);
 };
@@ -46,7 +54,7 @@ const getColorAndVariable = (
     const firstStop = fill.gradientStops[0];
     return {
       color: firstStop.color,
-      opacity: fill.opacity ?? 1,
+      opacity: (fill.opacity ?? 1) * (firstStop.color.a ?? 1),
       variableColorName: (firstStop as any).variableColorName,
     };
   }
@@ -109,13 +117,13 @@ const processGradientStop = (
 ): string => {
   const fillInfo = {
     color: stop.color,
-    opacity: stop.color.a * fillOpacity,
+    opacity: (stop.color.a ?? 1) * fillOpacity,
     boundVariables: stop.boundVariables,
     variableColorName: (stop as any).variableColorName,
   };
 
   const color = processColorWithVariable(fillInfo);
-  const position = `${(stop.position * positionMultiplier).toFixed(0)}${unit}`;
+  const position = `${Number((stop.position * positionMultiplier).toFixed(4))}${unit}`;
   return `${color} ${position}`;
 };
 
@@ -138,11 +146,14 @@ const processGradientStops = (
 /**
  * Determine the appropriate gradient function based on fill type
  */
-export const htmlGradientFromFills = (fill: Paint): string => {
+export const htmlGradientFromFills = (
+  fill: Paint,
+  size?: GradientSize,
+): string => {
   if (!fill) return "";
   switch (fill.type) {
     case "GRADIENT_LINEAR":
-      return htmlLinearGradient(fill);
+      return htmlLinearGradient(fill, size);
     case "GRADIENT_ANGULAR":
       return htmlAngularGradient(fill);
     case "GRADIENT_RADIAL":
@@ -154,21 +165,38 @@ export const htmlGradientFromFills = (fill: Paint): string => {
   }
 };
 
-/**
- * Generate CSS linear gradient
- */
-export const htmlLinearGradient = (fill: GradientPaint) => {
+export type GradientSize = { width: number; height: number };
+
+// CSS centers its gradient line and extends it to the projected corners.
+// Map Figma's normalized handles into layer pixels before projecting stops.
+export function linearGradientGeometry(
+  fill: GradientPaint,
+  size?: GradientSize,
+) {
   const [start, end] = fill.gradientHandlePositions;
-  const dx = end.x - start.x;
-  const dy = end.y - start.y;
-  let angle = Math.atan2(dy, dx) * (180 / Math.PI); // Angle in degrees
-  angle = (angle + 360) % 360; // Normalize to 0-360
-  const cssAngle = (angle + 90) % 360; // Adjust for CSS convention
-  const mappedFill = processGradientStops(
-    fill.gradientStops,
-    fill.opacity ?? 1,
-  );
-  return `linear-gradient(${cssAngle.toFixed(0)}deg, ${mappedFill})`;
+  const width = size?.width || 1;
+  const height = size?.height || 1;
+  const dx = (end.x - start.x) * width;
+  const dy = (end.y - start.y) * height;
+  const span = Math.abs(dx) * width + Math.abs(dy) * height;
+  const angle = ((Math.atan2(dy, dx) * 180) / Math.PI + 450) % 360;
+  const offset = (start.x - 0.5) * width * dx + (start.y - 0.5) * height * dy;
+  const stops = fill.gradientStops.map((stop) => ({
+    ...stop,
+    position: span
+      ? 0.5 + (offset + stop.position * (dx * dx + dy * dy)) / span
+      : stop.position,
+  }));
+  return { angle: Number(angle.toFixed(4)) % 360, stops };
+}
+
+export const htmlLinearGradient = (
+  fill: GradientPaint,
+  size?: GradientSize,
+) => {
+  const { angle, stops } = linearGradientGeometry(fill, size);
+  const mappedFill = processGradientStops(stops, fill.opacity ?? 1);
+  return `linear-gradient(${angle}deg, ${mappedFill})`;
 };
 
 /**
@@ -178,10 +206,10 @@ export const htmlRadialGradient = (fill: GradientPaint) => {
   const [center, h1, h2] = fill.gradientHandlePositions;
   const cx = center.x * 100; // Center X as percentage
   const cy = center.y * 100; // Center Y as percentage
-  // Calculate horizontal radius (distance from center to h1)
-  const rx = Math.sqrt((h1.x - center.x) ** 2 + (h1.y - center.y) ** 2) * 100;
-  // Calculate vertical radius (distance from center to h2)
-  const ry = Math.sqrt((h2.x - center.x) ** 2 + (h2.y - center.y) ** 2) * 100;
+  // CSS radial gradients are axis-aligned. Project both handles onto each
+  // axis so a quarter turn swaps the radii and oblique ellipses keep their bounds.
+  const rx = Math.hypot(h1.x - center.x, h2.x - center.x) * 100;
+  const ry = Math.hypot(h1.y - center.y, h2.y - center.y) * 100;
   const mappedStops = processGradientStops(
     fill.gradientStops,
     fill.opacity ?? 1,
@@ -237,44 +265,52 @@ export const htmlDiamondGradient = (fill: GradientPaint) => {
 /**
  * Build CSS background value from an array of paints
  */
-export const buildBackgroundValues = (
-  paintArray: ReadonlyArray<Paint>,
-): string => {
-  // If only one fill, use plain color or gradient
-  if (paintArray.length === 1) {
-    const paint = paintArray[0];
-    if (paint.type === "SOLID") {
-      return htmlColorFromFills(paintArray);
-    } else if (
-      paint.type === "GRADIENT_LINEAR" ||
-      paint.type === "GRADIENT_RADIAL" ||
-      paint.type === "GRADIENT_ANGULAR" ||
-      paint.type === "GRADIENT_DIAMOND"
-    ) {
-      return htmlGradientFromFills(paint);
-    }
-    return "";
-  }
-
-  // For multiple fills, reverse to match CSS layering (first is top-most)
-  const styles = [...paintArray].reverse().map((paint, index) => {
-    if (paint.type === "SOLID") {
-      // Convert solid colors to gradients for proper layering
-      const color = htmlColorFromFills([paint]);
-      if (index < paintArray.length - 1) {
-        return `linear-gradient(0deg, ${color} 0%, ${color} 100%)`;
-      }
-      return color;
-    } else if (
-      paint.type === "GRADIENT_LINEAR" ||
-      paint.type === "GRADIENT_RADIAL" ||
-      paint.type === "GRADIENT_ANGULAR" ||
-      paint.type === "GRADIENT_DIAMOND"
-    ) {
-      return htmlGradientFromFills(paint);
-    }
-    return ""; // Handle other paint types safely
+export function buildBackground(
+  paints: readonly Paint[],
+  imageURL?: string,
+  size?: GradientSize,
+) {
+  const layers = [...paints].reverse().flatMap((paint) => {
+    if (paint.visible === false) return [];
+    const color = paint.type === "SOLID" ? htmlColorFromFill(paint) : "";
+    const image =
+      paint.type === "IMAGE" && imageURL
+        ? `url(${imageURL}) center / 100% 100% no-repeat`
+        : htmlGradientFromFills(paint, size);
+    return color || image ? [{ color, image, mode: paint.blendMode }] : [];
   });
+  const last = layers[layers.length - 1];
+  const images = last?.color ? layers.slice(0, -1) : layers;
+  const values = images.map(
+    ({ color, image }) =>
+      image || `linear-gradient(0deg, ${color} 0%, ${color} 100%)`,
+  );
+  if (last?.color) values.push(last.color);
+  const blendModes = images.map(({ mode }) =>
+    !mode ||
+    mode === "PASS_THROUGH" ||
+    mode === "LINEAR_DODGE" ||
+    mode === "LINEAR_BURN"
+      ? "normal"
+      : mode.toLowerCase().replaceAll("_", "-"),
+  );
+  return {
+    background: values.join(", "),
+    blend: blendModes.some((mode) => mode !== "normal")
+      ? blendModes.join(", ")
+      : "",
+  };
+}
 
-  return styles.filter((value) => value !== "").join(", ");
-};
+export function backgroundStyles(
+  paints: readonly Paint[],
+  jsx: boolean,
+  imageURL?: string,
+  size?: GradientSize,
+) {
+  const { background, blend } = buildBackground(paints, imageURL, size);
+  const styles: string[] = [];
+  if (background) styles.push(formatWithJSX("background", jsx, background));
+  if (blend) styles.push(formatWithJSX("background-blend-mode", jsx, blend));
+  return styles;
+}

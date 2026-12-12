@@ -3,7 +3,8 @@ import { Size } from "types";
 
 export const nodeSize = (node: NormalizedNode): Size => {
   const width =
-    node.parent && node.layoutSizingHorizontal === "FILL"
+    (node.parent || node.isResponsiveVariant) &&
+    node.layoutSizingHorizontal === "FILL"
       ? "fill"
       : node.layoutSizingHorizontal === "HUG"
         ? null

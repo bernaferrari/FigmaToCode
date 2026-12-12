@@ -1,6 +1,5 @@
 import { rgbTo8hex } from "../../common/color";
 import { numberToFixedString as num } from "../../common/numToAutoFixed";
-import { addWarning } from "../../common/commonConversionWarnings";
 
 const blendModes: Partial<Record<BlendMode, string>> = {
   DARKEN: "Darken",
@@ -38,10 +37,6 @@ export function composeShadows(effects: readonly Effect[], shape: string) {
     ];
     const mode = blendModes[effect.blendMode];
     if (mode) args.push(`blendMode = BlendMode.${mode}`);
-    else if (effect.blendMode === "LINEAR_BURN")
-      addWarning(
-        "Compose approximates linear burn shadows with normal blending",
-      );
     // Qualify Shadow so screens without shadow effects can use earlier versions of Compose UI.
     const params = `shape = ${shape}, shadow = androidx.compose.ui.graphics.shadow.Shadow(${args.join(", ")})`;
     if (effect.type === "DROP_SHADOW") outer.push(`dropShadow(${params})`);

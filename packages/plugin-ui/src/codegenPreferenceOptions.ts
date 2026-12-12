@@ -41,7 +41,7 @@ export const preferenceOptions: LocalCodegenPreferenceOptions[] = [
     description:
       "Export code using Figma variables as colors. Example: 'bg-background' instead of 'bg-white'.",
     isDefault: true,
-    includedLanguages: ["HTML", "Tailwind", "Flutter", "Compose"],
+    includedLanguages: ["HTML", "Tailwind", "Flutter"],
   },
   {
     itemType: "individual_select",
@@ -57,7 +57,7 @@ export const preferenceOptions: LocalCodegenPreferenceOptions[] = [
     propertyName: "embedVectors",
     label: "Embed Vectors",
     description:
-      "Enable this to convert vector shapes to SVGs and embed them in the design. This can be a slow operation. If unchecked, shapes will be converted into rectangles.",
+      "Embed supported vector artwork as SVG. Exporting large selections with vectors can take longer.",
     isDefault: false,
     includedLanguages: ["HTML", "Tailwind"],
   },
@@ -67,7 +67,7 @@ export const selectPreferenceOptions: SelectPreferenceOptions[] = [
   {
     itemType: "select",
     propertyName: "htmlGenerationMode",
-    label: "Mode",
+    label: "Format",
     options: [
       { label: "HTML", value: "html" },
       { label: "React (JSX)", value: "jsx" },
@@ -79,7 +79,7 @@ export const selectPreferenceOptions: SelectPreferenceOptions[] = [
   {
     itemType: "select",
     propertyName: "tailwindGenerationMode",
-    label: "Mode",
+    label: "Format",
     options: [
       { label: "HTML", value: "html" },
       { label: "React (JSX)", value: "jsx" },
@@ -90,7 +90,7 @@ export const selectPreferenceOptions: SelectPreferenceOptions[] = [
   {
     itemType: "select",
     propertyName: "flutterGenerationMode",
-    label: "Mode",
+    label: "Format",
     options: [
       { label: "Full App", value: "fullApp" },
       { label: "Widget", value: "stateless" },
@@ -101,7 +101,7 @@ export const selectPreferenceOptions: SelectPreferenceOptions[] = [
   {
     itemType: "select",
     propertyName: "swiftUIGenerationMode",
-    label: "Mode",
+    label: "Format",
     options: [
       { label: "Preview", value: "preview" },
       { label: "Struct", value: "struct" },
@@ -112,7 +112,7 @@ export const selectPreferenceOptions: SelectPreferenceOptions[] = [
   {
     itemType: "select",
     propertyName: "composeGenerationMode",
-    label: "Mode",
+    label: "Format",
     options: [
       { label: "Snippet", value: "snippet" },
       { label: "Composable", value: "composable" },

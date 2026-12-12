@@ -1,5 +1,5 @@
+import type { ImagePlaceholderMode } from "types";
 import type { NormalizedNode } from "../normalizedNode";
-import { addWarning } from "../common/commonConversionWarnings";
 import { flutterBorder, flutterStrokeAlign } from "./builderImpl/flutterBorder";
 import { flutterSize } from "./builderImpl/flutterSize";
 import { flutterPadding } from "./builderImpl/flutterPadding";
@@ -14,13 +14,14 @@ import {
 } from "../common/numToAutoFixed";
 import { numberToFixedString } from "../common/numToAutoFixed";
 import { getCommonRadius } from "../common/commonRadius";
-import { commonStroke } from "../common/commonStroke";
+import { commonStroke, hasStrokeDashes, lineCap } from "../common/commonStroke";
 import { generateRotationMatrix } from "./builderImpl/flutterBlend";
+import { flutterOutline, flutterOutlineBorder } from "./flutterOutline";
 
 export const flutterContainer = (
   node: NormalizedNode,
   child: string,
-  imagePlaceholderMode: "remote" | "asset" = "remote",
+  imagePlaceholderMode: ImagePlaceholderMode = "remote",
 ): string => {
   // Rounding a transformed layer can produce a tiny negative dimension.
   if (node.width < 0 || node.height < 0) {
@@ -110,8 +111,20 @@ function flutterLine(node: NormalizedNode<"LINE">): string {
   const color = flutterColorFromFills(node, "strokes");
   const weight = node.strokeWeight;
   if (!color || typeof weight !== "number" || weight <= 0) return "";
-  if (node.dashPattern?.some((length) => length > 0))
-    addWarning("Flutter exports dashed lines as solid strokes");
+  const cap = lineCap(node);
+  const capOutset = cap ? weight / 2 : 0;
+  let child = generateWidgetCode("ColoredBox", { color });
+  const pattern = hasStrokeDashes(node)
+    ? node.dashPattern.map((length) =>
+        length > 0 ? Math.max(0.01, length) : 0,
+      )
+    : [];
+  if (cap || pattern.length) {
+    const even = pattern.length % 2 ? [...pattern, ...pattern] : pattern;
+    child = generateWidgetCode("CustomPaint", {
+      painter: `FigmaLinePainter(${color}, const [${even.join(", ")}], StrokeCap.${cap?.toLowerCase() ?? "butt"})`,
+    });
+  }
 
   // A positioned strip paints once around the line axis without changing layout.
   return generateWidgetCode("Stack", {
@@ -120,11 +133,11 @@ function flutterLine(node: NormalizedNode<"LINE">): string {
     children: [
       "const SizedBox.shrink()",
       generateWidgetCode("Positioned", {
-        left: 0,
-        right: 0,
+        left: -capOutset,
+        right: -capOutset,
         top: -weight / 2,
         height: weight,
-        child: generateWidgetCode("ColoredBox", { color }),
+        child,
       }),
     ],
   });
@@ -132,7 +145,7 @@ function flutterLine(node: NormalizedNode<"LINE">): string {
 
 const getDecoration = (
   node: NormalizedNode,
-  imagePlaceholderMode: "remote" | "asset",
+  imagePlaceholderMode: ImagePlaceholderMode,
   borderRadius: string,
   border: string,
 ): string => {
@@ -141,14 +154,19 @@ const getDecoration = (
   }
 
   const propBoxShadow = flutterShadow(node);
-  const decorationBackground = flutterBoxDecorationColor(
-    node,
-    "fills",
-    imagePlaceholderMode,
-  );
+  const outline = flutterOutline(node);
+  const decorationBackground = outline?.strokeOnly
+    ? {}
+    : flutterBoxDecorationColor(node, "fills", imagePlaceholderMode);
 
   let shapeDecorationBorder = "";
-  if (node.type === "STAR") {
+  if (outline) {
+    shapeDecorationBorder = flutterOutlineBorder(
+      outline,
+      generateBorderSideCode(node),
+      node,
+    );
+  } else if (node.type === "STAR") {
     shapeDecorationBorder = generateStarBorder(node);
   } else if (node.type === "POLYGON") {
     shapeDecorationBorder = generatePolygonBorder(node);

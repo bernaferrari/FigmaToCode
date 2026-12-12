@@ -6,9 +6,14 @@ import { composeSize } from "./builderImpl/composeSize";
 import { composeBorder } from "./builderImpl/composeBorder";
 import { composePaint } from "./builderImpl/composeColor";
 import { composeShadows } from "./builderImpl/composeShadow";
-import { addWarning } from "../common/commonConversionWarnings";
+import { shapeOutline } from "../common/shapeOutline";
+import { composePathCommands } from "./builderImpl/composeOutline";
+import { indentString } from "../common/indentString";
 
-function composeShape(node: NormalizedNode): string {
+export function composeShape(node: NormalizedNode): string {
+  const outline = shapeOutline(node);
+  if (outline)
+    return `GenericShape { size, _ ->\n${indentString(composePathCommands(outline), 4)}\n}`;
   if (node.type === "ELLIPSE")
     return "GenericShape { size, _ -> addOval(Rect(Offset.Zero, size)) }";
   const radius = getCommonRadius(node);
@@ -25,26 +30,23 @@ function composeShape(node: NormalizedNode): string {
   return `AbsoluteRoundedCornerShape(${corners.map((value) => num(value) + ".dp").join(", ")})`;
 }
 
-export const composeContainerModifier = (node: NormalizedNode): string => {
+export const composeContainerModifiers = (node: NormalizedNode): string[] => {
   const shape = composeShape(node);
   const { outer, inner } = composeShadows(node.effects, shape);
   const fill = retrieveTopFill(node.fills);
-  if (fill?.type === "IMAGE")
-    addWarning("Image fills are replaced with placeholders in Compose");
-  const paint = fill && composePaint(fill);
+  const paint = fill && !shapeOutline(node)?.strokeOnly && composePaint(fill);
   const background =
     paint &&
     (shape === "RectangleShape"
       ? `background(${paint})`
       : `background(${paint}, shape = ${shape})`);
 
-  const modifiers = [
-    composeSize(node),
+  return [
+    ...composeSize(node),
     ...outer,
     background,
     composeBorder(node, shape),
     ...inner,
     "clipsContent" in node && node.clipsContent && `clip(${shape})`,
-  ].filter(Boolean);
-  return modifiers.length ? `Modifier.${modifiers.join(".")}` : "";
+  ].filter((call): call is string => Boolean(call));
 };

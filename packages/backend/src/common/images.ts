@@ -1,7 +1,8 @@
 import type { NormalizedNode } from "../normalizedNode";
-import type { ImagePaint, Paint } from "../api_types";
-import { addWarning } from "./commonConversionWarnings";
+import type { Paint } from "../api_types";
 import { getExportNode } from "./exportAsyncProxy";
+import type { ImagePlaceholderMode } from "types";
+import { projectImageReference } from "./projectAssets";
 
 export const PLACEHOLDER_IMAGE_DOMAIN = "https://placehold.co";
 
@@ -9,94 +10,119 @@ export const getPlaceholderImage = (
   w: number,
   h = -1,
   nodeId?: string,
-  mode: "remote" | "asset" = "remote",
+  mode: ImagePlaceholderMode = "remote",
 ) => {
   const _w = w.toFixed(0);
   const _h = (h < 0 ? w : h).toFixed(0);
 
-  if (mode === "asset" && nodeId) {
-    return `__FIGMA_IMAGE_${encodeURIComponent(nodeId)}__`;
+  if (mode !== "remote" && nodeId) {
+    return projectImageReference(nodeId, mode.assetPrefix);
   }
 
   return `${PLACEHOLDER_IMAGE_DOMAIN}/${_w}x${_h}`;
 };
 
 type ImageLayer = { fills: readonly Paint[] };
-export const getImageFills = (node: ImageLayer): ImagePaint[] =>
-  (node.fills ?? []).filter((paint) => paint.type === "IMAGE");
-
-export const nodeHasImageFill = (node: ImageLayer) =>
-  getImageFills(node).length > 0;
-export const nodeHasMultipleFills = (node: ImageLayer) =>
-  node.fills?.length > 1;
-
-// Figma batches document changes, including the temporary visibility writes below.
-const exportVisibility = new Map<string, boolean>();
-export function isExportVisibilityChange(change: DocumentChange): boolean {
-  if (
-    change.type !== "PROPERTY_CHANGE" ||
-    change.origin !== "LOCAL" ||
-    change.node.removed ||
-    !("visible" in change.node) ||
-    !change.properties.every((property) => property === "visible")
-  )
-    return false;
-  const expected = exportVisibility.get(change.id);
-  if (expected === undefined) return false;
-  if (expected || expected !== change.node.visible)
-    exportVisibility.delete(change.id);
-  return expected === change.node.visible;
+// Figma lists the top paint last. An opaque solid can completely cover a
+// photo, whereas a translucent or blended overlay still needs the photo.
+export function nodeHasImageFill({ fills }: ImageLayer): boolean {
+  for (let i = fills.length - 1; i >= 0; i--) {
+    const paint = fills[i];
+    if (paint.visible === false || paint.opacity === 0) continue;
+    if (paint.type === "IMAGE") return true;
+    if (
+      paint.type === "SOLID" &&
+      (paint.opacity ?? 1) === 1 &&
+      (paint.color.a ?? 1) === 1 &&
+      (!paint.blendMode || paint.blendMode === "NORMAL")
+    )
+      return false;
+  }
+  return false;
 }
 
-export const exportNodeAsBase64PNG = async (
-  node: NormalizedNode,
-  excludeChildren: boolean,
-) => {
+export const exportNodeAsBase64PNG = async (node: NormalizedNode) => {
   if (node.base64) return node.base64;
   const liveNode = await getExportNode(node.id);
-  const bytes = await exportNodeAsPNG(liveNode, excludeChildren);
-  addWarning("Some images exported as Base64 PNG");
+  const bytes = await exportImageFillAsPNG(liveNode);
   node.base64 = `data:image/png;base64,${figma.base64Encode(bytes)}`;
   return node.base64;
 };
 
-// Figma can stop the plugin before an awaited PNG export settles. The close
-// event is the last synchronous opportunity to restore the source layers.
-const activeRestores = new Set<() => void>();
-export function restoreExportVisibility() {
-  for (const restore of activeRestores) restore();
+const scratchImages = new Set<RectangleNode>();
+
+function removeScratchImage(image: RectangleNode) {
+  if (!image.removed) image.remove();
+  scratchImages.delete(image);
 }
 
-export async function exportNodeAsPNG(
+export function removeScratchImages() {
+  for (const image of scratchImages) removeScratchImage(image);
+}
+
+export async function exportImageFillAsPNG(
   node: SceneNode & ExportMixin,
-  excludeChildren: boolean,
+  scale = 1,
 ) {
-  const hidden: SceneNode[] = [];
-  const restore = () => {
-    for (const child of hidden.splice(0)) {
-      if (!child.removed && !child.visible) {
-        child.visible = true;
-        exportVisibility.set(child.id, true);
-      }
-    }
-    activeRestores.delete(restore);
-  };
-  if (excludeChildren) activeRestores.add(restore);
+  const fills =
+    "fills" in node && typeof node.fills !== "symbol"
+      ? node.fills.filter((paint) => paint.visible !== false)
+      : [];
+  if (!fills.some((paint) => paint.type === "IMAGE"))
+    throw new Error(`Layer ${node.name} has no visible image fill.`);
+
+  // Export the local paint box. Geometry, strokes, effects and children belong
+  // to the generated layer and must stay out of the raster asset.
+  const image = figma.createRectangle();
+  scratchImages.add(image);
   try {
-    if (excludeChildren && "children" in node) {
-      for (const child of node.children) {
-        if (!child.visible) continue;
-        child.visible = false;
-        exportVisibility.set(child.id, false);
-        hidden.push(child);
-      }
-    }
-    return await node.exportAsync({
+    const bounds = figma.viewport.bounds;
+    image.x = bounds.x - node.width - 64;
+    image.y = bounds.y - node.height - 64;
+    image.resizeWithoutConstraints(
+      Math.max(0.01, node.width),
+      Math.max(0.01, node.height),
+    );
+    await image.setFillsAsync(fills);
+    return await image.exportAsync({
       format: "PNG",
       colorProfile: "SRGB",
-      constraint: { type: "SCALE", value: 1 },
+      constraint: { type: "SCALE", value: scale },
     });
   } finally {
-    restore();
+    removeScratchImage(image);
   }
+}
+
+/** A preview should be useful without adding full-size assets to the UI message. */
+export function createPreviewImageLoader(isCurrent: () => boolean) {
+  const maxDimension = 640;
+  const maxImages = 24;
+  let remaining = 1_500_000;
+  let scheduled = 0;
+  let pending = Promise.resolve();
+  return (node: NormalizedNode): Promise<string | undefined> => {
+    if (!isCurrent() || scheduled >= maxImages)
+      return Promise.resolve(undefined);
+    scheduled++;
+    const thumbnail = pending.then(async () => {
+      if (!isCurrent() || remaining <= 0) return;
+      try {
+        const liveNode = await getExportNode(node.id);
+        if (!isCurrent()) return;
+        const scale = Math.min(
+          1,
+          maxDimension / Math.max(liveNode.width, liveNode.height),
+        );
+        const bytes = await exportImageFillAsPNG(liveNode, scale);
+        if (!isCurrent() || bytes.length > remaining) return;
+        remaining -= bytes.length;
+        return `data:image/png;base64,${figma.base64Encode(bytes)}`;
+      } catch {
+        return;
+      }
+    });
+    pending = thumbnail.then(() => {});
+    return thumbnail;
+  };
 }

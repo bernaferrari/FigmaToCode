@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AlertTriangle, ChevronDown } from "lucide-react";
 import type { Warning } from "types";
+import { ScrollArea } from "./ui/scroll-area";
 
 const WarningsPanel = ({ warnings }: { warnings: Warning[] }) => {
   const [open, setOpen] = useState(true);
@@ -25,11 +26,13 @@ const WarningsPanel = ({ warnings }: { warnings: Warning[] }) => {
         />
       </button>
       {open && (
-        <ul className="max-h-48 list-disc space-y-1 overflow-auto px-8 pb-3 text-xs leading-relaxed">
-          {warnings.map((warning) => (
-            <li key={warning}>{warning}</li>
-          ))}
-        </ul>
+        <ScrollArea viewportClassName="max-h-48">
+          <ul className="list-disc space-y-1 px-8 pb-3 text-xs leading-relaxed">
+            {warnings.map((warning) => (
+              <li key={warning}>{warning}</li>
+            ))}
+          </ul>
+        </ScrollArea>
       )}
     </section>
   );

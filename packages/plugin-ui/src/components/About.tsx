@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowRightIcon,
   Code,
@@ -22,6 +22,12 @@ const About = ({
   const [copyState, setCopyState] = useState<
     "idle" | "copying" | "copied" | "failed"
   >("idle");
+
+  useEffect(() => {
+    if (copyState !== "copied") return;
+    const timer = setTimeout(() => setCopyState("idle"), 1500);
+    return () => clearTimeout(timer);
+  }, [copyState]);
 
   const copySelectionJson = async () => {
     if (!onCopySelectionJson) return;
@@ -80,9 +86,8 @@ const About = ({
               <h3 className="font-semibold text-base">Privacy Policy</h3>
             </div>
             <p className="text-neutral-600 dark:text-neutral-300 leading-relaxed">
-              This plugin is completely private. All of your design data is
-              processed locally in your browser and never leaves your computer.
-              No analytics, no data collection, no tracking.
+              The plugin processes selected layers inside Figma. It makes no
+              network requests and collects no analytics.
             </p>
           </CardContent>
         </Card>

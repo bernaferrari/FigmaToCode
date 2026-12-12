@@ -1,5 +1,19 @@
-import { textLineLimit } from "../common/commonTextHeightSpacing";
-import { hasStrokeDashes } from "../common/commonStroke";
+import { unsupportedLayerMessage } from "../common/layerSupport";
+import { exportedTextLineLimit } from "../common/commonTextHeightSpacing";
+import { webLinkTargets } from "../common/textLinks";
+import { renderWebParagraphs } from "../common/webParagraphs";
+import { webTextDirection } from "../common/webGrid";
+import { renderWebLayers } from "../common/webMasks";
+import { previewBounds } from "../common/paintedOutsets";
+import { webStrokeLine } from "../common/webLine";
+import { vectorPlaceholderMessage, webOutline } from "../common/webOutline";
+import { webImageNeedsBackground } from "../common/webAbsoluteLayout";
+import {
+  renderResponsiveWebSelection,
+  responsiveSelection,
+  responsiveStyleElement,
+} from "../common/responsiveSelection";
+import { embeddedSvg } from "../common/embeddedSvg";
 import { formatStyleAttribute } from "../common/commonFormatAttributes";
 import {
   generateStyledComponents,
@@ -10,7 +24,7 @@ import {
 } from "./htmlStyles";
 import type { NormalizedNode, NormalizedFrame } from "../normalizedNode";
 import { indentString } from "../common/indentString";
-import { htmlColorFromFills } from "./builderImpl/htmlColor";
+import { backgroundStyles } from "./builderImpl/htmlColor";
 import { HtmlTextBuilder } from "./htmlTextBuilder";
 import { HtmlDefaultBuilder } from "./htmlDefaultBuilder";
 import { htmlAutoLayoutProps } from "./builderImpl/htmlAutoLayout";
@@ -23,13 +37,13 @@ import {
   getPlaceholderImage,
   nodeHasImageFill,
 } from "../common/images";
-import { addWarning } from "../common/commonConversionWarnings";
 
 // Define better type for the output
 export interface HtmlOutput {
   html: string;
   css?: string;
   textStyles: string;
+  entry?: string;
 }
 
 // Define HTML generation modes for better type safety
@@ -42,36 +56,46 @@ export type HtmlGenerationMode =
 // Generate component code based on the specified mode
 function generateComponentCode(
   html: string,
-  sceneNode: Array<NormalizedNode>,
+  componentName: string,
   mode: HtmlGenerationMode,
   cssCollection: CSSCollection,
+  responsiveCSS?: string,
 ): string {
   switch (mode) {
     case "styled-components":
-      return generateReactComponent(html, sceneNode, cssCollection);
+      return generateReactComponent(
+        html,
+        componentName,
+        cssCollection,
+        responsiveCSS,
+      );
     case "svelte":
-      return generateSvelteComponent(html, cssCollection);
+      return generateSvelteComponent(html, cssCollection, responsiveCSS);
     case "html":
     case "jsx":
     default:
-      return html;
+      if (!responsiveCSS) return html;
+      const style = responsiveStyleElement(responsiveCSS, mode === "jsx");
+      return mode === "jsx"
+        ? `<>\n${style}\n${html}\n</>`
+        : style + "\n" + html;
   }
 }
 
 // Generate React component from HTML, with optional styled-components
 function generateReactComponent(
   html: string,
-  sceneNode: Array<NormalizedNode>,
+  componentName: string,
   cssCollection: CSSCollection,
+  responsiveCSS?: string,
 ): string {
   const styledComponentsCode = generateStyledComponents(cssCollection);
 
-  const componentName = getReactComponentName(sceneNode[0]);
   const body = !html
     ? "null"
-    : sceneNode.length === 1
-      ? html
-      : `<>\n${html}\n</>`;
+    : responsiveCSS
+      ? `<>\n${responsiveStyleElement(responsiveCSS, true)}\n${html}\n</>`
+      : html;
 
   const imports = [
     'import React from "react";',
@@ -92,6 +116,7 @@ ${indentString(body, 4)}
 function generateSvelteComponent(
   html: string,
   cssCollection: CSSCollection,
+  responsiveCSS?: string,
 ): string {
   // Build CSS classes similar to styled-components but for Svelte
   const cssRules: string[] = [];
@@ -105,6 +130,7 @@ function generateSvelteComponent(
     );
   });
 
+  if (responsiveCSS) cssRules.push(responsiveCSS);
   return `${html}
 
 <style>
@@ -115,17 +141,32 @@ ${cssRules.join("\n\n")}
 export const htmlMain = async (
   sceneNode: Array<NormalizedNode>,
   settings: PluginSettings,
-  isPreview: boolean = false,
+  isPreview = false,
+  reportWarning?: (message: string) => void,
+  previewImage?: HtmlRenderContext["previewImage"],
 ): Promise<HtmlOutput> => {
+  const selection = !isPreview ? responsiveSelection(sceneNode) : undefined;
+  const componentName = getReactComponentName(
+    selection?.name ?? sceneNode[0]?.uniqueName ?? sceneNode[0]?.name,
+  );
   const context: HtmlRenderContext = {
     ...settings,
     preview: isPreview,
+    previewImage,
+    reportWarning,
+    linkTargets: webLinkTargets(sceneNode, settings.embedVectors),
     segments: [],
     cssCollection: Object.create(null),
     classNameCounters: new Map(),
-    componentNameCounters: new Map([[getReactComponentName(sceneNode[0]), 0]]),
+    componentNameCounters: new Map([[componentName, 0]]),
   };
-  let htmlContent = await htmlWidgetGenerator(sceneNode, context);
+  const responsive =
+    selection &&
+    (await renderResponsiveWebSelection(selection, (node) =>
+      htmlWidgetGenerator([node], context),
+    ));
+  let htmlContent =
+    responsive?.markup ?? (await htmlWidgetGenerator(sceneNode, context));
   // remove the initial \n that is made in Container.
   if (htmlContent.length > 0 && htmlContent.startsWith("\n")) {
     htmlContent = htmlContent.slice(1, htmlContent.length);
@@ -133,13 +174,20 @@ export const htmlMain = async (
 
   const mode = settings.htmlGenerationMode;
   const html = generateComponentCode(
-    htmlContent,
-    sceneNode,
+    (mode === "jsx" || mode === "styled-components") &&
+      !responsive &&
+      sceneNode.length > 1 &&
+      htmlContent
+      ? `<>\n${htmlContent}\n</>`
+      : htmlContent,
+    componentName,
     mode,
     context.cssCollection,
+    responsive?.css,
   );
   return {
     html,
+    ...(mode === "styled-components" ? { entry: componentName } : {}),
     textStyles: formatTextStyles(context),
     ...(mode === "html" && Object.keys(context.cssCollection).length
       ? { css: getCollectedCSS(context.cssCollection) }
@@ -150,27 +198,52 @@ export const htmlMain = async (
 export const generateHTMLPreview = async (
   nodes: NormalizedNode[],
   settings: PluginSettings,
+  reportWarning?: (message: string) => void,
+  previewImage?: HtmlRenderContext["previewImage"],
 ): Promise<HTMLPreview> => {
   const visible = getVisibleNodes(nodes);
-  const result = await htmlMain(
-    visible,
-    {
-      ...settings,
-      htmlGenerationMode: "html",
-    },
-    visible.length === 1,
+  const previews = await Promise.all(
+    visible.map(async (node) => {
+      const { html } = await htmlMain(
+        [node],
+        { ...settings, htmlGenerationMode: "html" },
+        true,
+        reportWarning,
+        previewImage,
+      );
+      // Figma bakes rotation into exported SVGs. Their wrapper has no CSS transform.
+      const svgBounds =
+        settings.embedVectors && node.canBeFlattened && node.svg
+          ? node.absoluteBoundingBox
+          : undefined;
+      const { left, top, width, height } = previewBounds(
+        svgBounds
+          ? {
+              ...node,
+              width: svgBounds.width,
+              height: svgBounds.height,
+              rotation: 0,
+              cumulativeRotation: 0,
+            }
+          : node,
+      );
+      const content = `<div style="position: relative; width: ${width}px; height: ${height}px"><div style="position: absolute; left: ${left}px; top: ${top}px; width: ${node.width}px; height: ${node.height}px">${html}</div></div>`;
+      return { width, height, content: html ? content : "" };
+    }),
   );
-
-  if (visible.length > 1) {
-    result.html = `<div style="width: 100%; height: 100%">${result.html}</div>`;
-  }
-
   return {
     size: {
       width: visible.reduce((width, node) => Math.max(width, node.width), 0),
       height: visible.reduce((sum, node) => sum + node.height, 0),
     },
-    content: result.html,
+    viewport: {
+      width: previews.reduce(
+        (width, preview) => Math.max(width, preview.width),
+        0,
+      ),
+      height: previews.reduce((sum, preview) => sum + preview.height, 0),
+    },
+    content: previews.map((preview) => preview.content).join(""),
   };
 };
 
@@ -178,22 +251,43 @@ const htmlWidgetGenerator = async (
   sceneNode: ReadonlyArray<NormalizedNode>,
   settings: HtmlRenderContext,
 ): Promise<string> => {
-  // filter non visible nodes. This is necessary at this step because conversion already happened.
-  const promiseOfConvertedCode = getVisibleNodes(sceneNode).map(
+  return renderWebLayers(
+    sceneNode,
     convertNode(settings),
+    settings.htmlGenerationMode === "jsx" ||
+      settings.htmlGenerationMode === "styled-components",
+    settings.reportWarning,
   );
-  const code = (await Promise.all(promiseOfConvertedCode)).join("");
-  return code;
 };
 
 const convertNode =
   (settings: HtmlRenderContext) => async (node: NormalizedNode) => {
     if (settings.embedVectors && node.canBeFlattened) {
       const altNode = await renderAndAttachSVG(node);
-      if (altNode.svg) {
-        return htmlWrapSVG(altNode, settings);
-      }
+      const svg = embeddedSvg(
+        altNode,
+        settings.htmlGenerationMode === "jsx" ||
+          settings.htmlGenerationMode === "styled-components",
+      );
+      if (svg) return htmlWrapSVG(altNode, settings, svg);
     }
+
+    const outline = webOutline(
+      node,
+      settings.htmlGenerationMode === "jsx" ||
+        settings.htmlGenerationMode === "styled-components",
+    );
+    if (settings.embedVectors && node.canBeFlattened) {
+      if (outline || node.type !== "VECTOR")
+        settings.reportWarning?.(
+          `${node.name}: Could not embed the SVG. A fallback is shown when available.`,
+        );
+    }
+
+    if (outline)
+      return new HtmlDefaultBuilder(node, settings)
+        .commonPositionStyles()
+        .buildElement(outline);
 
     switch (node.type) {
       case "RECTANGLE":
@@ -219,17 +313,12 @@ const convertNode =
       case "LINE":
         return htmlLine(node, settings);
       case "VECTOR":
-        if (!settings.embedVectors && !settings.preview) {
-          addWarning("Vector is not supported");
-        }
-        return await htmlContainer(
-          { ...node, type: "RECTANGLE" } as any,
-          "",
-          [],
-          settings,
+        settings.reportWarning?.(
+          vectorPlaceholderMessage(node, settings.embedVectors),
         );
+        return await htmlContainer(node, "", [], settings);
       default:
-        addWarning(`${node.type} node is not supported`);
+        settings.reportWarning?.(unsupportedLayerMessage(node, "HTML"));
         return "";
     }
   };
@@ -237,9 +326,8 @@ const convertNode =
 const htmlWrapSVG = (
   node: NormalizedNode,
   settings: HtmlRenderContext,
+  svg: string,
 ): string => {
-  if (node.svg === "") return "";
-
   const builder = new HtmlDefaultBuilder(node, settings)
     .addData("svg-wrapper")
     .position();
@@ -248,7 +336,7 @@ const htmlWrapSVG = (
   // to add inline CSS variables in most cases. The browser will use the fallbacks
   // if the variables aren't defined in the CSS.
 
-  return builder.buildElement(`\n${indentString(node.svg ?? "")}`);
+  return builder.buildElement(`\n${indentString(svg)}`);
 };
 
 // For htmlText and htmlContainer, use the htmlGenerationMode to determine styling approach
@@ -269,14 +357,15 @@ const htmlText = (
   const first = node.styledTextSegments?.[0];
   const styleOnContainer =
     inline && styledHtml.length === 1 && styledHtml[0].tag === "span";
-  if (first && !styleOnContainer) layoutBuilder.paragraphFont(first);
-  let content = styledHtml
-    .map((segment) => {
-      const { tag, text, styles, className, componentName } = segment;
-      if (styleOnContainer) {
-        layoutBuilder.addStyles(...styles);
-        return text;
-      }
+  if (styleOnContainer) layoutBuilder.addStyles(...styledHtml[0].styles);
+  else if (first) layoutBuilder.paragraphFont(first);
+  const jsx = layoutBuilder.isJSX || layoutBuilder.useStyledComponents;
+  const paragraphs = renderWebParagraphs(
+    node.styledTextSegments ?? [],
+    styledHtml.map(({ lines }) => lines),
+    (text, index) => {
+      const { tag, styles, className, componentName } = styledHtml[index];
+      if (styleOnContainer) return text;
       const element = componentName ?? tag;
       const attributes = inline
         ? formatStyleAttribute(styles, layoutBuilder.isJSX)
@@ -284,20 +373,23 @@ const htmlText = (
           ? ` class="${className}"`
           : "";
       return `<${element}${attributes}>${text}</${element}>`;
-    })
-    .join("");
-  const lines = textLineLimit(node);
+    },
+    settings.linkTargets,
+    jsx,
+  );
+  let content = paragraphs.markup;
+  const lines = exportedTextLineLimit(node);
   if (lines) {
-    const jsx = layoutBuilder.isJSX || layoutBuilder.useStyledComponents;
+    const tag = paragraphs.structured ? "div" : "span";
     const clampStyles = [
       formatWithJSX("display", jsx, "-webkit-box"),
       formatWithJSX("-webkit-box-orient", jsx, "vertical"),
       formatWithJSX("-webkit-line-clamp", jsx, String(lines)),
       formatWithJSX("overflow", jsx, "hidden"),
     ];
-    content = `<span${formatStyleAttribute(clampStyles, jsx)}>${content}</span>`;
+    content = `<${tag}${formatStyleAttribute(clampStyles, jsx)}>${content}</${tag}>`;
   }
-  return layoutBuilder.buildElement(content);
+  return layoutBuilder.buildElement(content, "div", webTextDirection(node));
 };
 
 const htmlFrame = async (
@@ -329,42 +421,63 @@ const htmlContainer = async (
     return children;
   }
 
-  const builder = new HtmlDefaultBuilder(node, settings)
-    .commonPositionStyles()
-    .commonShapeStyles();
-
-  let tag = "div";
-  let src = "";
-
+  let image = "";
+  let rasterized = false;
+  const embedsImage =
+    !settings.previewImage &&
+    settings.embedImages &&
+    settings.framework === "HTML";
+  const exportsAsset = typeof settings.imagePlaceholderMode === "object";
   if (nodeHasImageFill(node)) {
-    const hasChildren = "children" in node && node.children.length > 0;
-    let imgUrl = "";
-
-    if (
-      settings.embedImages &&
-      (settings as PluginSettings).framework === "HTML"
-    ) {
-      imgUrl = (await exportNodeAsBase64PNG(node, hasChildren)) ?? "";
-    } else {
-      imgUrl = getPlaceholderImage(
+    if (settings.previewImage) {
+      image = (await settings.previewImage(node)) ?? "";
+      rasterized = Boolean(image);
+    } else if (embedsImage) {
+      try {
+        image = await exportNodeAsBase64PNG(node);
+        rasterized = true;
+      } catch {
+        settings.reportWarning?.(
+          `${node.name}: Could not embed the image fill. A placeholder is shown.`,
+        );
+      }
+    }
+    if (!image) {
+      image = getPlaceholderImage(
         node.width,
         node.height,
         node.id,
         settings.imagePlaceholderMode,
       );
+      rasterized = exportsAsset;
     }
+  }
+  const builder = new HtmlDefaultBuilder(
+    image ? { ...node, fills: [] } : node,
+    settings,
+  )
+    .commonPositionStyles()
+    .commonShapeStyles();
 
-    if (hasChildren) {
+  let tag = "div";
+  let src = "";
+  if (image && !rasterized && node.fills.length > 1) {
+    builder.addStyles(
+      ...backgroundStyles(node.fills, builder.isJSX, image, node),
+    );
+  } else if (image) {
+    const useBackground = webImageNeedsBackground(node, settings);
+    if (useBackground) {
+      const jsx = builder.isJSX;
       builder.addStyles(
-        formatWithJSX(
-          "background-image",
-          settings.htmlGenerationMode === "jsx",
-          `url(${imgUrl})`,
-        ),
+        formatWithJSX("background-image", jsx, `url(${image})`),
+        formatWithJSX("background-size", jsx, "100% 100%"),
+        formatWithJSX("background-repeat", jsx, "no-repeat"),
       );
     } else {
       tag = "img";
-      src = ` src="${imgUrl}"`;
+      builder.addStyles(formatWithJSX("display", builder.isJSX, "block"));
+      src = ` src="${image}" alt=""`;
     }
   }
 
@@ -399,26 +512,9 @@ const htmlLine = (
     .commonPositionStyles()
     .shadow();
   builder.blur();
-  const color = htmlColorFromFills(node.strokes);
-  if (!color || typeof node.strokeWeight !== "number" || node.strokeWeight <= 0)
-    return builder.buildElement();
-
-  // A line has zero layout height. Center one painted stroke on its local axis.
-  const jsx = builder.isJSX || builder.useStyledComponents;
-  const dash = hasStrokeDashes(node) ? "dashed" : "solid";
-  const stroke = formatStyleAttribute(
-    [
-      formatWithJSX("display", jsx, "block"),
-      formatWithJSX(
-        "border-top",
-        jsx,
-        `${node.strokeWeight}px ${dash} ${color}`,
-      ),
-      formatWithJSX("transform", jsx, "translateY(-50%)"),
-    ],
-    jsx,
+  return builder.buildElement(
+    webStrokeLine(node, builder.isJSX || builder.useStyledComponents),
   );
-  return builder.buildElement(`<span${stroke}></span>`);
 };
 
 const formatTextStyles = (settings: HtmlRenderContext) => {

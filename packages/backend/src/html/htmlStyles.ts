@@ -12,6 +12,9 @@ export interface CSSCollection {
 
 export interface HtmlRenderContext extends PluginSettings {
   preview: boolean;
+  previewImage?: (node: NormalizedNode) => Promise<string | undefined>;
+  reportWarning?: (message: string) => void;
+  linkTargets: ReadonlySet<string>;
   cssCollection: CSSCollection;
   classNameCounters: Map<string, number>;
   componentNameCounters: Map<string, number>;
@@ -127,12 +130,7 @@ export function generateStyledComponents(cssCollection: CSSCollection): string {
 }
 
 // Get a valid React component name from a layer name
-export function getReactComponentName(
-  node: NormalizedNode | undefined,
-): string {
-  // Use uniqueName if available, otherwise use name
-  const name = node?.uniqueName || node?.name;
-
+export function getReactComponentName(name: string | undefined): string {
   // Default name if nothing valid is provided
   if (!name || name.trim() === "") {
     return "App";

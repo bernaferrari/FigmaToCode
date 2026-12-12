@@ -14,8 +14,11 @@
   },
   "dependencies": {
     "@figma/plugin-typings": "^1.143.0",
+    "@xmldom/xmldom": "^0.9.12",
     "fflate": "^0.8.3",
     "html-entities": "^2.6.0",
+    "react-property": "^2.0.2",
+    "style-to-js": "^2.0.2",
     "types": "workspace:*"
   },
   "devDependencies": {

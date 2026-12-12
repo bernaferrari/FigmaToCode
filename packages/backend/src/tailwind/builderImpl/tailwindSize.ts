@@ -8,6 +8,7 @@ import {
   webFlexMinimums,
 } from "../../common/nodeWidthHeight";
 import { numberToFixedString } from "../../common/numToAutoFixed";
+import { webAbsoluteLayout } from "../../common/webAbsoluteLayout";
 
 /**
  * Formats a size value into a Tailwind class
@@ -41,7 +42,9 @@ export const tailwindSizePartial = (
   const size = nodeSize(node);
   const nodeParent = node.parent;
   const fillsContainingBlock =
-    nodeParent?.layoutMode === "GRID" || commonIsAbsolutePosition(node);
+    node.isResponsiveVariant ||
+    nodeParent?.layoutMode === "GRID" ||
+    commonIsAbsolutePosition(node);
 
   let w = "";
   if (typeof size.width === "number") {
@@ -109,6 +112,12 @@ export const tailwindSizePartial = (
   if (minHeight !== undefined) {
     constraints.push(formatTailwindSizeValue(settings, minHeight, "min-h"));
   }
+
+  const absolute = webAbsoluteLayout(node);
+  if (absolute?.width)
+    w = absolute.width === "auto" ? "w-auto" : `w-[${absolute.width}]`;
+  if (absolute?.height)
+    h = absolute.height === "auto" ? "h-auto" : `h-[${absolute.height}]`;
 
   // Technically size exists since Tailwind 3.4 (December 2023), but to avoid confusion, restrict to 4,
   if (settings.useTailwind4 && w.startsWith("w-") && h.startsWith("h-")) {

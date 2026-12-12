@@ -12,6 +12,7 @@ import dart from "react-syntax-highlighter/dist/esm/languages/prism/dart";
 import jsx from "react-syntax-highlighter/dist/esm/languages/prism/jsx";
 import kotlin from "react-syntax-highlighter/dist/esm/languages/prism/kotlin";
 import markup from "react-syntax-highlighter/dist/esm/languages/prism/markup";
+import css from "react-syntax-highlighter/dist/esm/languages/prism/css";
 import swift from "react-syntax-highlighter/dist/esm/languages/prism/swift";
 import theme from "react-syntax-highlighter/dist/esm/styles/prism/coldark-dark";
 import { CopyButton } from "./CopyButton";
@@ -21,10 +22,11 @@ import { TailwindSettings } from "./TailwindSettings";
 import DownloadMenu from "./DownloadMenu";
 
 for (const [name, grammar] of Object.entries({
+  markup,
+  css,
   dart,
   jsx,
   kotlin,
-  markup,
   swift,
 })) {
   SyntaxHighlighter.registerLanguage(name, grammar);
@@ -36,6 +38,7 @@ interface CodePanelProps {
   loading: boolean;
   selectedFramework: Framework;
   settings: PluginSettings | null;
+  outputSettings?: PluginSettings;
   preferenceOptions: LocalCodegenPreferenceOptions[];
   selectPreferenceOptions: SelectPreferenceOptions[];
   onPreferenceChanged: (
@@ -48,21 +51,38 @@ interface CodePanelProps {
 }
 
 const CodePanel = (props: CodePanelProps) => {
-  const [syntaxHovered, setSyntaxHovered] = useState(false);
-  const [isExpanded, setIsExpanded] = useState(false);
   const initialLinesToShow = 25;
   const {
     code,
+    loading,
     preferenceOptions,
     selectPreferenceOptions,
     selectedFramework,
     settings,
+    outputSettings = settings,
     onPreferenceChanged,
     onDownloadProject,
     isDownloadingProject = false,
     projectDownloadError,
   } = props;
   const isCodeEmpty = code === "";
+  const outputFramework = outputSettings?.framework ?? selectedFramework;
+  const [preview, setPreview] = useState({
+    code,
+    outputSettings,
+    expanded: false,
+  });
+  const sameExport =
+    preview.code === code && preview.outputSettings === outputSettings;
+  if (!sameExport) setPreview({ code, outputSettings, expanded: false });
+  const isExpanded = sameExport && preview.expanded;
+  const switchingFramework = loading && outputFramework !== selectedFramework;
+  const settingsFramework = switchingFramework
+    ? outputFramework
+    : selectedFramework;
+  const visibleSettings = switchingFramework
+    ? (outputSettings ?? null)
+    : settings;
 
   // Function to truncate code to a specific number of lines
   const truncateCode = (codeString: string, lines: number) => {
@@ -82,16 +102,6 @@ const CodePanel = (props: CodePanelProps) => {
     ? truncateCode(code, initialLinesToShow)
     : code;
   const showMoreButton = lineCount > initialLinesToShow;
-  const showCodeCopyButton = lineCount > 5;
-  const canDownloadProject =
-    selectedFramework === "Flutter" ||
-    selectedFramework === "HTML" ||
-    selectedFramework === "SwiftUI" ||
-    selectedFramework === "Tailwind";
-
-  const handleButtonHover = () => setSyntaxHovered(true);
-  const handleButtonLeave = () => setSyntaxHovered(false);
-
   // Memoized preference groups for better performance
   const {
     essentialPreferences,
@@ -100,7 +110,7 @@ const CodePanel = (props: CodePanelProps) => {
   } = useMemo(() => {
     // Get preferences for the current framework
     const frameworkPreferences = preferenceOptions.filter((preference) =>
-      preference.includedLanguages?.includes(selectedFramework),
+      preference.includedLanguages?.includes(settingsFramework),
     );
 
     // Define preference grouping based on property names
@@ -124,37 +134,32 @@ const CodePanel = (props: CodePanelProps) => {
         stylingPropertyNames.includes(p.propertyName),
       ),
       selectableSettingsFiltered: selectPreferenceOptions.filter((p) =>
-        p.includedLanguages?.includes(selectedFramework),
+        p.includedLanguages?.includes(settingsFramework),
       ),
     };
-  }, [preferenceOptions, selectPreferenceOptions, selectedFramework]);
+  }, [preferenceOptions, selectPreferenceOptions, settingsFramework]);
 
   const hasSettingsBeforeStyling =
     essentialPreferences.length > 0 || selectableSettingsFiltered.length > 0;
 
   return (
     <div className="w-full flex flex-col gap-2 mt-2">
-      <div className="flex items-center justify-between w-full">
-        <p className="text-lg font-medium text-center text-foreground rounded-lg">
-          {selectedFramework} output
-        </p>
-        {!isCodeEmpty && (
+      {!isCodeEmpty && (
+        <div className="sticky top-0 z-20 flex items-center justify-between gap-2 bg-background py-1">
+          <h3 className="text-base font-semibold">Code</h3>
           <div className="flex items-center gap-1.5">
-            {onDownloadProject && canDownloadProject && (
+            {onDownloadProject && (
               <DownloadMenu
-                framework={selectedFramework}
+                framework={outputFramework}
                 onDownload={onDownloadProject}
                 isDownloading={isDownloadingProject}
+                disabled={loading}
               />
             )}
-            <CopyButton
-              value={code}
-              onMouseEnter={handleButtonHover}
-              onMouseLeave={handleButtonLeave}
-            />
+            <CopyButton value={code} disabled={loading} />
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {projectDownloadError && (
         <p className="text-sm text-destructive" role="alert">
@@ -162,30 +167,31 @@ const CodePanel = (props: CodePanelProps) => {
         </p>
       )}
 
-      <div className="flex flex-col p-3 bg-card border rounded-lg text-sm">
+      <div
+        className="flex flex-col p-3 bg-card border rounded-lg text-sm"
+        inert={switchingFramework}
+      >
         {/* Essential settings always shown */}
         <SettingsGroup
           title=""
           settings={essentialPreferences}
           alwaysExpanded={true}
-          selectedSettings={settings}
+          selectedSettings={visibleSettings}
           onPreferenceChanged={onPreferenceChanged}
         />
 
         {/* Framework-specific options */}
         {selectableSettingsFiltered.length > 0 && (
           <div className="mb-2 flex flex-col gap-2 last:mb-0">
-            <p className="text-xs font-medium text-gray-700 dark:text-gray-300">
-              {selectedFramework} Options
-            </p>
             {selectableSettingsFiltered.map((preference) => {
               // Regular toggle buttons for other options
               return (
                 <FrameworkTabs
                   key={preference.propertyName}
+                  label={preference.label}
                   options={preference.options}
                   selectedValue={
-                    (settings?.[preference.propertyName] ??
+                    (visibleSettings?.[preference.propertyName] ??
                       preference.options.find((option) => option.isDefault)
                         ?.value ??
                       "") as string
@@ -201,17 +207,17 @@ const CodePanel = (props: CodePanelProps) => {
 
         {/* Styling preferences with custom prefix for Tailwind */}
         {(stylingPreferences.length > 0 ||
-          selectedFramework === "Tailwind") && (
+          settingsFramework === "Tailwind") && (
           <div className={hasSettingsBeforeStyling ? "mt-2" : undefined}>
             <SettingsGroup
               title="Styling Options"
               settings={stylingPreferences}
-              selectedSettings={settings}
+              selectedSettings={visibleSettings}
               onPreferenceChanged={onPreferenceChanged}
             >
-              {selectedFramework === "Tailwind" && (
+              {settingsFramework === "Tailwind" && (
                 <TailwindSettings
-                  settings={settings}
+                  settings={visibleSettings}
                   onPreferenceChanged={onPreferenceChanged}
                 />
               )}
@@ -220,47 +226,34 @@ const CodePanel = (props: CodePanelProps) => {
         )}
       </div>
 
-      <div
-        className={`relative rounded-lg ring-green-600 transition-all duration-200 ${
-          syntaxHovered ? "ring-2" : "ring-0"
-        }`}
-      >
-        {props.loading ? (
-          <output className="block p-3 text-sm text-muted-foreground">
-            Generating {selectedFramework} code…
-          </output>
-        ) : isCodeEmpty ? (
-          props.conversionFailed ? null : (
+      <div>
+        {isCodeEmpty ? (
+          loading || props.conversionFailed ? null : (
             <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
               No code was generated for the selected layers.
             </p>
           )
         ) : (
           <>
-            {showCodeCopyButton && (
-              <div className="pointer-events-none sticky top-3 z-10 h-0">
-                <CopyButton
-                  value={code}
-                  showLabel={false}
-                  onMouseEnter={handleButtonHover}
-                  onMouseLeave={handleButtonLeave}
-                  className="pointer-events-auto absolute right-2 top-2 h-7 w-7 rounded-md bg-neutral-800/90 p-0 text-neutral-200 shadow-sm ring-1 ring-white/10 backdrop-blur-sm hover:bg-neutral-600 hover:text-white hover:ring-white/20 dark:bg-neutral-800/90 dark:hover:bg-neutral-600"
-                />
-              </div>
-            )}
             <SyntaxHighlighter
+              wrapLongLines={outputFramework === "Compose"}
+              codeTagProps={
+                outputFramework === "Compose"
+                  ? { style: { overflowWrap: "anywhere" } }
+                  : undefined
+              }
               language={
-                (selectedFramework === "HTML" &&
-                  (settings?.htmlGenerationMode === "styled-components" ||
-                    settings?.htmlGenerationMode === "jsx")) ||
-                (selectedFramework === "Tailwind" &&
-                  settings?.tailwindGenerationMode === "jsx")
+                (outputFramework === "HTML" &&
+                  (outputSettings?.htmlGenerationMode === "styled-components" ||
+                    outputSettings?.htmlGenerationMode === "jsx")) ||
+                (outputFramework === "Tailwind" &&
+                  outputSettings?.tailwindGenerationMode === "jsx")
                   ? "jsx"
-                  : selectedFramework === "Flutter"
+                  : outputFramework === "Flutter"
                     ? "dart"
-                    : selectedFramework === "SwiftUI"
+                    : outputFramework === "SwiftUI"
                       ? "swift"
-                      : selectedFramework === "Compose"
+                      : outputFramework === "Compose"
                         ? "kotlin"
                         : "html"
               }
@@ -270,10 +263,7 @@ const CodePanel = (props: CodePanelProps) => {
                 borderRadius: 8,
                 marginTop: 0,
                 marginBottom: 0,
-                backgroundColor: syntaxHovered ? "#1E2B1A" : "#1B1B1B",
-                transitionProperty: "all",
-                transitionTimingFunction: "ease",
-                transitionDuration: "0.2s",
+                backgroundColor: "#1B1B1B",
               }}
             >
               {displayedCode}
@@ -281,12 +271,14 @@ const CodePanel = (props: CodePanelProps) => {
             {showMoreButton && (
               <div className="flex justify-center dark:bg-[#1B1B1B] border-t dark:border-gray-700">
                 <button
-                  onClick={() => setIsExpanded(!isExpanded)}
+                  type="button"
+                  onClick={() =>
+                    setPreview({ ...preview, expanded: !isExpanded })
+                  }
                   className="text-xs w-full flex justify-center py-3 text-blue-500 hover:text-blue-400 transition-colors"
-                  aria-label="Show more code. This could be slow or freeze Figma for a few seconds."
-                  title="Show more code. This could be slow or freeze Figma for a few seconds."
+                  aria-expanded={isExpanded}
                 >
-                  {isExpanded ? "Show Less" : "Show More"}
+                  {isExpanded ? "Show less code" : "Show more code"}
                 </button>
               </div>
             )}

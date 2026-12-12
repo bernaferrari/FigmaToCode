@@ -3,10 +3,13 @@ import {
   convertToCode,
   extractProjectImageNodeIds,
   generateProjectZip,
+  renderSelection,
+  newProjectAssetPrefix,
   replaceProjectImagePlaceholders,
 } from "backend";
 import { nodesToJSON } from "backend/src/altNodes/jsonNodeConversion";
-import { exportNodeAsPNG } from "backend/src/common/images";
+import { exportImageFillAsPNG } from "backend/src/common/images";
+import { responsiveSelection } from "backend/src/common/responsiveSelection";
 type ExportedProjectImage = {
   name: string;
   bytes: Uint8Array;
@@ -14,13 +17,14 @@ type ExportedProjectImage = {
 };
 
 const allowedFormatsByFramework: Record<
-  "Flutter" | "HTML" | "SwiftUI" | "Tailwind",
+  PluginSettings["framework"],
   DownloadProjectFormat[]
 > = {
+  Compose: ["compose"],
   Flutter: ["flutter"],
-  HTML: ["html", "nextjs", "vite"],
+  HTML: ["html", "nextjs", "vite", "svelte", "styled-components"],
   SwiftUI: ["swiftui"],
-  Tailwind: ["html", "nextjs", "vite"],
+  Tailwind: ["html", "nextjs", "vite", "twig"],
 };
 
 const toKebab = (value: string) =>
@@ -80,8 +84,7 @@ const exportProjectImages = async (
         );
       }
 
-      const hasChildren = "children" in node && node.children.length > 0;
-      const bytes = await exportNodeAsPNG(node, hasChildren);
+      const bytes = await exportImageFillAsPNG(node);
       rawAssetBytes += bytes.byteLength;
       if (rawAssetBytes > 25 * 1024 * 1024) {
         throw new Error(
@@ -122,41 +125,58 @@ const generateDownloadCode = async (
   nodes: readonly SceneNode[],
   format: DownloadProjectFormat,
   pluginSettings: PluginSettings,
+  assetPrefix: string,
 ) => {
   const convertedSelection = await nodesToJSON(nodes, pluginSettings);
 
   if (convertedSelection.length === 0) {
     throw new Error("The selection contains no exportable layers.");
   }
-
   const webMode = format === "nextjs" || format === "vite" ? "jsx" : "html";
-  const code = await convertToCode(convertedSelection, {
+  const settings: PluginSettings = {
     ...pluginSettings,
     embedImages: false,
-    imagePlaceholderMode: "asset",
+    imagePlaceholderMode: { assetPrefix },
     flutterGenerationMode: "fullApp",
+    composeGenerationMode: "screen",
     swiftUIGenerationMode: "preview",
-    tailwindGenerationMode: webMode,
-    htmlGenerationMode: webMode,
-  });
+    tailwindGenerationMode: format === "twig" ? "twig" : webMode,
+    htmlGenerationMode:
+      format === "svelte" || format === "styled-components" ? format : webMode,
+  };
+  const { code, project } = await renderSelection(convertedSelection, settings);
   if (!code.trim()) {
     throw new Error("The selected layers produced no code for this format.");
   }
-  return code;
+  const offlineHtml =
+    (format === "html" || format === "twig") &&
+    settings.framework === "Tailwind"
+      ? await convertToCode(convertedSelection, {
+          ...settings,
+          framework: "HTML",
+        })
+      : undefined;
+  return {
+    code,
+    project,
+    offlineHtml,
+    responsiveName: responsiveSelection(convertedSelection)?.name,
+  };
 };
 
 export const downloadProject = async (
   format: DownloadProjectFormat,
   pluginSettings: PluginSettings,
 ) => {
-  if (!["flutter", "html", "nextjs", "swiftui", "vite"].includes(format)) {
+  if (
+    !Object.values(allowedFormatsByFramework).some((formats) =>
+      formats.includes(format),
+    )
+  ) {
     throw new Error(`Invalid download format: ${format}.`);
   }
 
-  if (
-    pluginSettings.framework === "Compose" ||
-    !allowedFormatsByFramework[pluginSettings.framework].includes(format)
-  ) {
+  if (!allowedFormatsByFramework[pluginSettings.framework].includes(format)) {
     throw new Error(
       `${format} export is not available for ${pluginSettings.framework}.`,
     );
@@ -167,18 +187,52 @@ export const downloadProject = async (
     throw new Error("Please select at least one layer to export.");
   }
 
-  const rawCode = await generateDownloadCode(selection, format, pluginSettings);
-  const requiredImageNodeIds = extractProjectImageNodeIds(rawCode);
+  const assetPrefix = newProjectAssetPrefix();
+  const {
+    code: rawCode,
+    offlineHtml,
+    responsiveName,
+    project,
+  } = await generateDownloadCode(
+    selection,
+    format,
+    pluginSettings,
+    assetPrefix,
+  );
+  const requiredImageNodeIds = extractProjectImageNodeIds(rawCode, assetPrefix);
+  if (offlineHtml) {
+    for (const nodeId of extractProjectImageNodeIds(offlineHtml, assetPrefix)) {
+      requiredImageNodeIds.add(nodeId);
+    }
+  }
   const images = await exportProjectImages(selection, requiredImageNodeIds);
-  const code = replaceProjectImagePlaceholders(rawCode, images, format);
-  const rootName = getRootSelectionName(selection);
+  const code = replaceProjectImagePlaceholders(
+    rawCode,
+    images,
+    format,
+    assetPrefix,
+  );
+  const rootName =
+    (responsiveName && toKebab(responsiveName)) ||
+    getRootSelectionName(selection);
   const zipData = generateProjectZip(
     code,
     pluginSettings.framework,
     images,
     format,
     rootName,
-    pluginSettings,
+    {
+      ...pluginSettings,
+      offlineHtml:
+        offlineHtml &&
+        replaceProjectImagePlaceholders(
+          offlineHtml,
+          images,
+          format,
+          assetPrefix,
+        ),
+    },
+    project,
   );
 
   const maxMessageSizeBytes = 10 * 1024 * 1024;

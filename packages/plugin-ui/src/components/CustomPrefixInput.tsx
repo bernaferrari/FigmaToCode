@@ -48,8 +48,6 @@ const FormField = React.memo(
     const [isFocused, setIsFocused] = useState(false);
     const [hasChanges, setHasChanges] = useState(false);
     const [showSuccess, setShowSuccess] = useState(false);
-    const [hasError, setHasError] = useState(false);
-    const [errorMessage, setErrorMessage] = useState("");
     const inputId = useId();
     const inputRef = useRef<HTMLInputElement>(null);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -58,130 +56,57 @@ const FormField = React.memo(
     useEffect(() => {
       setInputValue(String(initialValue));
       setHasChanges(false);
-      setHasError(false);
-      setErrorMessage("");
     }, [initialValue]);
 
-    const validateInput = (value: string): boolean => {
-      // Text validation
-      if (type === "text") {
-        if (disallowedPattern && disallowedPattern.test(value)) {
-          setHasError(true);
-          setErrorMessage(disallowedMessage);
-          return false;
-        }
-        setHasError(false);
-        setErrorMessage("");
-        return true;
-      }
+    useEffect(() => {
+      if (!showSuccess) return;
+      const timer = setTimeout(() => setShowSuccess(false), 1500);
+      return () => clearTimeout(timer);
+    }, [showSuccess]);
 
-      // Number validation
+    // The same draft can be valid for Tailwind 3 but invalid for 4. Derive
+    // errors from the current rules, even when the field hasn't been edited.
+    const errorMessage = React.useMemo(() => {
+      if (type === "text")
+        return disallowedPattern?.test(inputValue) ? disallowedMessage : "";
       if (type === "number") {
-        // Check for non-numeric characters
-        if (/[^0-9]/.test(value)) {
-          setHasError(true);
-          setErrorMessage("Only numbers are allowed");
-          return false;
-        }
-
-        const numValue = parseInt(value, 10);
-
-        if (isNaN(numValue)) {
-          setHasError(true);
-          setErrorMessage("Please enter a valid number");
-          return false;
-        }
-
-        if (min !== undefined && numValue < min) {
-          setHasError(true);
-          setErrorMessage(`Minimum value is ${min}`);
-          return false;
-        }
-
-        if (max !== undefined && numValue > max) {
-          setHasError(true);
-          setErrorMessage(`Maximum value is ${max}`);
-          return false;
-        }
-
-        setHasError(false);
-        setErrorMessage("");
-        return true;
+        if (!inputValue) return "Please enter a valid number";
+        if (/[^0-9]/.test(inputValue)) return "Only numbers are allowed";
+        const number = Number(inputValue);
+        if (min !== undefined && number < min) return `Minimum value is ${min}`;
+        if (max !== undefined && number > max) return `Maximum value is ${max}`;
+        return "";
       }
-
-      if (type === "json") {
-        // Check if the string is empty skip validation
-        if (!value.trim()) {
-          setHasError(false);
-          setErrorMessage("");
-          return true;
-        }
-
-        try {
-          // Try to parse the JSON
-          const config = JSON.parse(value);
-
-          // Validate that the config is an object
+      if (!inputValue.trim()) return "";
+      try {
+        const config: unknown = JSON.parse(inputValue);
+        if (!config || typeof config !== "object" || Array.isArray(config))
+          return "Configuration must be a JSON object";
+        for (const [key, names] of Object.entries(config)) {
           if (
-            typeof config !== "object" ||
-            Array.isArray(config) ||
-            config === null
-          ) {
-            throw new Error("Configuration must be a valid JSON object");
-          }
-
-          for (const item in config) {
-            if (!Array.isArray(config[item])) {
-              throw new Error(
-                `Key ${item} is not valid and should be an array`,
-              );
-            }
-            config[item].forEach((val) => {
-              if (typeof val !== "string") {
-                throw new Error(`Values from Key ${item} should be string`);
-              }
-            });
-          }
-
-          // Additional validation could be added here based on expected structure
-          // For example, checking specific properties or types
-
-          // If valid, update the preference
-          setHasError(false);
-          setErrorMessage("");
-          return true;
-        } catch (error) {
-          // Handle parsing errors
-          console.error("Invalid JSON configuration:", error);
-          setHasError(true);
-          setErrorMessage(`Invalid JSON configuration: ${error}`);
-          // You could show an error message to the user here
-          // Or reset to default/previous value
-          return false;
+            !Array.isArray(names) ||
+            names.some((name) => typeof name !== "string")
+          )
+            return `Enter an array of font names for "${key}"`;
         }
+        return "";
+      } catch {
+        return "Enter a valid JSON configuration";
       }
+    }, [inputValue, type, min, max, disallowedPattern, disallowedMessage]);
+    const hasError = errorMessage !== "";
 
-      return true;
-    };
-
-    const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-      const newValue = e.target.value;
-      setInputValue(newValue);
-      validateInput(newValue);
-      setHasChanges(newValue !== String(initialValue));
-    };
-
-    const handleTextareaChange = (
-      e: React.ChangeEvent<HTMLTextAreaElement>,
+    const handleChange = (
+      e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
     ) => {
       const newValue = e.target.value;
       setInputValue(newValue);
-      validateInput(newValue);
+      setShowSuccess(false);
       setHasChanges(newValue !== String(initialValue));
     };
 
     const applyChanges = () => {
-      if (hasError) return;
+      if (!hasChanges || hasError) return;
 
       if (type === "number") {
         const numValue = parseInt(inputValue, 10);
@@ -196,7 +121,6 @@ const FormField = React.memo(
 
       // Show success indicator briefly
       setShowSuccess(true);
-      setTimeout(() => setShowSuccess(false), 1500);
     };
 
     const handleBlur = () => {
@@ -259,7 +183,7 @@ const FormField = React.memo(
             </Tooltip>
           )}
 
-          {showSuccess && (
+          {showSuccess && !hasError && (
             <span className="text-xs text-green-500 flex items-center gap-1 animate-fade-in-out">
               <Check className="w-3 h-3" /> Applied
             </span>
@@ -275,7 +199,7 @@ const FormField = React.memo(
                   aria-invalid={hasError}
                   ref={textareaRef}
                   value={inputValue}
-                  onChange={handleTextareaChange}
+                  onChange={handleChange}
                   onFocus={() => setIsFocused(true)}
                   onBlur={handleBlur}
                   onKeyDown={handleTextareaKeyDown}

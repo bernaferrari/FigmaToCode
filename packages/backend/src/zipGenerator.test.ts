@@ -12,7 +12,8 @@ const image: ProjectImage = {
   name: "hero-12-34.png",
   nodeId: "12:34",
 };
-const placeholder = "__FIGMA_IMAGE_12%3A34__";
+const prefix = "__FIGMA_ASSET_zip_test_";
+const placeholder = `${prefix}12%3A34__`;
 
 const unzipProject = (zip: Uint8Array) => {
   const files = unzipSync(zip);
@@ -24,9 +25,21 @@ const unzipProject = (zip: Uint8Array) => {
 };
 
 describe("project image references", () => {
+  it("keeps literal placeholder text when resolving a download's own image references", () => {
+    const prefix = "__FIGMA_ASSET_download_";
+    const literal = "__FIGMA_IMAGE_guide__";
+    const code = `<img src="${prefix}12%3A34__"><div>${literal}</div>`;
+    expect([...extractProjectImageNodeIds(code, prefix)]).toEqual(["12:34"]);
+    expect(replaceProjectImagePlaceholders(code, [image], "html", prefix)).toBe(
+      `<img src="images/hero-12-34.png"><div>${literal}</div>`,
+    );
+  });
   it("extracts and deduplicates encoded Figma node IDs", () => {
     expect([
-      ...extractProjectImageNodeIds(`<img src="${placeholder}">${placeholder}`),
+      ...extractProjectImageNodeIds(
+        `<img src="${placeholder}">${placeholder}`,
+        prefix,
+      ),
     ]).toEqual(["12:34"]);
   });
 
@@ -36,6 +49,7 @@ describe("project image references", () => {
         `DecorationImage(image: NetworkImage("${placeholder}"))`,
         [image],
         "flutter",
+        prefix,
       ),
     ).toBe(
       'DecorationImage(image: AssetImage("assets/images/hero-12-34.png"))',
@@ -44,27 +58,127 @@ describe("project image references", () => {
 
   it.each([
     ["html", "images/hero-12-34.png"],
+    ["twig", "images/hero-12-34.png"],
     ["nextjs", "/images/hero-12-34.png"],
     ["vite", "/images/hero-12-34.png"],
+    ["svelte", "/images/hero-12-34.png"],
+    ["styled-components", "/images/hero-12-34.png"],
     ["swiftui", "hero-12-34"],
+    ["compose", "figma_hero_12_34"],
   ] as const)("resolves %s image paths", (format, expectedPath) => {
     expect(
       replaceProjectImagePlaceholders(
         `Image("${placeholder}")`,
         [image],
         format,
+        prefix,
       ),
     ).toBe(`Image("${expectedPath}")`);
   });
 
   it("fails instead of substituting an unrelated image", () => {
     expect(() =>
-      replaceProjectImagePlaceholders(`<img src="${placeholder}">`, [], "html"),
+      replaceProjectImagePlaceholders(
+        `<img src="${placeholder}">`,
+        [],
+        "html",
+        prefix,
+      ),
     ).toThrow("Missing exported image for Figma node 12:34");
   });
 });
 
 describe("generated project archives", () => {
+  it("includes a dependency-free preview in static Tailwind downloads", () => {
+    const archive = unzipProject(
+      generateProjectZip(
+        '<div class="p-2"></div>',
+        "Tailwind",
+        [],
+        "html",
+        "example",
+        { useTailwind4: true, offlineHtml: '<div style="padding:8px"></div>' },
+      ),
+    );
+    expect(archive.text("example/index.html")).toContain('style="padding:8px"');
+    expect(archive.text("example/index.html")).not.toContain("<script");
+    expect(archive.text("example/tailwind.html")).toContain('class="p-2"');
+    expect(archive.text("example/tailwind.html")).toContain(
+      "@tailwindcss/browser@",
+    );
+  });
+
+  it("preserves Twig source alongside a separate offline preview", () => {
+    const archive = unzipProject(
+      generateProjectZip(
+        '<img class="w-4" src="images/hero-12-34.png">{{ title }}',
+        "Tailwind",
+        [image],
+        "twig",
+        "example",
+        {
+          useTailwind4: true,
+          offlineHtml: '<img src="images/hero-12-34.png">',
+        },
+      ),
+    );
+    expect(archive.text("example/index.twig")).toContain("{{ title }}");
+    expect(archive.text("example/index.html")).not.toContain("<script");
+    expect(archive.files["example/images/hero-12-34.png"]).toEqual(image.bytes);
+  });
+
+  it("uses the original Svelte and styled-components source in their starters", () => {
+    const svelte = unzipProject(
+      generateProjectZip("<p>Hello</p>", "HTML", [], "svelte"),
+    );
+    expect(svelte.text("src/main.ts")).toContain(
+      'import App from "./App.svelte"',
+    );
+    expect(svelte.text("src/App.svelte")).toContain("<p>Hello</p>");
+    expect(svelte.text("vite.config.ts")).toContain(
+      "@sveltejs/vite-plugin-svelte",
+    );
+    const styled = unzipProject(
+      generateProjectZip(
+        'import styled from "styled-components";\nexport const Banner = () => <p>Hello</p>;',
+        "HTML",
+        [],
+        "styled-components",
+      ),
+    );
+    expect(styled.text("src/App.tsx")).toContain("export default Banner");
+    expect(styled.text("package.json")).toContain('"styled-components"');
+  });
+
+  it("wires the selected Compose screen into an Android starter", () => {
+    const archive = unzipProject(
+      generateProjectZip(
+        "@Composable\nfun PanelScreen() {}",
+        "Compose",
+        [],
+        "compose",
+      ),
+    );
+    expect(archive.text("src/main/kotlin/MainActivity.kt")).toContain(
+      "MaterialTheme { PanelScreen() }",
+    );
+    expect(archive.text("src/main/kotlin/GeneratedScreen.kt")).toContain(
+      "package local.figma.exported",
+    );
+    expect(archive.text("src/main/AndroidManifest.xml")).toContain(
+      'android:name=".MainActivity"',
+    );
+    expect(archive.text("gradle.properties")).toContain(
+      "org.gradle.jvmargs=-Xmx2g",
+    );
+    expect(archive.text("gradlew")).toMatch(/^#!\/bin\/sh/);
+    expect(archive.text("gradle/wrapper/gradle-wrapper.properties")).toMatch(
+      /distributionSha256Sum=[a-f0-9]{64}/,
+    );
+    expect(
+      archive.files["gradle/wrapper/gradle-wrapper.jar"].slice(0, 4),
+    ).toEqual(Uint8Array.of(0x50, 0x4b, 0x03, 0x04));
+  });
   it("adds the layout engine only to Flutter projects that import it", () => {
     const grid =
       "import 'package:flutter_layout_grid/flutter_layout_grid.dart';";
@@ -284,6 +398,12 @@ describe("generated project archives", () => {
     expect(swiftui.text("mobile-app/ContentView.swift")).toContain(
       'Image("hero-12-34")',
     );
+    expect(swiftui.text("mobile-app/FigmaExportApp.swift")).toContain(
+      "WindowGroup { ContentView() }",
+    );
+    expect(
+      swiftui.text("mobile-app/FigmaExport.xcodeproj/project.pbxproj"),
+    ).toContain("PBXResourcesBuildPhase");
     expect(
       swiftui.files[
         "mobile-app/Assets.xcassets/hero-12-34.imageset/hero-12-34.png"

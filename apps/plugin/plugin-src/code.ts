@@ -1,10 +1,17 @@
-import { run, postSettingsChanged, postConversionStart } from "backend";
+import {
+  run,
+  postSettingsChanged,
+  postConversionStart,
+  postEmptyMessage,
+  postError,
+} from "backend";
 import { nodesToJSON } from "backend/src/altNodes/jsonNodeConversion";
 import {
-  isExportVisibilityChange,
-  restoreExportVisibility,
-} from "backend/src/common/images";
-import { defaultPluginSettings } from "types/src/defaultSettings";
+  assertSelectionSize,
+  maxSelectionLayers,
+  selectionLayerCount,
+} from "backend/src/common/selectionSize";
+import { removeScratchImages } from "backend/src/common/images";
 import type {
   PluginSettings,
   DownloadProjectFormat,
@@ -12,109 +19,150 @@ import type {
 } from "types";
 import { downloadProject } from "./downloadProject";
 import { registerCodegen } from "./codegen";
+import { readPluginSettings, updatePluginSetting } from "./settings";
 let userPluginSettings: PluginSettings;
 
-// A helper type guard to ensure the key belongs to the PluginSettings type
-function isKeyOfPluginSettings(key: string): key is keyof PluginSettings {
-  return Object.prototype.hasOwnProperty.call(defaultPluginSettings, key);
-}
-
 const getUserSettings = async () => {
-  const possiblePluginSrcSettings =
-    (await figma.clientStorage
-      .getAsync("userPluginSettings")
-      .catch(() => null)) ?? {};
-
-  const updatedPluginSrcSettings = {
-    ...defaultPluginSettings,
-    ...Object.keys(defaultPluginSettings).reduce((validSettings, key) => {
-      if (
-        isKeyOfPluginSettings(key) &&
-        typeof possiblePluginSrcSettings === "object" &&
-        key in possiblePluginSrcSettings &&
-        typeof possiblePluginSrcSettings[key] ===
-          typeof defaultPluginSettings[key]
-      ) {
-        validSettings[key] = possiblePluginSrcSettings[key] as any;
-      }
-      return validSettings;
-    }, {} as Partial<PluginSettings>),
-  };
-
-  userPluginSettings = updatedPluginSrcSettings as PluginSettings;
+  const saved: unknown = await figma.clientStorage
+    .getAsync("userPluginSettings")
+    .catch(() => null);
+  userPluginSettings = readPluginSettings(saved);
   return userPluginSettings;
-};
-
-const initSettings = async () => {
-  await getUserSettings();
-  postSettingsChanged(userPluginSettings);
-  safeRun();
 };
 
 let isLoading = false;
 let isDownloadingProject = false;
 let rerunAfterDownload = false;
 let revision = 0;
+let settingsRevision = 0;
+let settingsWrite = Promise.resolve();
 
 const safeRun = async () => {
   if (!userPluginSettings) return;
   revision++;
+  // Invalidate copy/download actions even while an earlier Figma export or
+  // project archive is still running. An empty selection needs no export.
+  if (!figma.currentPage.selection.length) {
+    rerunAfterDownload = false;
+    postEmptyMessage(settingsRevision);
+    return;
+  }
+  postConversionStart(settingsRevision);
   if (isDownloadingProject) {
     rerunAfterDownload = true;
     return;
   }
   if (isLoading) return;
   isLoading = true;
-  const loadingIndicator = setTimeout(postConversionStart, 150);
   try {
     let active: number;
     do {
       active = revision;
       try {
-        await run({ ...userPluginSettings }, () => active === revision);
+        await run(
+          userPluginSettings,
+          settingsRevision,
+          () => active === revision,
+        );
       } catch (error) {
         if (active === revision)
-          figma.ui.postMessage({ type: "error", error: String(error) });
+          postError(
+            error instanceof Error ? error.message : String(error),
+            settingsRevision,
+          );
       }
-    } while (active !== revision);
+    } while (active !== revision && figma.currentPage.selection.length > 0);
   } finally {
-    clearTimeout(loadingIndicator);
     isLoading = false;
   }
 };
 
 const standardMode = async () => {
   figma.showUI(__html__, { width: 450, height: 700, themeColors: true });
-  let initialized = false;
-  const initializeOnce = async () => {
-    if (initialized) {
-      return;
+  let loadingSettings = false;
+  const initializeUI = async () => {
+    if (loadingSettings) return;
+    if (!userPluginSettings) {
+      loadingSettings = true;
+      try {
+        await getUserSettings();
+      } finally {
+        loadingSettings = false;
+      }
     }
-    initialized = true;
-    await initSettings();
+    // The iframe can reload while the controller and pending storage writes
+    // survive. Resume the current session instead of replaying stored settings.
+    postSettingsChanged(userPluginSettings, settingsRevision);
+    updateSelection();
   };
 
   // Listen for selection changes
-  figma.on("selectionchange", () => {
-    safeRun();
-  });
-
   let watchedPage = figma.currentPage;
-  const handleNodeChange = ({ nodeChanges }: NodeChangeEvent) => {
-    if (nodeChanges.some((change) => !isExportVisibilityChange(change)))
+  let affectedIds: Set<string> | undefined;
+  const updateSelection = () => {
+    const ids = new Set<string>();
+    const selection = watchedPage.selection;
+    const count = selectionLayerCount(selection, (node) => ids.add(node.id));
+    if (count > maxSelectionLayers) {
+      affectedIds = undefined;
       void safeRun();
+      return;
+    }
+    for (const root of selection) {
+      for (
+        let node = root.parent;
+        node && node.type !== "PAGE";
+        node = node.parent
+      )
+        ids.add(node.id);
+    }
+    affectedIds = ids;
+    void safeRun();
+  };
+  figma.on("selectionchange", updateSelection);
+  const handleNodeChange = ({ nodeChanges }: NodeChangeEvent) => {
+    if (!affectedIds) {
+      // An unindexed subtree can become small enough after deletion or reparenting.
+      if (
+        nodeChanges.some(
+          (change) =>
+            change.type === "DELETE" ||
+            (change.type === "PROPERTY_CHANGE" &&
+              change.properties.includes("parent")),
+        )
+      )
+        updateSelection();
+      return;
+    }
+    const ids = affectedIds;
+    const selected = new Set(watchedPage.selection.map((node) => node.id));
+    const affectsSelection = (change: NodeChange) => {
+      if (ids.has(change.id)) return true;
+      if (change.node.removed) return false;
+      for (
+        let node: BaseNode | null = change.node;
+        node && node.type !== "PAGE";
+        node = node.parent
+      ) {
+        if (selected.has(node.id)) return true;
+      }
+      return false;
+    };
+    if (selected.size > 0 && nodeChanges.some(affectsSelection))
+      updateSelection();
   };
   watchedPage.on("nodechange", handleNodeChange);
   figma.on("currentpagechange", () => {
     if (!watchedPage.removed) watchedPage.off("nodechange", handleNodeChange);
     watchedPage = figma.currentPage;
     watchedPage.on("nodechange", handleNodeChange);
+    updateSelection();
   });
   figma.on("stylechange", () => void safeRun());
 
   figma.ui.onmessage = async (msg) => {
     if (msg.type === "ui-ready") {
-      await initializeOnce();
+      await initializeUI();
     } else if (msg.type === "download-project") {
       if (isLoading) {
         figma.ui.postMessage({
@@ -153,27 +201,41 @@ const standardMode = async () => {
         }
       }
     } else if (msg.type === "pluginSettingWillChange") {
-      const { key, value } = msg as SettingWillChangeMessage<unknown>;
-      if (
-        !userPluginSettings ||
-        !isKeyOfPluginSettings(key) ||
-        typeof value !== typeof defaultPluginSettings[key]
-      )
-        return;
-      userPluginSettings = { ...userPluginSettings, [key]: value };
-      void figma.clientStorage
-        .setAsync("userPluginSettings", userPluginSettings)
-        .catch((error) => {
-          console.warn("Could not save plugin settings", error);
-        });
+      const {
+        key,
+        value,
+        settingsRevision: incomingRevision,
+      } = msg as SettingWillChangeMessage<unknown>;
+      if (!userPluginSettings || typeof key !== "string") return;
+      if (Number.isSafeInteger(incomingRevision)) {
+        if (incomingRevision <= settingsRevision) return;
+        settingsRevision = incomingRevision;
+      }
+      const next = updatePluginSetting(userPluginSettings, key, value);
+      if (next !== userPluginSettings) {
+        userPluginSettings = next;
+        settingsWrite = settingsWrite
+          .then(() => figma.clientStorage.setAsync("userPluginSettings", next))
+          .catch((error) => {
+            console.warn("Could not save plugin settings", error);
+          });
+      } else if (!Number.isSafeInteger(incomingRevision)) return;
       safeRun();
     } else if (msg.type === "get-selection-json") {
-      const nodes = figma.currentPage.selection;
-      if (nodes.length === 0) {
+      const { requestId } = msg;
+      if (!Number.isSafeInteger(requestId)) return;
+      const requestedRevision = revision;
+      const isCurrent = () => requestedRevision === revision;
+      const reply = (data?: unknown) =>
         figma.ui.postMessage({
           type: "selection-json",
-          data: { message: "No nodes selected" },
+          requestId,
+          data: isCurrent() ? data : undefined,
         });
+      const nodes = figma.currentPage.selection;
+      const settings = userPluginSettings;
+      if (nodes.length === 0) {
+        reply();
         return;
       }
       const result: {
@@ -182,48 +244,47 @@ const standardMode = async () => {
       } = {};
 
       try {
-        result.json = await Promise.all(
-          nodes.map(
-            async (node) =>
-              (
-                (await node.exportAsync({
-                  format: "JSON_REST_V1",
-                })) as any
-              ).document,
-          ),
+        assertSelectionSize(nodes);
+      } catch {
+        reply();
+        return;
+      }
+
+      let restExports: object[];
+      try {
+        restExports = await Promise.all(
+          nodes.map((node) => node.exportAsync({ format: "JSON_REST_V1" })),
+        );
+        result.json = restExports.map((data) =>
+          "document" in data ? data.document : null,
         );
       } catch (error) {
         console.error("Error exporting JSON:", error);
+        reply();
+        return;
       }
-
       try {
-        const newNodes = await nodesToJSON(nodes, userPluginSettings);
-        const removeParent = (node: any) => {
-          if (node.parent) {
-            delete node.parent;
-          }
-          if (node.children) {
-            node.children.forEach(removeParent);
-          }
-        };
-        newNodes.forEach(removeParent);
-        result.conversion = newNodes;
+        const newNodes = await nodesToJSON(
+          nodes,
+          settings,
+          isCurrent,
+          restExports,
+        );
+        result.conversion = JSON.parse(
+          JSON.stringify(newNodes, (key, value) =>
+            key === "parent" ? undefined : value,
+          ),
+        );
       } catch (error) {
         console.error("Error converting selection:", error);
       }
 
-      const nodeJson = result;
-
-      // Send the JSON data back to the UI
-      figma.ui.postMessage({
-        type: "selection-json",
-        data: nodeJson,
-      });
+      reply(result);
     }
   };
 };
 
-figma.on("close", restoreExportVisibility);
+figma.on("close", removeScratchImages);
 
 switch (figma.mode) {
   case "default":

@@ -36,20 +36,10 @@ export function relativeLayerPose(parent: Transform, child: Transform) {
 }
 
 export const commonIsAbsolutePosition = (node: NormalizedNode) => {
-  if ("layoutPositioning" in node && node.layoutPositioning === "ABSOLUTE") {
-    return true;
-  }
-
-  if (!node.parent || node.parent === undefined) {
-    return false;
-  }
-
-  if (
-    ("layoutMode" in node.parent && node.parent.layoutMode === "NONE") ||
-    !("layoutMode" in node.parent)
-  ) {
-    return true;
-  }
-
-  return false;
+  // Positioning relative to an unselected parent has no meaning in the export.
+  if (!node.parent) return false;
+  return (
+    node.parent.layoutMode === "NONE" ||
+    ("layoutPositioning" in node && node.layoutPositioning === "ABSOLUTE")
+  );
 };

@@ -1,21 +1,10 @@
-import React from "react";
-import { useState } from "react";
+import type { LinearGradientConversion } from "types";
+import { PaletteSwatch } from "./PaletteSwatch";
 
 const GradientsPanel = (props: {
-  gradients: {
-    cssPreview: string;
-    exportValue: string;
-  }[];
-  onColorClick: (color: string) => void;
+  gradients: LinearGradientConversion[];
+  disabled?: boolean;
 }) => {
-  const [isPressed, setIsPressed] = useState(-1);
-
-  const handleButtonClick = (value: string, idx: number) => {
-    setIsPressed(idx);
-    setTimeout(() => setIsPressed(-1), 250);
-    props.onColorClick(value);
-  };
-
   return (
     <div className="bg-card border w-full rounded-lg p-3 flex flex-col gap-2">
       <div className="p-0 pb-2">
@@ -33,18 +22,12 @@ const GradientsPanel = (props: {
 
       <div className="grid grid-cols-3 gap-2">
         {props.gradients.map((gradient, idx) => (
-          <button
-            key={"button" + idx}
-            className={`w-full h-16 rounded-lg text-sm shadow-sm transition-all duration-300 ${
-              isPressed === idx
-                ? "ring-4 ring-green-300 ring-opacity-50 animate-pulse"
-                : "ring-0"
-            }`}
-            style={{ background: gradient.cssPreview }}
-            aria-label={`Copy gradient ${idx + 1}: ${gradient.exportValue}`}
-            onClick={() => {
-              handleButtonClick(gradient.exportValue, idx);
-            }}
+          <PaletteSwatch
+            key={`${idx}:${gradient.exportValue}`}
+            background={gradient.cssPreview}
+            value={gradient.exportValue}
+            label={`Copy gradient ${idx + 1}: ${gradient.exportValue}`}
+            disabled={props.disabled}
           />
         ))}
       </div>

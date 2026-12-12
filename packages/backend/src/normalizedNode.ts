@@ -21,7 +21,12 @@ export type NormalizedTextSegment = Pick<
   fills: Paint[];
   openTypeFeatures: Readonly<Record<string, boolean>>;
   uniqueId: string;
-};
+} & Partial<
+    Pick<
+      StyledTextSegment,
+      "listSpacing" | "paragraphIndent" | "paragraphSpacing" | "textWrapStyle"
+    >
+  >;
 
 // The export contains data, not Figma objects. Only consult the SDK for the
 // types of scalar fields that the generators read from both representations.
@@ -44,6 +49,11 @@ type ScalarField =
   | "minHeight"
   | "maxHeight"
   | "constraints"
+  | "isMask"
+  | "maskType"
+  | "arcData"
+  | "strokeCap"
+  | "strokesIncludedInLayout"
   | "layoutPositioning"
   | "layoutAlign"
   | "clipsContent"
@@ -97,6 +107,10 @@ type DataOf<T extends SceneNode> = {
   effects: readonly Effect[];
   blendMode?: BlendMode;
   strokeAlign?: MinimalStrokesMixin["strokeAlign"];
+  strokeJoin?: StrokeJoin;
+  strokeMiterLimit?: number;
+  fillGeometry?: VectorPaths;
+  strokeGeometry?: VectorPaths;
   layoutMode: FrameNode["layoutMode"];
   layoutGrow: number;
   layoutSizingHorizontal: FrameNode["layoutSizingHorizontal"];
@@ -111,7 +125,8 @@ type DataOf<T extends SceneNode> = {
   grid?: Pick<
     GridLayoutMixin,
     "gridRowSizes" | "gridColumnSizes" | "gridRowGap" | "gridColumnGap"
-  >;
+  > &
+    Partial<Pick<GridLayoutMixin, "gridAutoTracks" | "gridItemsPositioning">>;
   gridCell?: Pick<
     GridChildrenMixin,
     | "gridRowAnchorIndex"
@@ -122,12 +137,14 @@ type DataOf<T extends SceneNode> = {
     | "gridChildVerticalAlign"
   >;
   stackingIndex?: number;
+  absoluteRenderBounds?: Rect | null;
   negativeSpacingBefore?: number;
   cumulativeRotation?: number;
   rotation?: number;
   opacity?: number;
   canBeFlattened?: boolean;
   isRelative?: boolean;
+  isResponsiveVariant?: true;
   svg?: string;
   base64?: string;
   rectangleCornerRadii?: number[];
@@ -136,6 +153,7 @@ type DataOf<T extends SceneNode> = {
     { variableName: string; variableId: string }
   >;
 } & (T extends ChildrenMixin ? { children: NormalizedNode[] } : {}) &
+  (T extends VectorNode ? { vectorPaths?: VectorPaths } : {}) &
   (T extends TextNode ? { styledTextSegments: NormalizedTextSegment[] } : {});
 
 type NodeByKind = {

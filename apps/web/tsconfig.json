@@ -1,6 +1,7 @@
 {
   "extends": "tsconfig/nextjs.json",
   "compilerOptions": {
+    "target": "ES2022",
     "paths": {
       "@/*": ["./*"]
     }

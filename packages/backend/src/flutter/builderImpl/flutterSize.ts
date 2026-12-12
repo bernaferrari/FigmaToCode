@@ -15,6 +15,7 @@ export const flutterSize = (
   width: string;
   height: string;
   isExpanded: boolean;
+  cappedMainAxis: boolean;
   constraints: Record<string, string>;
 } => {
   const size = nativeNodeSize(node);
@@ -26,6 +27,8 @@ export const flutterSize = (
   const isExpanded =
     !wraps &&
     ((inRow && size.width === "fill") || (inColumn && size.height === "fill"));
+  const cappedMainAxis =
+    isExpanded && (inRow ? node.maxWidth != null : node.maxHeight != null);
   function dimension(
     value: typeof size.width,
     mainAxis: boolean,
@@ -35,7 +38,7 @@ export const flutterSize = (
     if (value !== "fill") return "";
     // Wrap has no flex children and gives them an unbounded cross axis.
     if (wraps) return numberToFixedString(measured);
-    return mainAxis ? "" : "double.infinity";
+    return mainAxis && !cappedMainAxis ? "" : "double.infinity";
   }
   const propWidth = dimension(size.width, inRow, node.width);
   const propHeight = dimension(size.height, inColumn, node.height);
@@ -59,5 +62,11 @@ export const flutterSize = (
     constraints.maxHeight = numberToFixedString(node.maxHeight);
   }
 
-  return { width: propWidth, height: propHeight, isExpanded, constraints };
+  return {
+    width: propWidth,
+    height: propHeight,
+    isExpanded,
+    cappedMainAxis,
+    constraints,
+  };
 };

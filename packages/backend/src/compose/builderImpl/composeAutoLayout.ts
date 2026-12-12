@@ -1,24 +1,35 @@
 import type { NormalizedAutoLayout } from "../../normalizedNode";
 
+export function composePhysicalAlignment(
+  x: "Left" | "Center" | "Right",
+  y: "Top" | "Center" | "Bottom",
+): string {
+  if (x !== "Center") return `AbsoluteAlignment.${y}${x}`;
+  return y === "Center" ? "Alignment.Center" : `Alignment.${y}Center`;
+}
+
 function arrangement(
   horizontal: boolean,
   align: NormalizedAutoLayout["primaryAxisAlignItems"] | "BASELINE",
   gap: number,
 ): string {
-  if (align === "SPACE_BETWEEN") return "Arrangement.SpaceBetween";
-  if (align === "SPACE_EVENLY") return "Arrangement.SpaceEvenly";
-  if (align === "SPACE_AROUND") return "Arrangement.SpaceAround";
+  const axis = horizontal ? "Arrangement.Absolute" : "Arrangement";
+  if (align === "SPACE_BETWEEN") return `${axis}.SpaceBetween`;
+  if (align === "SPACE_EVENLY") return `${axis}.SpaceEvenly`;
+  if (align === "SPACE_AROUND") return `${axis}.SpaceAround`;
 
   const end = align === "MAX";
-  const edge = horizontal ? (end ? "End" : "Start") : end ? "Bottom" : "Top";
-  if (!gap) return `Arrangement.${align === "CENTER" ? "Center" : edge}`;
+  const edge = horizontal ? (end ? "Right" : "Left") : end ? "Bottom" : "Top";
+  if (!gap) return `${axis}.${align === "CENTER" ? "Center" : edge}`;
   const alignment =
     align === "CENTER"
       ? horizontal
-        ? "CenterHorizontally"
-        : "CenterVertically"
-      : edge;
-  return `Arrangement.spacedBy(${gap}.dp, Alignment.${alignment})`;
+        ? "Alignment.CenterHorizontally"
+        : "Alignment.CenterVertically"
+      : horizontal
+        ? `AbsoluteAlignment.${edge}`
+        : `Alignment.${edge}`;
+  return `${axis}.spacedBy(${gap}.dp, ${alignment})`;
 }
 
 export const getMainAxisAlignment = (node: NormalizedAutoLayout): string =>
@@ -36,9 +47,9 @@ export const getCrossAxisAlignment = (node: NormalizedAutoLayout): string => {
         ? "Alignment.CenterVertically"
         : "Alignment.CenterHorizontally";
     case "MAX":
-      return row ? "Alignment.Bottom" : "Alignment.End";
+      return row ? "Alignment.Bottom" : "AbsoluteAlignment.Right";
     default:
-      return row ? "Alignment.Top" : "Alignment.Start";
+      return row ? "Alignment.Top" : "AbsoluteAlignment.Left";
   }
 };
 

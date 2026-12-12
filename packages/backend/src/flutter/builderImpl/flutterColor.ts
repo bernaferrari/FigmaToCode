@@ -1,6 +1,6 @@
+import type { ImagePlaceholderMode } from "types";
 import type { NormalizedNode } from "../../normalizedNode";
 import { rgbTo8hex } from "../../common/color";
-import { addWarning } from "../../common/commonConversionWarnings";
 import {
   generateWidgetCode,
   numberToFixedString,
@@ -49,7 +49,7 @@ export const flutterColorFromDirectFills = (
       const stop = fill.gradientStops[0];
       return flutterColor(
         stop.color,
-        fill.opacity ?? 1.0,
+        stop.color.a * (fill.opacity ?? 1.0),
         (stop as any).variableColorName,
       );
     }
@@ -64,7 +64,7 @@ export const flutterColorFromDirectFills = (
 export const flutterBoxDecorationColor = (
   node: NormalizedNode,
   propertyPath: string,
-  imagePlaceholderMode: "remote" | "asset" = "remote",
+  imagePlaceholderMode: ImagePlaceholderMode = "remote",
 ): Record<string, string> => {
   let fills: ReadonlyArray<Paint>;
   fills = node[propertyPath as keyof NormalizedNode] as ReadonlyArray<Paint>;
@@ -94,9 +94,8 @@ export const flutterBoxDecorationColor = (
 export const flutterDecorationImage = (
   node: NormalizedNode,
   fill: ImagePaint,
-  imagePlaceholderMode: "remote" | "asset" = "remote",
+  imagePlaceholderMode: ImagePlaceholderMode = "remote",
 ) => {
-  addWarning("Image fills are replaced with placeholders");
   return generateWidgetCode("DecorationImage", {
     image: `NetworkImage("${getPlaceholderImage(
       node.width,
@@ -104,7 +103,7 @@ export const flutterDecorationImage = (
       node.id,
       imagePlaceholderMode,
     )}")`,
-    fit: fitToBoxFit(fill),
+    fit: imagePlaceholderMode === "remote" ? fitToBoxFit(fill) : "BoxFit.fill",
   });
 };
 
@@ -132,7 +131,6 @@ export const flutterGradient = (fill: GradientPaint): string => {
     case "GRADIENT_ANGULAR":
       return flutterAngularGradient(fill);
     default:
-      addWarning("Diamond gradients are not supported in Flutter");
       return "";
   }
 };

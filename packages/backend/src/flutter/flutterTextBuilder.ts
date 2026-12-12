@@ -5,6 +5,10 @@ import {
   numberToFixedString,
 } from "./../common/numToAutoFixed";
 import { dartString } from "../common/stringLiterals";
+import { fontVariations } from "../common/fontVariations";
+import { nativeParagraphs } from "../common/nativeParagraphs";
+import { nativeFontFeatures, nativeTextCase } from "../common/textCase";
+import { designLinkURL } from "../common/textLinks";
 import { flutterSize } from "./builderImpl/flutterSize";
 import { flutterShadow } from "./builderImpl/flutterShadow";
 import { FlutterDefaultBuilder } from "./flutterDefaultBuilder";
@@ -12,11 +16,12 @@ import { flutterColorFromDirectFills } from "./builderImpl/flutterColor";
 import {
   commonLetterSpacing,
   textRunLineHeight,
-  textLineLimit,
+  exportedTextLineLimit,
   textUsesEllipsis,
 } from "../common/commonTextHeightSpacing";
 
 export class FlutterTextBuilder extends FlutterDefaultBuilder {
+  usesLinks = false;
   constructor(optChild: string = "") {
     super(optChild);
   }
@@ -31,34 +36,105 @@ export class FlutterTextBuilder extends FlutterDefaultBuilder {
     alignHorizontal =
       alignHorizontal === "justified" ? "justify" : alignHorizontal;
 
-    const limit = textLineLimit(node);
+    const limit = exportedTextLineLimit(node);
     const basicTextStyle = {
       maxLines: limit ?? "",
       overflow: textUsesEllipsis(node) ? "TextOverflow.ellipsis" : "",
       textAlign: `TextAlign.${alignHorizontal}`,
+      textHeightBehavior: node.styledTextSegments?.some((run) =>
+        textRunLineHeight(node, run),
+      )
+        ? "const TextHeightBehavior(leadingDistribution: TextLeadingDistribution.even)"
+        : "",
     };
 
     const segments = this.getTextSegments(node);
-    if (segments.length === 1) {
+    const links = [
+      ...new Set(segments.flatMap(({ url }) => (url ? [url] : []))),
+    ];
+    this.usesLinks = links.length > 0;
+    const span = (
+      segment: (typeof segments)[number],
+      text = segment.text,
+      linked = true,
+    ) =>
+      generateWidgetCode("TextSpan", {
+        text: dartString(text),
+        style: segment.style,
+        recognizer:
+          linked && segment.url ? `recognizer(${dartString(segment.url)})` : "",
+      });
+    const rich = (children: string[]) =>
+      generateWidgetCode("Text.rich", basicTextStyle, [
+        generateWidgetCode("TextSpan", { children }),
+      ]);
+    const paragraphs = nativeParagraphs(node);
+    const ellipsis = textUsesEllipsis(node);
+    const paragraphSpans = (
+      {
+        format,
+        formatIndex,
+        fragments,
+        marker,
+      }: NonNullable<typeof paragraphs>[number],
+      keepEmptyLine: boolean,
+    ) => {
+      const indent = format.paragraphIndent ?? 0;
+      const segment = segments[formatIndex];
+      return [
+        ...(indent > 0
+          ? [`const WidgetSpan(child: SizedBox(width: ${indent}))`]
+          : []),
+        ...(marker ? [span(segment, marker, false)] : []),
+        ...fragments.map(({ text, index }) => span(segments[index], text)),
+        ...(keepEmptyLine && !fragments.length && !marker
+          ? [span(segment, " ", false)]
+          : []),
+      ];
+    };
+    if (paragraphs && ellipsis) {
+      this.child = rich(
+        paragraphs.flatMap((paragraph, index) => [
+          ...(index
+            ? [span(segments[paragraph.formatIndex], "\n", false)]
+            : []),
+          ...paragraphSpans(paragraph, false),
+        ]),
+      );
+    } else if (paragraphs) {
+      this.child = generateWidgetCode("Column", {
+        mainAxisSize: "MainAxisSize.min",
+        // Figma's LEFT and RIGHT are physical alignments.
+        textDirection: "TextDirection.ltr",
+        crossAxisAlignment: `CrossAxisAlignment.${alignHorizontal === "center" ? "center" : alignHorizontal === "right" ? "end" : "start"}`,
+        children: paragraphs.map((paragraph) => {
+          const { format, depth, spacing } = paragraph;
+          const content = rich(paragraphSpans(paragraph, true));
+          return depth || spacing
+            ? generateWidgetCode("Padding", {
+                padding: `EdgeInsetsDirectional.only(start: ${depth * format.fontSize}, bottom: ${spacing})`,
+                child: content,
+              })
+            : content;
+        }),
+      });
+    } else if (segments.length <= 1 && !this.usesLinks) {
       this.child = generateWidgetCode(
         "Text",
         {
           ...basicTextStyle,
-          style: segments[0].style,
+          style: segments[0]?.style ?? "",
         },
-        [dartString(segments[0].text)],
+        [dartString(segments[0]?.text ?? node.characters ?? "")],
       );
     } else {
-      this.child = generateWidgetCode("Text.rich", basicTextStyle, [
-        generateWidgetCode("TextSpan", {
-          children: segments.map((segment) =>
-            generateWidgetCode("TextSpan", {
-              text: dartString(segment.text),
-              style: segment.style,
-            }),
-          ),
-        }),
-      ]);
+      this.child = rich(segments.map((segment) => span(segment)));
+    }
+    if (this.usesLinks) {
+      this.child = generateWidgetCode("FigmaLinkedText", {
+        urls: `const [${links.map(dartString).join(", ")}]`,
+        builder: `(recognizer) => ${this.child}`,
+      });
     }
 
     return this;
@@ -68,6 +144,7 @@ export class FlutterTextBuilder extends FlutterDefaultBuilder {
     style: string;
     text: string;
     openTypeFeatures: { [key: string]: boolean };
+    url?: string;
   }[] {
     const segments = node.styledTextSegments;
     if (!segments) {
@@ -114,29 +191,22 @@ export class FlutterTextBuilder extends FlutterDefaultBuilder {
         shadows,
       };
 
-      if (
-        (segment.openTypeFeatures as unknown as { SUBS: boolean }).SUBS === true
-      ) {
-        styleProperties.fontFeatures = `[FontFeature.enable("subs")]`;
-      } else if (
-        (segment.openTypeFeatures as unknown as { SUPS: boolean }).SUPS === true
-      ) {
-        styleProperties.fontFeatures = `[FontFeature.enable("sups")]`;
-      }
+      const features = nativeFontFeatures(segment);
+      if (features.length)
+        styleProperties.fontFeatures = `[${features.map((feature) => `FontFeature.enable("${feature}")`).join(", ")}]`;
+      const variations = fontVariations(segment.fontName);
+      if (variations.length)
+        styleProperties.fontVariations = `[${variations.map(([axis, value]) => `FontVariation(${dartString(axis)}, ${value})`).join(", ")}]`;
 
       const style = generateWidgetCode("TextStyle", styleProperties);
 
-      let text = segment.characters;
-      if (segment.textCase === "LOWER") {
-        text = text.toLowerCase();
-      } else if (segment.textCase === "UPPER") {
-        text = text.toUpperCase();
-      }
+      const text = nativeTextCase(node.characters, segment);
 
       return {
         style: style,
         text,
         openTypeFeatures: segment.openTypeFeatures,
+        url: designLinkURL(segment.hyperlink),
       };
     });
   }
@@ -202,8 +272,7 @@ export class FlutterTextBuilder extends FlutterDefaultBuilder {
   }
 
   fontStyle = (fontName: FontName): string => {
-    const lowercaseStyle = fontName.style.toLowerCase();
-    if (lowercaseStyle.match("italic")) {
+    if (/italic|oblique/i.test(fontName.style)) {
       return "FontStyle.italic";
     }
     return "";

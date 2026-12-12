@@ -4,6 +4,9 @@ import { composeMain } from "../../compose/composeMain";
 import { flutterMain } from "../../flutter/flutterMain";
 import { htmlMain } from "../../html/htmlMain";
 import { swiftuiMain } from "../../swiftui/swiftuiMain";
+import { canRenderLayer, unsupportedLayerMessage } from "../layerSupport";
+import { conversionDiagnostics } from "../conversionDiagnostics";
+import type { ProjectMetadata } from "../projectFiles";
 import {
   tailwindMain,
   tailwindCodeGenTextStyles,
@@ -13,37 +16,90 @@ import {
 export async function renderSelection(
   nodes: NormalizedNode[],
   settings: PluginSettings,
-) {
+): Promise<{
+  code: string;
+  files: GeneratedFile[];
+  textStyles: string;
+  diagnostics: string[];
+  project?: ProjectMetadata;
+}> {
   const files: GeneratedFile[] = [];
+  const diagnostics = conversionDiagnostics(nodes, settings);
+  const reported = new Set(diagnostics);
+  const reportWarning = (message: string) => {
+    if (reported.has(message)) return;
+    reported.add(message);
+    diagnostics.push(message);
+  };
+  // Full project modes can produce wrapper code even when no layer renders.
+  if (
+    nodes.length > 0 &&
+    !nodes.some((node) =>
+      canRenderLayer(node, settings.framework, settings.embedVectors),
+    )
+  ) {
+    for (const node of nodes)
+      reportWarning(unsupportedLayerMessage(node, settings.framework));
+    return { code: "", files, textStyles: "", diagnostics };
+  }
   switch (settings.framework) {
     case "Tailwind": {
       const styles: TailwindTextStyle[] = [];
-      const code = await tailwindMain(nodes, settings, styles);
-      return { code, files, textStyles: tailwindCodeGenTextStyles(styles) };
+      const code = await tailwindMain(nodes, settings, styles, reportWarning);
+      return {
+        code,
+        files,
+        textStyles: tailwindCodeGenTextStyles(styles),
+        diagnostics,
+      };
     }
     case "Flutter":
     case "SwiftUI":
     case "Compose": {
       const styles: string[] = [];
-      const code =
-        settings.framework === "Flutter"
-          ? flutterMain(nodes, settings, styles, files)
-          : (settings.framework === "SwiftUI" ? swiftuiMain : composeMain)(
-              nodes,
-              settings,
-              styles,
-            );
+      let code: string;
+      let project: ProjectMetadata | undefined;
+      if (settings.framework === "Flutter") {
+        const output = flutterMain(
+          nodes,
+          settings,
+          styles,
+          files,
+          reportWarning,
+        );
+        code = output.code;
+        project = { kind: "flutter", dependencies: output.dependencies };
+      } else if (settings.framework === "Compose") {
+        const output = composeMain(nodes, settings, styles, reportWarning);
+        code = output.code;
+        if (output.entry) project = { kind: "compose", entry: output.entry };
+      } else {
+        code = swiftuiMain(nodes, settings, styles, reportWarning);
+      }
       return {
         code,
         files,
+        diagnostics,
+        project,
         textStyles:
           styles.join("\n// ---\n") || "// No text styles in this selection",
       };
     }
     case "HTML":
     default: {
-      const { html, textStyles } = await htmlMain(nodes, settings);
-      return { code: html, files, textStyles };
+      const { html, textStyles, entry } = await htmlMain(
+        nodes,
+        settings,
+        false,
+        reportWarning,
+      );
+      return {
+        code: html,
+        files,
+        textStyles,
+        diagnostics,
+        project: entry ? { kind: "styled-components", entry } : undefined,
+      };
     }
   }
 }

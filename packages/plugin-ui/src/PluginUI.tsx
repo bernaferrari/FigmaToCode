@@ -1,4 +1,3 @@
-import copy from "copy-to-clipboard";
 import Preview from "./components/Preview";
 import GradientsPanel from "./components/GradientsPanel";
 import ColorsPanel from "./components/ColorsPanel";
@@ -6,6 +5,7 @@ import { CopyButton } from "./components/CopyButton";
 import CodePanel from "./components/CodePanel";
 import EmptyState from "./components/EmptyState";
 import About from "./components/About";
+import { ComposeIcon } from "./components/ComposeIcon";
 import WarningsPanel from "./components/WarningsPanel";
 import {
   Framework,
@@ -21,7 +21,7 @@ import {
   preferenceOptions,
   selectPreferenceOptions,
 } from "./codegenPreferenceOptions";
-import { useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { InfoIcon } from "lucide-react";
 import React from "react";
 import { Button } from "./components/ui/button";
@@ -34,6 +34,7 @@ export type ConversionStatus =
 
 type PluginUIProps = {
   files?: GeneratedFile[];
+  outputSettings?: PluginSettings;
   code: string;
   htmlPreview: HTMLPreview;
   warnings: Warning[];
@@ -53,49 +54,149 @@ type PluginUIProps = {
   projectDownloadError?: string | null;
 };
 
-const frameworks: Framework[] = ["HTML", "Tailwind", "Flutter", "SwiftUI"];
-type FrameworkTabsProps = {
-  frameworks: Framework[];
-  selectedFramework: Framework;
-  setSelectedFramework: (framework: Framework) => void;
-  showAbout: boolean;
-  setShowAbout: (show: boolean) => void;
-};
+const tabs = [
+  "HTML",
+  "Tailwind",
+  "Flutter",
+  "SwiftUI",
+  "Compose",
+  "About",
+] as const;
+type OutputTab = (typeof tabs)[number];
 
-const FrameworkTabs = ({
-  frameworks,
-  selectedFramework,
-  setSelectedFramework,
-  showAbout,
-  setShowAbout,
-}: FrameworkTabsProps) => {
+function OutputTabs({
+  id,
+  selected,
+  onSelect,
+}: {
+  id: string;
+  selected: OutputTab;
+  onSelect: (tab: OutputTab) => void;
+}) {
+  const tabList = useRef<HTMLDivElement>(null);
+  const indicator = useRef<HTMLSpanElement>(null);
+  const slideOnSelection = useRef(false);
+
+  useLayoutEffect(() => {
+    const list = tabList.current;
+    const highlight = indicator.current;
+    const tab = list?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!list || !highlight || !tab) return;
+
+    const moveHighlight = (slide: boolean) => {
+      const from = highlight.getBoundingClientRect();
+      for (const animation of highlight.getAnimations()) animation.cancel();
+      highlight.style.left = `${tab.offsetLeft}px`;
+      highlight.style.top = `${tab.offsetTop}px`;
+      highlight.style.width = `${tab.offsetWidth}px`;
+      highlight.style.height = `${tab.offsetHeight}px`;
+      if (!slide || !from.width) return;
+
+      const to = highlight.getBoundingClientRect();
+      if (
+        !to.width ||
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      )
+        return;
+      highlight.animate(
+        [
+          {
+            transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scaleX(${from.width / to.width})`,
+          },
+          { transform: "none" },
+        ],
+        { duration: 150, easing: "cubic-bezier(0.2, 0.75, 0.25, 1)" },
+      );
+    };
+
+    moveHighlight(slideOnSelection.current);
+    slideOnSelection.current = false;
+    const observer = new ResizeObserver(() => {
+      if (
+        highlight.offsetLeft !== tab.offsetLeft ||
+        highlight.offsetTop !== tab.offsetTop ||
+        highlight.offsetWidth !== tab.offsetWidth ||
+        highlight.offsetHeight !== tab.offsetHeight
+      )
+        moveHighlight(false);
+    });
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [selected]);
+
   return (
-    <div className="grid grid-cols-4 gap-1 grow">
-      {frameworks.map((tab) => (
-        <Button
-          variant="ghost"
-          size="sm"
-          key={`tab ${tab}`}
-          aria-pressed={selectedFramework === tab && !showAbout}
-          className={`w-full h-8 rounded-md text-sm ${
-            selectedFramework === tab && !showAbout
-              ? "bg-primary text-primary-foreground shadow-xs hover:bg-primary hover:text-primary-foreground dark:hover:bg-primary"
-              : "bg-muted text-foreground hover:bg-primary/90 hover:text-primary-foreground dark:hover:bg-primary/90"
-          }`}
-          onClick={() => {
-            setSelectedFramework(tab as Framework);
-            setShowAbout(false);
-          }}
-        >
-          {tab}
-        </Button>
-      ))}
+    <div
+      ref={tabList}
+      role="tablist"
+      tabIndex={-1}
+      aria-label="Export outputs"
+      className="relative isolate grid grid-cols-3 gap-1 rounded-lg bg-muted p-0.5 min-[320px]:grid-cols-[repeat(4,minmax(0,1fr))_2rem_2rem] dark:bg-card"
+      onKeyDown={(event) => {
+        const index = tabs.indexOf(selected);
+        const offsets: Record<string, number> = {
+          ArrowLeft: -1,
+          ArrowRight: 1,
+          Home: -index,
+          End: tabs.length - 1 - index,
+        };
+        const offset = offsets[event.key];
+        if (offset === undefined) return;
+        event.preventDefault();
+        slideOnSelection.current = false;
+        const next = (index + offset + tabs.length) % tabs.length;
+        onSelect(tabs[next]);
+        event.currentTarget
+          .querySelectorAll<HTMLElement>('[role="tab"]')
+          [next]?.focus();
+      }}
+    >
+      <span
+        ref={indicator}
+        aria-hidden="true"
+        data-slot="output-tab-highlight"
+        className="pointer-events-none absolute origin-top-left rounded-md bg-emerald-200 ring-1 ring-emerald-300 dark:bg-emerald-900 dark:ring-emerald-700"
+      />
+      {tabs.map((tab) => {
+        const icon =
+          tab === "Compose" ? (
+            <ComposeIcon />
+          ) : tab === "About" ? (
+            <InfoIcon size={16} />
+          ) : null;
+        return (
+          <Button
+            key={tab}
+            id={id + "-" + tab}
+            role="tab"
+            aria-controls={id + "-panel"}
+            aria-selected={selected === tab}
+            aria-label={icon ? tab : undefined}
+            title={icon ? tab : undefined}
+            tabIndex={selected === tab ? 0 : -1}
+            variant="ghost"
+            size="sm"
+            className={`relative min-w-0 h-8 px-0.5 rounded-md text-xs transition-none hover:bg-transparent hover:text-foreground dark:hover:bg-transparent active:not-aria-[haspopup]:translate-y-0 ${icon ? "w-8 justify-self-center" : ""} ${
+              selected === tab
+                ? "font-semibold text-foreground"
+                : "text-muted-foreground"
+            } ${tab === "Compose" ? "hover:[&_svg]:brightness-90 dark:hover:[&_svg]:brightness-125" : ""}`}
+            onClick={(event) => {
+              slideOnSelection.current = tab !== selected && event.detail > 0;
+              onSelect(tab);
+            }}
+          >
+            {icon ?? tab}
+          </Button>
+        );
+      })}
     </div>
   );
-};
+}
 
 export const PluginUI = (props: PluginUIProps) => {
   const [showAbout, setShowAbout] = useState(false);
+  const id = useId();
+  const activeTab = showAbout ? "About" : props.selectedFramework;
 
   const [previewExpanded, setPreviewExpanded] = useState(false);
   const [previewBgColor, setPreviewBgColor] = useState<"white" | "black">(
@@ -110,31 +211,14 @@ export const PluginUI = (props: PluginUIProps) => {
     <TooltipProvider>
       <div className="flex flex-col h-full overflow-hidden bg-background text-foreground">
         <div className="px-2 py-1.5 dark:bg-card">
-          <div className="flex gap-1 bg-muted dark:bg-card rounded-lg p-0.5">
-            <FrameworkTabs
-              frameworks={frameworks}
-              selectedFramework={props.selectedFramework}
-              setSelectedFramework={props.setSelectedFramework}
-              showAbout={showAbout}
-              setShowAbout={setShowAbout}
-            />
-            <Button
-              variant="ghost"
-              size="icon"
-              className={`h-8 w-8 rounded-md ${
-                showAbout
-                  ? "bg-primary text-primary-foreground shadow-xs hover:bg-primary hover:text-primary-foreground dark:hover:bg-primary"
-                  : "bg-muted text-foreground hover:bg-primary/90 hover:text-primary-foreground dark:hover:bg-primary/90"
-              }`}
-              onClick={() => {
-                setShowAbout(!showAbout);
-              }}
-              aria-label="About"
-              aria-pressed={showAbout}
-            >
-              <InfoIcon size={16} />
-            </Button>
-          </div>
+          <OutputTabs
+            id={id}
+            selected={activeTab}
+            onSelect={(tab) => {
+              setShowAbout(tab === "About");
+              if (tab !== "About") props.setSelectedFramework(tab);
+            }}
+          />
         </div>
         <div
           style={{
@@ -143,7 +227,17 @@ export const PluginUI = (props: PluginUIProps) => {
             backgroundColor: "rgba(255,255,255,0.12)",
           }}
         ></div>
-        <ScrollArea className="min-h-0 flex-1 overflow-hidden">
+        <output className="sr-only">
+          {loading && !showAbout ? "Updating export" : ""}
+        </output>
+        <ScrollArea
+          className="min-h-0 flex-1 overflow-hidden"
+          id={id + "-panel"}
+          role="tabpanel"
+          aria-labelledby={id + "-" + activeTab}
+          aria-busy={loading && !showAbout}
+          tabIndex={0}
+        >
           {showAbout ? (
             <About onCopySelectionJson={props.onCopySelectionJson} />
           ) : props.status.type === "empty" ? (
@@ -163,7 +257,7 @@ export const PluginUI = (props: PluginUIProps) => {
                   </p>
                 </div>
               )}
-              {!loading && props.htmlPreview.content && (
+              {props.htmlPreview.content && (
                 <Preview
                   htmlPreview={props.htmlPreview}
                   expanded={previewExpanded}
@@ -173,15 +267,14 @@ export const PluginUI = (props: PluginUIProps) => {
                 />
               )}
 
-              {!loading && warnings.length > 0 && (
-                <WarningsPanel warnings={warnings} />
-              )}
+              {warnings.length > 0 && <WarningsPanel warnings={warnings} />}
 
               <CodePanel
-                code={loading ? "" : props.code}
+                code={props.code}
                 loading={loading}
                 conversionFailed={props.status.type === "error"}
                 selectedFramework={props.selectedFramework}
+                outputSettings={props.outputSettings}
                 preferenceOptions={preferenceOptions}
                 selectPreferenceOptions={selectPreferenceOptions}
                 settings={props.settings}
@@ -201,28 +294,21 @@ export const PluginUI = (props: PluginUIProps) => {
                       {file.code}
                     </pre>
                   </details>
-                  <CopyButton value={file.code} />
+                  <CopyButton value={file.code} disabled={loading} />
                 </div>
               ))}
 
-              {!loading && props.colors.length > 0 && (
+              {props.colors.length > 0 && (
                 <div className="mt-3 w-full">
-                  <ColorsPanel
-                    colors={props.colors}
-                    onColorClick={(value) => {
-                      copy(value);
-                    }}
-                  />
+                  <ColorsPanel colors={props.colors} disabled={loading} />
                 </div>
               )}
 
-              {!loading && props.gradients.length > 0 && (
+              {props.gradients.length > 0 && (
                 <div className="mt-3 w-full">
                   <GradientsPanel
                     gradients={props.gradients}
-                    onColorClick={(value) => {
-                      copy(value);
-                    }}
+                    disabled={loading}
                   />
                 </div>
               )}

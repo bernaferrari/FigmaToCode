@@ -1,4 +1,6 @@
 import type { NormalizedNode, NormalizedTextSegment } from "../normalizedNode";
+import { nodeSize } from "./nodeWidthHeight";
+import { fontVariations } from "./fontVariations";
 export const commonLineHeight = (
   lineHeight: LineHeight,
   fontSize: number,
@@ -36,7 +38,12 @@ export function textRunLineHeight(
   const base = node.styledTextSegments?.[0];
   return node.lineHeightPx &&
     base?.fontSize === run.fontSize &&
-    base.fontName.family === run.fontName.family
+    base.fontName.family === run.fontName.family &&
+    base.fontName.style === run.fontName.style &&
+    base.fontWeight === run.fontWeight &&
+    (base === run ||
+      JSON.stringify(fontVariations(base.fontName)) ===
+        JSON.stringify(fontVariations(run.fontName)))
     ? Math.round(node.lineHeightPx)
     : undefined;
 }
@@ -55,4 +62,44 @@ export function textUsesEllipsis(node: NormalizedNode<"TEXT">) {
     (node.textTruncation == null && node.textAutoResize === "TRUNCATE") ||
     textLineLimit(node) !== undefined
   );
+}
+
+export function textLinesThatFit(node: NormalizedNode<"TEXT">) {
+  const { height: boxHeight } = nodeSize(node);
+  const height =
+    typeof boxHeight === "number"
+      ? Math.min(boxHeight, node.maxHeight ?? boxHeight)
+      : node.maxHeight;
+  if (height == null || height <= 0) return;
+  let lineHeight = 0;
+  for (const run of node.styledTextSegments ?? [])
+    lineHeight = Math.max(
+      lineHeight,
+      textRunLineHeight(node, run) || run.fontSize * 1.2,
+    );
+  if (lineHeight > 0)
+    return Math.max(1, Math.floor((height + 0.01) / lineHeight));
+}
+
+export function exportedTextLineLimit(node: NormalizedNode<"TEXT">) {
+  if (!textUsesEllipsis(node)) return;
+  const explicit = textLineLimit(node);
+  const fits = textLinesThatFit(node);
+  return explicit && fits ? Math.min(explicit, fits) : (explicit ?? fits);
+}
+
+/** Compose and SwiftUI can measure line boxes against their actual height. A
+ * longest-run estimate would truncate earlier paragraphs that use smaller text. */
+export function measuredNativeTextLineLimit(node: NormalizedNode<"TEXT">) {
+  const [first, ...rest] = node.styledTextSegments ?? [];
+  if (
+    first &&
+    rest.some(
+      (run) =>
+        run.fontSize !== first.fontSize ||
+        textRunLineHeight(node, run) !== textRunLineHeight(node, first),
+    )
+  )
+    return textLineLimit(node);
+  return exportedTextLineLimit(node);
 }

@@ -14,6 +14,10 @@ export {
   renderSelection,
 } from "./common/retrieveUI/convertToCode";
 export { run } from "./code";
+export { newProjectAssetPrefix } from "./common/projectAssets";
 export * from "./messaging";
 
-export { convertSolidColor } from "./common/retrieveUI/retrieveColors";
+export {
+  collectLayerSolidColors,
+  convertSolidColor,
+} from "./common/retrieveUI/retrieveColors";

@@ -14,10 +14,10 @@ const Preview: React.FC<{
 }> = (props) => {
   const { htmlPreview, expanded, setExpanded, bgColor, setBgColor } = props;
 
-  const previewDocument = React.useMemo(() => {
-    const content = embedPreviewPlaceholders(htmlPreview.content);
-    return `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><style>*{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden}body{font-family:Arial,sans-serif}p{margin:0}</style>${content}`;
-  }, [htmlPreview.content]);
+  const content = React.useMemo(
+    () => embedPreviewPlaceholders(htmlPreview.content),
+    [htmlPreview.content],
+  );
 
   const stageRef = React.useRef<HTMLDivElement>(null);
   const [availableWidth, setAvailableWidth] = React.useState(240);
@@ -30,11 +30,14 @@ const Preview: React.FC<{
     observer.observe(stage);
     return () => observer.disconnect();
   }, []);
-  const width = Math.max(1, htmlPreview.size.width);
-  const height = Math.max(1, htmlPreview.size.height);
+  const viewport = htmlPreview.viewport ?? htmlPreview.size;
+  const width = Math.max(1, viewport.width);
+  const height = Math.max(1, viewport.height);
   const scale = expanded
     ? availableWidth / width
     : Math.min(availableWidth / width, 240 / width, 120 / height);
+  // Scale before painting text while keeping the design's authored layout dimensions.
+  const previewDocument = `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><style>*{box-sizing:border-box}html,body{margin:0;overflow:hidden}body{width:${width}px;height:${height}px;zoom:${scale};font-family:Arial,sans-serif}p{margin:0}</style>${content}`;
 
   return (
     <div className="flex flex-col w-full bg-card rounded-lg border border-border">
@@ -86,13 +89,7 @@ const Preview: React.FC<{
             title="Design reference rendered in HTML"
             sandbox=""
             tabIndex={-1}
-            className="pointer-events-none absolute top-0 left-0 block origin-top-left border-0"
-            style={{
-              width,
-              height,
-              maxWidth: "none",
-              transform: `scale(${scale})`,
-            }}
+            className="pointer-events-none absolute inset-0 block size-full border-0"
             srcDoc={previewDocument}
           />
         </div>

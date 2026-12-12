@@ -9,7 +9,7 @@
     "test": "turbo run test",
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",
-    "typecheck": "tsc -p apps/plugin --noEmit && tsc -p packages/backend --noEmit && tsc -p packages/plugin-ui --noEmit"
+    "typecheck": "tsc -p apps/plugin --noEmit && tsc -p packages/backend --noEmit && tsc -p packages/plugin-ui --noEmit && tsc -p apps/web --noEmit"
   },
   "devDependencies": {
     "@typescript/native": "npm:typescript@^7.0.2",

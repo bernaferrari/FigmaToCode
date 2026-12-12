@@ -8,17 +8,12 @@ import { numberToFixedString } from "../../common/numToAutoFixed";
  * @param fill The paint object to extract color from
  */
 export const swiftUISolidColor = (fill: Paint): string => {
-  if (fill && fill.type === "SOLID") {
+  if (fill.type === "SOLID") {
     return swiftuiColor(fill.color, fill.opacity ?? 1.0);
-  } else if (
-    fill &&
-    (fill.type === "GRADIENT_LINEAR" ||
-      fill.type === "GRADIENT_ANGULAR" ||
-      fill.type === "GRADIENT_RADIAL")
-  ) {
-    if (fill.gradientStops.length > 0) {
-      return swiftuiColor(fill.gradientStops[0].color, fill.opacity ?? 1.0);
-    }
+  }
+  if ("gradientStops" in fill && fill.gradientStops[0]) {
+    const { color } = fill.gradientStops[0];
+    return swiftuiColor(color, color.a * (fill.opacity ?? 1.0));
   }
 
   return "";
@@ -27,7 +22,7 @@ export const swiftUISolidColor = (fill: Paint): string => {
 /** Generate the background paint for a SwiftUI shape or frame. */
 export const swiftuiBackground = (node: NormalizedNode): string => {
   const fill = retrieveTopFill(node.fills);
-  return fill?.type === "GRADIENT_LINEAR"
+  return fill && "gradientStops" in fill
     ? swiftuiGradient(fill)
     : swiftuiSolidColorFromDirectFills(node.fills);
 };
@@ -41,13 +36,7 @@ export const swiftuiSolidColorFromDirectFills = (
 ): string => {
   const fill = retrieveTopFill(fills);
 
-  if (fill && fill.type === "SOLID") {
-    // opacity should only be null on set, not on get. But better be prevented.
-    const opacity = fill.opacity ?? 1.0;
-    return swiftuiColor(fill.color, opacity);
-  } else if (fill?.type === "GRADIENT_LINEAR") {
-    return swiftuiRGBAColor(fill.gradientStops[0].color);
-  } else if (fill?.type === "IMAGE") {
+  if (fill?.type === "IMAGE") {
     return swiftuiColor(
       {
         r: 0.5,
@@ -58,19 +47,44 @@ export const swiftuiSolidColorFromDirectFills = (
     );
   }
 
-  return "";
+  return fill ? swiftUISolidColor(fill) : "";
 };
 
 /** Keep the normalized handles and each stop’s location. */
 export const swiftuiGradient = (fill: GradientPaint): string => {
-  if (fill.type !== "GRADIENT_LINEAR") return "";
-  const [start, end] = fill.gradientHandlePositions;
+  const [start, end, cross] = fill.gradientHandlePositions;
+  if (!start || !end || !fill.gradientStops.length) return "";
   const point = ({ x, y }: Vector) => `UnitPoint(x: ${x}, y: ${y})`;
-  const stops = fill.gradientStops.map(
-    ({ color, position }) =>
-      `.init(color: ${swiftuiColor(color, color.a * (fill.opacity ?? 1))}, location: ${position})`,
-  );
-  return `LinearGradient(stops: [${stops.join(", ")}], startPoint: ${point(start)}, endPoint: ${point(end)})`;
+  const style = (reverse = false) => {
+    const stops = fill.gradientStops.map(
+      ({ color, position }) =>
+        `.init(color: ${swiftuiColor(color, color.a * (fill.opacity ?? 1))}, location: ${reverse ? 1 - position : position})`,
+    );
+    if (reverse) stops.reverse();
+    return `stops: [${stops.join(", ")}]`;
+  };
+  if (fill.type === "GRADIENT_LINEAR") {
+    return `LinearGradient(${style()}, startPoint: ${point(start)}, endPoint: ${point(end)})`;
+  }
+  if (fill.type === "GRADIENT_RADIAL") {
+    // SwiftUI scales a unit-space circle with the view. Different handle radii
+    // or a skew in that space are approximated using the primary radius.
+    const radius = Math.hypot(end.x - start.x, end.y - start.y);
+    return radius > 0
+      ? `EllipticalGradient(${style()}, center: ${point(start)}, endRadiusFraction: ${radius})`
+      : swiftUISolidColor(fill);
+  }
+  if (fill.type === "GRADIENT_ANGULAR") {
+    const angle = Math.atan2(end.y - start.y, end.x - start.x);
+    const reversed = Boolean(
+      cross &&
+      (end.x - start.x) * (cross.y - start.y) <
+        (end.y - start.y) * (cross.x - start.x),
+    );
+    const from = reversed ? angle - Math.PI * 2 : angle;
+    return `AngularGradient(${style(reversed)}, center: ${point(start)}, startAngle: .radians(${from}), endAngle: .radians(${from + Math.PI * 2}))`;
+  }
+  return "";
 };
 
 export const swiftuiRGBAColor = (color: RGBA) => swiftuiColor(color, color.a);

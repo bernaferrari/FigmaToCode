@@ -32,9 +32,9 @@ export class SwiftuiDefaultBuilder {
     });
   }
 
-  commonPositionStyles(node: NormalizedNode): this {
+  commonPositionStyles(node: NormalizedNode, externallyPlaced = false): this {
     this.blend(node);
-    this.position(node);
+    if (!externallyPlaced) this.position(node);
     if (
       node.stackingIndex != null &&
       node.parent &&

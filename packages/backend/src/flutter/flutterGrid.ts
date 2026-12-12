@@ -1,4 +1,8 @@
 import { getVisibleNodes } from "../common/nodeVisibility";
+import {
+  explicitRowsForGridFlow,
+  hasAutomaticGridPlacement,
+} from "../common/gridFlow";
 import { nativeNodeSize } from "../common/nodeWidthHeight";
 import type { NormalizedFrame, NormalizedNode } from "../normalizedNode";
 import {
@@ -9,6 +13,65 @@ import {
 export const gridImport =
   "import 'package:flutter_layout_grid/flutter_layout_grid.dart';";
 export const gridDependency = "flutter_layout_grid: ^2.0.8";
+
+export const flutterAutomaticGrid = `Widget figmaAutomaticGrid({
+  required List<TrackSize> columnSizes,
+  required List<TrackSize> rowSizes,
+  required double columnGap,
+  required double rowGap,
+  required List<Widget> children,
+  bool reversePaintOrder = false,
+}) {
+  final columns = columnSizes.length;
+  if (columns == 0 || (children.isEmpty && rowSizes.isEmpty)) {
+    return const SizedBox.shrink();
+  }
+  final occupied = <int>{};
+  final placements = <Widget>[];
+  var cursor = 0;
+  var rowCount = rowSizes.length;
+  for (final child in children) {
+    final placement = child is GridPlacement ? child : GridPlacement(child: child);
+    final width = placement.columnSpan.clamp(1, columns).toInt();
+    final height = placement.rowSpan;
+    while (true) {
+      final column = cursor % columns;
+      if (column + width > columns) {
+        cursor += columns - column;
+        continue;
+      }
+      final area = [
+        for (var y = 0; y < height; y++)
+          for (var x = 0; x < width; x++) cursor + y * columns + x,
+      ];
+      if (area.any(occupied.contains)) {
+        cursor++;
+        continue;
+      }
+      occupied.addAll(area);
+      final row = cursor ~/ columns;
+      if (row + height > rowCount) rowCount = row + height;
+      placements.add(GridPlacement(
+        key: placement.key,
+        rowStart: row,
+        columnStart: column,
+        rowSpan: height,
+        columnSpan: width,
+        child: placement.child,
+      ));
+      break;
+    }
+  }
+  return LayoutGrid(
+    gridFit: GridFit.passthrough,
+    textDirection: TextDirection.ltr,
+    columnSizes: columnSizes,
+    rowSizes: [...rowSizes, for (var i = rowSizes.length; i < rowCount; i++) auto],
+    columnGap: columnGap,
+    rowGap: rowGap,
+    children: reversePaintOrder ? placements.reversed.toList() : placements,
+  );
+}`;
 
 function tracks(sizes: GridTrackSize[]) {
   return (
@@ -32,7 +95,16 @@ export function flutterGrid(
   render: (child: NormalizedNode) => string,
 ) {
   const layers = getVisibleNodes(node.children);
-  if (node.itemReverseZIndex) layers.reverse();
+  const allCells = layers.every((child) => child.gridCell);
+  const grows =
+    hasAutomaticGridPlacement(grid) &&
+    grid.gridAutoTracks === "ROWS" &&
+    allCells;
+  const automatic =
+    hasAutomaticGridPlacement(grid) &&
+    allCells &&
+    (grows || !node.itemReverseZIndex);
+  if (node.itemReverseZIndex && !grows) layers.reverse();
   const firstCell = layers.findIndex((child) => child.gridCell);
   const lastCell = layers.reduce(
     (last, child, i) => (child.gridCell ? i : last),
@@ -47,8 +119,6 @@ export function flutterGrid(
       const overlay: NormalizedNode & { layoutPositioning: "ABSOLUTE" } = {
         ...child,
         layoutPositioning: "ABSOLUTE",
-        x: child.x - (node.paddingLeft ?? 0),
-        y: child.y - (node.paddingTop ?? 0),
       };
       const widget = render(overlay);
       if (!widget) continue;
@@ -90,28 +160,44 @@ export function flutterGrid(
         : generateWidgetCode("Align", { alignment, child: widget });
     placements.push(
       generateWidgetCode("GridPlacement", {
-        columnStart: cell.gridColumnAnchorIndex,
-        rowStart: cell.gridRowAnchorIndex,
+        columnStart: automatic ? "" : cell.gridColumnAnchorIndex,
+        rowStart: automatic ? "" : cell.gridRowAnchorIndex,
         columnSpan: cell.gridColumnSpan,
         rowSpan: cell.gridRowSpan,
         child: aligned,
       }),
     );
   }
-  const layout = generateWidgetCode("LayoutGrid", {
-    gridFit: "GridFit.passthrough",
-    // Figma indexes columns from the physical left edge. Text still inherits its own direction.
-    textDirection: "TextDirection.ltr",
-    columnSizes: tracks(grid.gridColumnSizes),
-    rowSizes: tracks(grid.gridRowSizes),
-    columnGap: grid.gridColumnGap,
-    rowGap: grid.gridRowGap,
-    children: placements,
-  });
-  if (!behind.length && !above.length) return layout;
-  return generateWidgetCode("Stack", {
-    fit: "StackFit.passthrough",
-    clipBehavior: "Clip.none",
-    children: [...behind, layout, ...above],
-  });
+  const layout = generateWidgetCode(
+    grows ? "figmaAutomaticGrid" : "LayoutGrid",
+    {
+      gridFit: grows ? "" : "GridFit.passthrough",
+      // Figma indexes columns from the physical left edge. Text still inherits its own direction.
+      textDirection: grows ? "" : "TextDirection.ltr",
+      columnSizes: tracks(grid.gridColumnSizes),
+      rowSizes: tracks(
+        grows ? explicitRowsForGridFlow(grid) : grid.gridRowSizes,
+      ),
+      columnGap: grid.gridColumnGap,
+      rowGap: grid.gridRowGap,
+      reversePaintOrder: grows && node.itemReverseZIndex ? "true" : "",
+      children: placements,
+    },
+  );
+  const widget =
+    !behind.length && !above.length
+      ? layout
+      : generateWidgetCode("Stack", {
+          fit: "StackFit.passthrough",
+          clipBehavior: "Clip.none",
+          children: [...behind, layout, ...above],
+        });
+  return {
+    widget: allCells
+      ? widget
+      : generateWidgetCode("LayoutBuilder", {
+          builder: `(context, gridBounds) => ${widget}`,
+        }),
+    grows,
+  };
 }

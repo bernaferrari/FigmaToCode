@@ -35,6 +35,7 @@ class FigmaLayerFlex extends Flex {
     super.mainAxisSize,
     super.mainAxisAlignment,
     super.crossAxisAlignment,
+    super.textDirection,
     super.textBaseline,
     super.spacing,
     super.children,
@@ -55,6 +56,7 @@ class FigmaLayerWrap extends Wrap {
     super.alignment,
     super.runAlignment,
     super.crossAxisAlignment,
+    super.textDirection,
     super.children,
   });
   @override

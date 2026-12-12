@@ -1,12 +1,12 @@
-import { convertSolidColor, convertToCode, generateHTMLPreview } from "backend";
-import type { NormalizedNode, NormalizedTextSegment } from "backend";
 import {
-  clearWarnings,
-  warnings,
-} from "backend/src/common/commonConversionWarnings";
+  collectLayerSolidColors,
+  generateHTMLPreview,
+  renderSelection,
+} from "backend";
+import type { NormalizedNode, NormalizedTextSegment } from "backend";
 import type { PluginSettings } from "types";
 
-export type SampleSelection = "card" | "icon" | "empty";
+export type SampleSelection = "card" | "grid" | "icon" | "empty";
 
 const solid = (r: number, g: number, b: number) => ({
   type: "SOLID" as const,
@@ -53,8 +53,11 @@ function layer(
     constraints: { horizontal: "MIN", vertical: "MIN" },
     strokeAlign: "INSIDE",
     strokeWeight: 0,
+    strokeCap: "NONE",
     dashPattern: [],
     cornerRadius: 0,
+    isMask: false,
+    maskType: "ALPHA",
     isAsset: false,
   } as const;
 }
@@ -125,6 +128,7 @@ function card(useColorVariables: boolean): NormalizedNode<"FRAME"> {
     strokeRightWeight: 0,
     strokeBottomWeight: 0,
     strokeLeftWeight: 0,
+    strokesIncludedInLayout: false,
     itemSpacing: 9,
     itemReverseZIndex: false,
     inferredAutoLayout: null,
@@ -152,40 +156,88 @@ function card(useColorVariables: boolean): NormalizedNode<"FRAME"> {
 }
 
 function icon(): NormalizedNode<"VECTOR"> {
+  const path =
+    "M 8 21 L 29 21 L 21 13 L 26 8 L 42 24 L 26 40 L 21 35 L 29 27 L 8 27 Z";
   return {
     ...layer("Arrow", 0, 0, 48, 48),
     type: "VECTOR",
     fills: [solid(36, 102, 58)],
     canBeFlattened: true,
-    svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48"><path fill="#24663a" d="M8 21h21l-8-8 5-5 16 16-16 16-5-5 8-8H8z"/></svg>',
+    vectorPaths: [{ windingRule: "NONZERO", data: path }],
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48"><path fill="#24663a" d="${path}"/></svg>`,
   };
 }
 
-// The plugin's warning collector is shared. Keep reads scoped to a single
-// completed render, including when the user switches frameworks rapidly.
-let previous = Promise.resolve();
-export function renderSample(
+function gridSample(): NormalizedNode<"FRAME"> {
+  const frame = card(false);
+  frame.layoutMode = "GRID";
+  frame.grid = {
+    gridColumnSizes: [
+      { type: "FLEX", value: 1 },
+      { type: "FLEX", value: 1 },
+    ],
+    gridRowSizes: [{ type: "FIXED", value: 110 }],
+    gridColumnGap: 12,
+    gridRowGap: 0,
+  };
+  const rectangle = {
+    type: "RECTANGLE",
+    topLeftRadius: 0,
+    topRightRadius: 0,
+    bottomLeftRadius: 0,
+    bottomRightRadius: 0,
+    strokeTopWeight: 0,
+    strokeRightWeight: 0,
+    strokeBottomWeight: 0,
+    strokeLeftWeight: 0,
+  } as const;
+  frame.children = [0, 1].map((index): NormalizedNode<"RECTANGLE"> => ({
+    ...layer("Tile " + (index + 1), 24 + index * 142, 24, 130, 110),
+    ...rectangle,
+    fills: [index ? solid(94, 151, 109) : solid(49, 105, 65)],
+    layoutSizingHorizontal: "FILL",
+    gridCell: {
+      gridColumnAnchorIndex: index,
+      gridRowAnchorIndex: 0,
+      gridColumnSpan: 1,
+      gridRowSpan: 1,
+      gridChildHorizontalAlign: "MIN",
+      gridChildVerticalAlign: "MIN",
+    },
+    parent: frame,
+  }));
+  frame.children.push({
+    ...layer("Badge", 255, 15, 35, 22),
+    ...rectangle,
+    layoutPositioning: "ABSOLUTE",
+    fills: [solid(255, 213, 128)],
+    parent: frame,
+  });
+  frame.isRelative = true;
+  return frame;
+}
+
+export async function renderSample(
   selection: Exclude<SampleSelection, "empty">,
   settings: PluginSettings,
 ) {
-  const render = previous.then(async () => {
-    clearWarnings();
-    const root =
-      selection === "card" ? card(settings.useColorVariables) : icon();
-    const nodes = [root];
-    const code = await convertToCode(nodes, settings);
-    const htmlPreview = await generateHTMLPreview(nodes, settings);
-    const layers = "children" in root ? [root, ...root.children] : nodes;
-    const colors = layers
-      .flatMap((layer) => layer.fills)
-      .map((fill) => convertSolidColor(fill, settings))
-      .filter((entry) => entry !== null)
-      .sort((a, b) => a.hex.localeCompare(b.hex));
-    return { code, htmlPreview, colors, warnings: [...warnings] };
-  });
-  previous = render.then(
-    () => {},
-    () => {},
+  const root =
+    selection === "card"
+      ? card(settings.useColorVariables)
+      : selection === "grid"
+        ? gridSample()
+        : icon();
+  const nodes = [root];
+  const { code, files, diagnostics } = await renderSelection(nodes, settings);
+  const htmlPreview = await generateHTMLPreview(nodes, settings, (message) =>
+    diagnostics.push(message),
   );
-  return render;
+  const colors = collectLayerSolidColors(nodes, settings);
+  return {
+    code,
+    files,
+    htmlPreview,
+    colors,
+    warnings: [...new Set(diagnostics)],
+  };
 }

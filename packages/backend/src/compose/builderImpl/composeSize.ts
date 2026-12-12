@@ -1,7 +1,7 @@
 import type { NormalizedNode } from "../../normalizedNode";
 import { numberToFixedString } from "../../common/numToAutoFixed";
 
-export const composeSize = (node: NormalizedNode): string | null => {
+export const composeSize = (node: NormalizedNode): string[] => {
   const modifiers = [
     sizeBounds("width", node.minWidth, node.maxWidth),
     sizeBounds("height", node.minHeight, node.maxHeight),
@@ -39,26 +39,9 @@ export const composeSize = (node: NormalizedNode): string | null => {
       if (flexRows) modifiers.push(`height(${height}.dp)`);
     } else if (!hugHeight && (node.height >= 0 || flexRows))
       modifiers.push(`height(${height}.dp)`);
-
-    // Handle special cases for size constraints
-    if ("constraints" in node) {
-      const constraints = node.constraints;
-
-      if (constraints.horizontal === "STRETCH") {
-        modifiers.push("fillMaxWidth()");
-      } else if (constraints.horizontal === "SCALE") {
-        modifiers.push("wrapContentWidth()");
-      }
-
-      if (constraints.vertical === "STRETCH") {
-        modifiers.push("fillMaxHeight()");
-      } else if (constraints.vertical === "SCALE") {
-        modifiers.push("wrapContentHeight()");
-      }
-    }
   }
 
-  return modifiers.length > 0 ? modifiers.join(".") : null;
+  return modifiers;
 };
 
 // Apply explicit bounds before fixed sizes or fill modifiers so those modifiers

@@ -25,6 +25,9 @@ export function SectionLink({
       return;
     }
 
+    const disclosure = event.currentTarget.closest("details");
+    if (disclosure) disclosure.open = false;
+
     event.preventDefault();
 
     const nextUrl = new URL(window.location.href);

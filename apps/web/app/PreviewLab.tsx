@@ -2,12 +2,18 @@
 
 import { PluginUI, type ConversionStatus } from "plugin-ui";
 import { useEffect, useState } from "react";
-import type { HTMLPreview, PluginSettings, SolidColorConversion } from "types";
+import type {
+  GeneratedFile,
+  HTMLPreview,
+  PluginSettings,
+  SolidColorConversion,
+} from "types";
 import { defaultPluginSettings } from "types/src/defaultSettings";
 import type { SampleSelection } from "./sampleSelection";
 
 const selections: { value: SampleSelection; label: string }[] = [
   { value: "card", label: "Library card" },
+  { value: "grid", label: "Grid with overlay" },
   { value: "icon", label: "Vector icon" },
   { value: "empty", label: "No selection" },
 ];
@@ -19,6 +25,7 @@ const emptyPreview: HTMLPreview = {
 type SampleResult = {
   status: ConversionStatus;
   code: string;
+  files: GeneratedFile[];
   htmlPreview: HTMLPreview;
   warnings: string[];
   colors: SolidColorConversion[];
@@ -40,6 +47,7 @@ export default function PreviewLab() {
       : {
           status: { type: selection === "empty" ? "empty" : "loading" },
           code: "",
+          files: [],
           warnings: [],
           colors: [],
           htmlPreview: emptyPreview,
@@ -71,6 +79,7 @@ export default function PreviewLab() {
                     : "Could not render this selection.",
               },
               code: "",
+              files: [],
               warnings: [],
               colors: [],
               htmlPreview: emptyPreview,
