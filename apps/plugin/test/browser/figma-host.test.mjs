@@ -403,16 +403,20 @@ test(
       .getByRole("button", { name: "Expand Styling Options" })
       .click();
     const prefix = plugin.getByLabel("Custom Class Prefix", { exact: true });
-    const version = plugin.getByRole("button", {
-      name: "Tailwind 4",
-      exact: true,
-    });
+    const version = plugin.getByRole("group", { name: "Version", exact: true });
+    const v3 = version.getByRole("button", { name: "v3" });
+    const v4 = version.getByRole("button", { name: "v4" });
+    assert.equal(await v4.getAttribute("aria-pressed"), "true");
+    assert.equal(await prefix.isVisible(), false);
+    await plugin
+      .getByText("Advanced Tailwind settings", { exact: true })
+      .click();
     await prefix.fill("tw3-");
     assert.equal(await prefix.getAttribute("aria-invalid"), "true");
-    await version.click();
+    await v3.click();
     assert.equal(await prefix.inputValue(), "tw3-");
     assert.equal(await prefix.getAttribute("aria-invalid"), "false");
-    await version.click();
+    await v4.click();
     assert.equal(await prefix.getAttribute("aria-invalid"), "true");
     assert.equal(
       await plugin

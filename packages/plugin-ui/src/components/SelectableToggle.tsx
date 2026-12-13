@@ -15,29 +15,23 @@ export default function SelectableToggle({
   title,
   description,
 }: SelectableToggleProps) {
-  const id = useId();
+  const descriptionId = useId();
   return (
     <button
       type="button"
       aria-pressed={isSelected}
       aria-label={title}
-      aria-describedby={description ? id : undefined}
+      aria-describedby={description ? descriptionId : undefined}
+      title={description}
       onClick={() => onSelect(!isSelected)}
-      className="group flex w-full items-center justify-between gap-4 text-left py-2.5 focus-visible:outline-offset-2"
+      className="group flex w-full items-center justify-between gap-4 text-left min-h-9 py-1.5 focus-visible:outline-offset-2"
     >
-      <span className="min-w-0">
-        <span className="block text-[13px] leading-5 font-medium text-foreground">
-          {title}
+      <span className="text-[13px] leading-5 text-foreground">{title}</span>
+      {description && (
+        <span className="sr-only" id={descriptionId}>
+          {description}
         </span>
-        {description && (
-          <span
-            id={id}
-            className="block text-xs leading-4 text-muted-foreground"
-          >
-            {description}
-          </span>
-        )}
-      </span>
+      )}
       <span
         aria-hidden="true"
         className={cn(

@@ -127,6 +127,23 @@ test(
     assert.notEqual(await options.textContent(), enabledBefore);
     await vectors.click();
     assert.equal(await options.textContent(), enabledBefore);
+    await demo.getByRole("tab", { name: "Tailwind", exact: true }).click();
+    const version = demo.getByRole("group", { name: "Version" });
+    await version.getByRole("button", { name: "v3" }).click();
+    assert.ok(
+      await version.evaluate(
+        (node) =>
+          node.getBoundingClientRect().right <=
+          node.closest('[data-slot="export-settings"]').getBoundingClientRect()
+            .right,
+      ),
+    );
+    assert.equal(
+      await version
+        .getByRole("button", { name: "v3" })
+        .getAttribute("aria-pressed"),
+      "true",
+    );
     await demo.getByRole("tab", { name: "Compose" }).click();
     await source.locator("code").filter({ hasText: "Spacer(" }).waitFor();
     await expandCode.click();

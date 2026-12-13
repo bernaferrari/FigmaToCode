@@ -3,14 +3,6 @@ import { LocalCodegenPreferenceOptions, SelectPreferenceOptions } from "types";
 export const preferenceOptions: LocalCodegenPreferenceOptions[] = [
   {
     itemType: "individual_select",
-    propertyName: "useTailwind4",
-    label: "Tailwind 4",
-    description: "Use v4 syntax. Turn off for v3.",
-    isDefault: true,
-    includedLanguages: ["Tailwind"],
-  },
-  {
-    itemType: "individual_select",
     propertyName: "showLayerNames",
     label: "Layer names",
     description: "Include layer names in CSS classes.",
@@ -20,7 +12,7 @@ export const preferenceOptions: LocalCodegenPreferenceOptions[] = [
   {
     itemType: "individual_select",
     propertyName: "roundTailwindValues",
-    label: "Round values",
+    label: "Round to Tailwind sizes",
     description:
       "Use the nearest spacing or size within your rounding threshold.",
     isDefault: false,
@@ -29,7 +21,7 @@ export const preferenceOptions: LocalCodegenPreferenceOptions[] = [
   {
     itemType: "individual_select",
     propertyName: "roundTailwindColors",
-    label: "Round colors",
+    label: "Match Tailwind colors",
     description: "Match colors to the Tailwind palette.",
     isDefault: false,
     includedLanguages: ["Tailwind"],

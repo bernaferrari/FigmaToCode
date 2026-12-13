@@ -134,7 +134,6 @@ const CodePanel = (props: CodePanelProps) => {
     // Define preference grouping based on property names
     const essentialPropertyNames = ["jsx"];
     const stylingPropertyNames = [
-      "useTailwind4",
       "roundTailwindValues",
       "roundTailwindColors",
       "useColorVariables",
@@ -208,7 +207,7 @@ const CodePanel = (props: CodePanelProps) => {
 
         {/* Framework-specific options */}
         {selectableSettingsFiltered.length > 0 && (
-          <div className="mb-2 flex flex-col gap-2 last:mb-0">
+          <div className="flex flex-wrap items-start gap-2">
             {selectableSettingsFiltered.map((preference) => {
               // Regular toggle buttons for other options
               return (
@@ -228,6 +227,21 @@ const CodePanel = (props: CodePanelProps) => {
                 />
               );
             })}
+            {settingsFramework === "Tailwind" && (
+              <FrameworkTabs
+                label="Version"
+                options={[
+                  { label: "v3", value: "3" },
+                  { label: "v4", value: "4" },
+                ]}
+                selectedValue={
+                  visibleSettings?.useTailwind4 === false ? "3" : "4"
+                }
+                onChange={(value) =>
+                  onPreferenceChanged("useTailwind4", value === "4")
+                }
+              />
+            )}
           </div>
         )}
 

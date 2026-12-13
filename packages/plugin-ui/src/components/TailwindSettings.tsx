@@ -47,12 +47,10 @@ export const TailwindSettings: React.FC<TailwindSettingsProps> = ({
   };
 
   return (
-    <div className="mt-2">
-      <p className="text-[13px] font-semibold text-foreground border-t pt-3 mb-1">
-        Tailwind settings
-      </p>
-
-      {/* Tailwind settings Section */}
+    <details className="border-t border-border">
+      <summary className="cursor-pointer py-2 text-xs font-medium">
+        Advanced Tailwind settings
+      </summary>
       <div className="space-y-4 pt-2">
         {/* Class name prefix setting */}
         <div className="mb-3">
@@ -172,6 +170,6 @@ export const TailwindSettings: React.FC<TailwindSettingsProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </details>
   );
 };
