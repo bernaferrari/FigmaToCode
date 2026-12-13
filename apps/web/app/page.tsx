@@ -6,7 +6,7 @@ import PreviewLab from "./PreviewLab";
 import { comparisons } from "./comparisons";
 import { ExternalArrowIcon, MarketingShell } from "./MarketingShell";
 import { ArrowDown, ArrowRight, Check, Wrench } from "lucide-react";
-import { Wordmark } from "./Wordmark";
+import { Wordmark } from "plugin-ui/src/components/Wordmark";
 import { SectionLink } from "./SectionLink";
 import {
   FIGMA_PLUGIN_URL,

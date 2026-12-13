@@ -17,10 +17,10 @@ const ColorsPanel = (props: {
 
   return (
     <div className="bg-card border w-full rounded-lg p-3 flex flex-col gap-2">
-      <div className="p-0 pb-2">
+      <div className="p-0 pb-1">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
-            Color Palette
+          <h2 className="text-sm font-semibold text-foreground flex items-center gap-2">
+            Color palette
           </h2>
           <span className="text-xs bg-muted dark:bg-muted px-2 py-1 rounded-xl text-muted-foreground">
             {props.colors.length} color{props.colors.length > 1 ? "s" : ""}
@@ -28,7 +28,7 @@ const ColorsPanel = (props: {
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(86px,1fr))] gap-2">
         {props.colors.map((color) => {
           const hex = `#${color.hex}`;
           const opacity = color.opacity ?? 1;

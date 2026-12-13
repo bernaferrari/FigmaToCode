@@ -48,12 +48,12 @@ export const TailwindSettings: React.FC<TailwindSettingsProps> = ({
 
   return (
     <div className="mt-2">
-      <p className="text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
-        Advanced Settings
+      <p className="text-[13px] font-semibold text-foreground border-t pt-3 mb-1">
+        Tailwind settings
       </p>
 
-      {/* Advanced Settings Section */}
-      <div className="ml-2 pl-2 border-l border-neutral-200 dark:border-neutral-700">
+      {/* Tailwind settings Section */}
+      <div className="space-y-4 pt-2">
         {/* Class name prefix setting */}
         <div className="mb-3">
           <FormField
@@ -83,7 +83,7 @@ export const TailwindSettings: React.FC<TailwindSettingsProps> = ({
             type="text"
             showPreview={true}
           />
-          <p className="text-xs text-neutral-500 mt-1">
+          <p className="text-xs text-muted-foreground mt-1">
             {settings.useTailwind4
               ? "For example, tw produces tw:flex."
               : "For example, tw- produces tw-flex."}
@@ -104,8 +104,8 @@ export const TailwindSettings: React.FC<TailwindSettingsProps> = ({
             min={1}
             max={100}
           />
-          <p className="text-xs text-neutral-500 mt-1">
-            Use this value to calculate rem values (default: 16px)
+          <p className="text-xs text-muted-foreground mt-1">
+            Pixel size of 1rem. The default is 16px.
           </p>
         </div>
 
@@ -123,8 +123,8 @@ export const TailwindSettings: React.FC<TailwindSettingsProps> = ({
             min={0}
             max={50}
           />
-          <p className="text-xs text-neutral-500 mt-1">
-            Maximum allowed difference when rounding values (default: 15%)
+          <p className="text-xs text-muted-foreground mt-1">
+            Maximum difference allowed when rounding sizes.
           </p>
         </div>
 
@@ -140,8 +140,8 @@ export const TailwindSettings: React.FC<TailwindSettingsProps> = ({
             helpText="Font family that won't be included in generated classes."
             type="text"
           />
-          <p className="text-xs text-neutral-500 mt-1">
-            {`Elements with this font won't have "font-[<value>]" class added`}
+          <p className="text-xs text-muted-foreground mt-1">
+            Skip the font utility for this family.
           </p>
         </div>
         <div className="mb-3">
@@ -157,11 +157,12 @@ export const TailwindSettings: React.FC<TailwindSettingsProps> = ({
               handleFontFamilyCustomConfigChange(String(d));
             }}
             placeholder="Your custom config"
-            helpText="Paste your tailwind custom font family config"
+            helpText="Paste your Tailwind font family configuration as JSON."
           />
-          <div className="text-xs text-neutral-500 mt-1">
-            {`This allow to override the custom font handling e.g. "font-comic"`}
-            <pre>
+          <div className="text-xs text-muted-foreground mt-1">
+            Map font families to Tailwind utilities such as{" "}
+            <code>font-display</code>.
+            <pre className="mt-2 rounded-lg bg-muted p-2 whitespace-pre-wrap wrap-anywhere">
               {`{
   "sans":["Arial","verdana"],
   "display":["Times","Roboto"],

@@ -155,7 +155,7 @@ function OutputTabs({
         ref={indicator}
         aria-hidden="true"
         data-slot="output-tab-highlight"
-        className="pointer-events-none absolute origin-top-left rounded-md bg-emerald-200 ring-1 ring-emerald-300 dark:bg-emerald-900 dark:ring-emerald-700"
+        className="pointer-events-none absolute origin-top-left rounded-md bg-emerald-100 ring-1 ring-emerald-300 dark:bg-emerald-950 dark:ring-emerald-700"
       />
       {tabs.map((tab) => {
         const icon =
@@ -242,6 +242,7 @@ export const PluginUI = (props: PluginUIProps) => {
           {loading && !showAbout ? "Updating export" : ""}
         </output>
         <OutputPanel
+          key={showAbout ? "about" : "export"}
           className={playground ? undefined : "min-h-0 flex-1 overflow-hidden"}
           id={id + "-panel"}
           role="tabpanel"
@@ -258,7 +259,7 @@ export const PluginUI = (props: PluginUIProps) => {
           ) : (
             <div
               data-slot="export-content"
-              className="flex flex-col items-center px-4 pt-3 pb-2 gap-2 dark:bg-transparent"
+              className="flex flex-col items-center px-3 pt-2 pb-3 gap-2 dark:bg-transparent"
             >
               {props.status.type === "error" && (
                 <div

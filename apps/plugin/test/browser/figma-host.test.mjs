@@ -144,6 +144,20 @@ test(
     await plugin
       .getByRole("button", { name: "Copied!", exact: true })
       .waitFor();
+    const copiedButton = plugin.getByRole("button", {
+      name: "Copied!",
+      exact: true,
+    });
+    const label = await copiedButton
+      .getByText("Copied", { exact: true })
+      .boundingBox();
+    const bounds = await copiedButton.boundingBox();
+    assert.ok(
+      label.y >= bounds.y && label.y + label.height <= bounds.y + bounds.height,
+    );
+    assert.ok(
+      label.x >= bounds.x && label.x + label.width <= bounds.x + bounds.width,
+    );
     assert.equal((await downloadButton.boundingBox()).x, originalX);
 
     const opacitySwatch = plugin
@@ -188,7 +202,12 @@ test(
             return sum + weight * linear;
           }, 0);
         };
-        return (luminance(color) + 0.05) / (luminance(backgroundColor) + 0.05);
+        const foreground = luminance(color),
+          background = luminance(backgroundColor);
+        return (
+          (Math.max(foreground, background) + 0.05) /
+          (Math.min(foreground, background) + 0.05)
+        );
       });
     assert.ok(formatContrast >= 4.5, `Format contrast was ${formatContrast}`);
     await plugin
@@ -268,7 +287,11 @@ test(
       await colorChip.evaluate((node) => node.style.backgroundColor),
       "rgb(255, 0, 0)",
     );
+    const viewport = plugin.locator('[data-slot="scroll-area-viewport"]');
+    await viewport.evaluate((node) => (node.scrollTop = node.scrollHeight));
     await compose.press("ArrowRight");
+    await plugin.getByRole("heading", { name: "Figma to Code" }).waitFor();
+    assert.equal(await viewport.evaluate((node) => node.scrollTop), 0);
     assert.equal(
       await outputTabs
         .getByRole("tab", { name: "About", exact: true })

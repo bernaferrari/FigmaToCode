@@ -57,12 +57,12 @@ body {
   --secondary: oklch(0.18 0.01 266.3);
   --secondary-foreground: oklch(0.97 0 0);
   --muted: oklch(0.18 0.01 266.3);
-  --muted-foreground: oklch(0.67 0.01 266.38);
+  --muted-foreground: #b8b9bf;
   --accent: oklch(0.18 0.01 266.3);
   --accent-foreground: oklch(0.97 0 0);
   --destructive: oklch(0.34 0.24 24.48);
   --destructive-foreground: oklch(0.97 0 0);
-  --border: oklch(0.237 0 0);
+  --border: #404043;
   --input: oklch(0.18 0.01 266.3);
   --ring: oklch(0.82 0.01 266.4);
   --chart-1: oklch(0.55 0.28 262.73);
@@ -141,4 +141,8 @@ body {
   [role="button"]:not([disabled]) {
     cursor: pointer;
   }
+}
+
+[data-slot="scroll-area-viewport"] {
+  scroll-padding-block: 52px 12px;
 }

@@ -7,10 +7,9 @@ const GradientsPanel = (props: {
 }) => {
   return (
     <div className="bg-card border w-full rounded-lg p-3 flex flex-col gap-2">
-      <div className="p-0 pb-2">
+      <div className="p-0 pb-1">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-neutral-800 dark:text-neutral-100 flex items-center gap-2">
-            {/* <div className="w-4 h-4 rounded-full bg-linear-to-r from-blue-500 via-purple-500 to-pink-500"></div> */}
+          <h2 className="text-sm font-semibold text-foreground flex items-center gap-2">
             Gradients
           </h2>
           <span className="text-xs bg-muted dark:bg-muted px-2 py-1 rounded-xl text-muted-foreground">
@@ -20,7 +19,7 @@ const GradientsPanel = (props: {
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(86px,1fr))] gap-2">
         {props.gradients.map((gradient, idx) => (
           <PaletteSwatch
             key={`${idx}:${gradient.exportValue}`}

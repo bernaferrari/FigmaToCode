@@ -411,7 +411,7 @@
 
 /* Web playground. The same components stack inside the narrower plugin. */
 .playground {
-  --split: 42%;
+  --split: 41%;
   --frame: #282924;
   border-radius: 20px;
   overflow: clip;
@@ -489,11 +489,6 @@
   font-weight: 650;
   color: var(--site-ink);
 }
-.playground [data-slot="output-tab-highlight"] {
-  background: var(--muted);
-  box-shadow: 0 0 0 1px var(--border);
-  border-radius: 8px;
-}
 .mark-0,
 .playground [role="tab"][id$="-HTML"] {
   --mark: url(/marks/html.svg);
@@ -531,93 +526,49 @@
 .playground [role="tabpanel"] {
   min-height: 410px;
 }
-.playground [data-slot="export-content"] {
-  background: var(--site-surface);
-  display: grid;
-  grid-template-columns: var(--split) minmax(0, 1fr);
-  gap: 0;
-  padding: 0;
-  align-items: stretch;
-}
-.playground [data-slot="export-content"] > *,
-.playground [data-slot="code-panel"] > * {
-  min-width: 0;
-}
-.playground [data-slot="code-panel"] {
-  display: contents;
-}
-.playground [data-slot="design-preview"] {
-  grid-area: 1/1/3/2;
-  border: 0;
-  border-radius: 0;
-  position: relative;
-  background: var(--site-surface);
-}
-.playground [data-slot="design-preview"] > div:first-child {
-  border: 0;
-  padding: 10px 20px;
-}
-.playground [data-slot="design-stage"] {
-  background: radial-gradient(var(--dots) 1px, transparent 1.2px) center / 16px
-    16px;
-  flex: 1;
-  min-height: 274px;
-  padding: 24px;
-}
-.playground [data-slot="design-stage"] > div {
-  outline: 1.5px solid #3474ff;
-  outline-offset: 5px;
-  border-radius: 0;
-  box-shadow: none;
-}
-.playground [data-slot="design-preview"] > div:last-child {
-  justify-content: center;
-  border: 0;
-  padding: 12px;
-  font: 13px var(--mono);
-  color: var(--blue);
-}
-.playground [data-slot="code-toolbar"] {
-  grid-area: 1/2;
-  position: static;
-  background: var(--site-surface);
-  padding: 10px 16px;
-}
-.playground [data-slot="code-source"] {
-  grid-area: 2/2;
-  overflow: auto;
-  height: 328px;
-  margin: 0 16px 16px;
-}
-.playground [data-slot="code-source"] pre {
-  font-size: 14px;
-}
-.playground [data-slot="export-settings"] {
-  grid-area: 3/2;
-  border-width: 1px 0 0 1px;
-  border-radius: 0;
-  padding: 18px;
-  background: var(--site-surface);
-}
-.playground [data-slot="export-colors"] {
-  grid-area: 3/1;
-  margin: 0;
-  border-top: 1px solid var(--border);
-  padding: 14px 20px;
-}
-.playground [data-slot="export-colors"] > div {
-  background: transparent;
-  border: none;
-  padding: 0;
-}
-.playground [data-slot="export-colors"] .grid {
-  grid-template-columns: repeat(auto-fit, minmax(78px, 1fr));
-}
-.playground [data-slot="export-content"] > :not([data-slot]) {
-  grid-column: 1/-1;
-  padding: 14px;
-}
 
+.playground [data-slot="code-toolbar"] {
+  position: static;
+}
+@media (min-width: 741px) {
+  .playground [data-slot="export-content"] {
+    display: grid;
+    grid-template-columns: var(--split) minmax(0, 1fr);
+    align-items: start;
+    gap: 12px 16px;
+    padding: 16px;
+    grid-template-rows: auto 1fr;
+  }
+  .playground [data-slot="design-preview"] {
+    grid-area: 1/1;
+  }
+  .playground [data-slot="design-stage"] {
+    min-height: 234px;
+  }
+  .playground [data-slot="code-panel"] {
+    grid-area: 1/2/3/3;
+    min-width: 0;
+    margin: 0;
+  }
+  .playground [data-slot="code-toolbar"] {
+    padding-top: 0;
+  }
+  .playground [data-slot="code-source"] {
+    overflow: auto;
+    height: 288px;
+  }
+  .playground [data-slot="code-source"] pre {
+    font-size: 13px;
+  }
+  .playground [data-slot="export-colors"] {
+    grid-area: 2/1;
+    margin: 0;
+  }
+  .playground [data-slot="export-content"] > :not([data-slot]) {
+    grid-column: 1/-1;
+    min-width: 0;
+  }
+}
 /* Output index and guides */
 .chapter,
 .guide-section,
@@ -1105,37 +1056,8 @@
   .playground {
     border-radius: 14px;
   }
-  .playground [data-slot="export-content"] {
-    display: flex;
-    flex-direction: column;
-  }
-  .playground [data-slot="code-toolbar"] {
-    order: 1;
-    padding-inline: 10px;
-  }
-  .playground [data-slot="code-source"] {
-    order: 2;
-    margin: 0 10px 10px;
-  }
-  .playground [data-slot="export-colors"] {
-    order: 3;
-  }
-  .playground [data-slot="design-stage"] {
-    min-height: 170px;
-    padding: 18px;
-  }
-  .playground [data-slot="design-preview"] > div:first-child {
-    padding: 4px 12px;
-  }
-  .playground [data-slot="export-settings"] {
-    padding: 10px;
-    border-left: 0;
-  }
   .playground [role="tabpanel"] {
     min-height: 280px;
-  }
-  .playground [data-slot="code-source"] pre {
-    font-size: 12px;
   }
   .canvas {
     padding-bottom: 44px;

@@ -79,7 +79,7 @@ const DownloadMenu = ({
       <Button
         variant="ghost"
         size="icon"
-        className="h-8 w-8 bg-neutral-100 text-neutral-800 shadow-sm ring-1 ring-neutral-200 transition-colors duration-300 ease-[cubic-bezier(0.165,0.85,0.45,1)] hover:bg-neutral-200 hover:text-neutral-950 dark:bg-neutral-800/90 dark:text-neutral-200 dark:ring-white/10 dark:hover:bg-neutral-600 dark:hover:text-white dark:hover:ring-white/20"
+        className="size-8 border-border bg-background text-foreground hover:bg-muted"
         aria-label={buttonLabel}
         title={buttonLabel}
         onClick={() => onDownload(directFormat)}
@@ -106,7 +106,7 @@ const DownloadMenu = ({
           <Button
             variant="ghost"
             size="icon"
-            className="h-8 w-8 bg-neutral-100 text-neutral-800 shadow-sm ring-1 ring-neutral-200 transition-colors duration-300 ease-[cubic-bezier(0.165,0.85,0.45,1)] hover:bg-neutral-200 hover:text-neutral-950 dark:bg-neutral-800/90 dark:text-neutral-200 dark:ring-white/10 dark:hover:bg-neutral-600 dark:hover:text-white dark:hover:ring-white/20"
+            className="size-8 border-border bg-background text-foreground hover:bg-muted"
             aria-label={buttonLabel}
             title={buttonLabel}
             disabled={disabled || isDownloading}

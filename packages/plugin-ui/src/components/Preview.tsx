@@ -45,11 +45,11 @@ const Preview: React.FC<{
   return (
     <div
       data-slot="design-preview"
-      className="flex flex-col w-full bg-card rounded-lg border border-border"
+      className="flex flex-col w-full bg-card rounded-xl border border-border"
     >
       {/* Header with view mode controls */}
       <div className="flex justify-between items-center px-3 py-2 border-b border-border">
-        <h3 className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+        <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
           <MonitorSmartphone size={16} />
           Design reference
         </h3>
@@ -82,7 +82,13 @@ const Preview: React.FC<{
       <div
         ref={stageRef}
         data-slot="design-stage"
-        className={`grid min-h-36 justify-items-center bg-muted/50 p-3 ${props.roomy ? "overflow-clip" : "max-h-[70vh] overflow-auto"}`}
+        style={{
+          backgroundImage:
+            "radial-gradient(var(--border) .8px, transparent 1px)",
+          backgroundSize: "14px 14px",
+          backgroundPosition: "center",
+        }}
+        className={`grid min-h-24 justify-items-center bg-muted/50 p-3 ${props.roomy ? "overflow-clip" : "max-h-[70vh] overflow-auto"}`}
       >
         <div
           className="relative my-auto overflow-clip rounded-sm ring-1 ring-border"
@@ -103,7 +109,7 @@ const Preview: React.FC<{
       </div>
 
       {/* Footer with size info */}
-      <div className="px-3 py-1.5 text-xs text-neutral-500 dark:text-neutral-400 flex items-center justify-between border-t border-neutral-200 dark:border-neutral-700">
+      <div className="px-3 py-1.5 font-mono text-[11px] text-neutral-500 dark:text-neutral-400 flex items-center justify-between border-t border-neutral-200 dark:border-neutral-700">
         <span>
           {htmlPreview.size.width.toFixed(0)}×
           {htmlPreview.size.height.toFixed(0)}px

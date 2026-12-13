@@ -20,11 +20,13 @@ const FrameworkTabs: React.FC<FrameworkTabsProps> = ({
   onChange,
 }) => {
   return (
-    <fieldset className="min-w-0">
+    <fieldset className="min-w-0 @container">
       <legend className="mb-2 text-xs font-medium text-muted-foreground">
         {label}
       </legend>
-      <div className="flex w-fit flex-wrap gap-1 rounded-lg bg-muted p-1">
+      <div
+        className={`grid gap-1 rounded-lg bg-muted p-1 ${options.length === 4 ? "grid-cols-2 @[358px]:grid-cols-[auto_auto_auto_auto]" : "grid-flow-col auto-cols-auto"}`}
+      >
         {options.map((option) => {
           const isSelected = option.value === selectedValue;
           return (
@@ -34,9 +36,9 @@ const FrameworkTabs: React.FC<FrameworkTabsProps> = ({
               key={option.value}
               onClick={() => onChange(option.value)}
               aria-pressed={isSelected}
-              className={`h-7 rounded-md px-3 text-xs ${
+              className={`min-h-7 h-auto rounded-md px-1.5 py-1 text-xs whitespace-normal leading-4 ${
                 isSelected
-                  ? "bg-blue-600 text-primary-foreground shadow-2xs hover:bg-blue-600 hover:text-primary-foreground dark:hover:bg-blue-600"
+                  ? "bg-background text-foreground shadow-sm ring-1 ring-border hover:bg-background hover:text-foreground dark:hover:bg-background"
                   : "text-muted-foreground hover:bg-muted-foreground/10 hover:text-muted-foreground dark:hover:bg-muted-foreground/10"
               }`}
             >

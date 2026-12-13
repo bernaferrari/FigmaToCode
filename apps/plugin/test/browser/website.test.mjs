@@ -110,10 +110,23 @@ test(
     await demo.getByRole("button", { name: "Expand Styling Options" }).click();
     assert.equal(
       await demo
-        .getByRole("button", { name: "Embed Vectors" })
+        .getByRole("button", { name: "Embed Vectors", exact: true })
         .getAttribute("aria-pressed"),
       "false",
     );
+    const vectors = demo.getByRole("button", {
+      name: "Embed Vectors",
+      exact: true,
+    });
+    const options = demo.getByRole("button", {
+      name: "Collapse Styling Options",
+    });
+    const enabledBefore = await options.textContent();
+    await vectors.click();
+    assert.equal(await vectors.getAttribute("aria-pressed"), "true");
+    assert.notEqual(await options.textContent(), enabledBefore);
+    await vectors.click();
+    assert.equal(await options.textContent(), enabledBefore);
     await demo.getByRole("tab", { name: "Compose" }).click();
     await source.locator("code").filter({ hasText: "Spacer(" }).waitFor();
     await expandCode.click();

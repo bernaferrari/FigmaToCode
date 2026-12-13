@@ -85,8 +85,7 @@ function SiteFooter() {
         <Brand />
         <p>
           Built by{" "}
-          <a href="https://github.com/bernaferrari">Bernardo Ferrari</a> and{" "}
-          <a href={GITHUB_URL + "/graphs/contributors"}>contributors</a>.
+          <a href="https://github.com/bernaferrari">Bernardo Ferrari</a>.
         </p>
       </div>
       <div>

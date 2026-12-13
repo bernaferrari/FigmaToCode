@@ -11,8 +11,6 @@ interface CopyButtonProps {
   showLabel?: boolean;
   successDuration?: number;
   disabled?: boolean;
-  onMouseEnter?: () => void;
-  onMouseLeave?: () => void;
 }
 
 export function CopyButton({
@@ -21,72 +19,46 @@ export function CopyButton({
   showLabel = true,
   successDuration = 1500,
   disabled,
-  onMouseEnter,
-  onMouseLeave,
 }: CopyButtonProps) {
   const { status, copyValue } = useCopyFeedback(value, successDuration);
-  const isCopied = status === "copied";
+  const copied = status === "copied";
   const failed = status === "failed";
-
+  const Icon = failed ? TriangleAlert : copied ? Check : Copy;
   return (
     <Button
       variant="ghost"
       size={showLabel ? "default" : "icon"}
       onClick={copyValue}
       disabled={disabled}
-      onMouseEnter={onMouseEnter}
-      onMouseLeave={onMouseLeave}
       className={cn(
-        "transition-colors duration-300 ease-[cubic-bezier(0.165,0.85,0.45,1)]",
-        "bg-neutral-100 text-neutral-800 shadow-sm ring-1 ring-neutral-200 hover:bg-neutral-200 hover:text-neutral-950 dark:bg-neutral-800/90 dark:text-neutral-200 dark:ring-white/10 dark:hover:bg-neutral-600 dark:hover:text-white dark:hover:ring-white/20",
+        "min-h-8 rounded-lg transition-colors",
+        copied
+          ? "bg-emerald-100 text-emerald-900 hover:bg-emerald-100 hover:text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200 dark:hover:bg-emerald-950 dark:hover:text-emerald-200"
+          : failed
+            ? "bg-red-100 text-red-900 hover:bg-red-100 hover:text-red-900 dark:bg-red-950 dark:text-red-200 dark:hover:bg-red-950 dark:hover:text-red-200"
+            : "bg-foreground text-background hover:bg-foreground/85 hover:text-background dark:hover:bg-foreground/85",
         className,
       )}
       aria-label={
         failed
           ? "Copy failed. Try again"
-          : isCopied
+          : copied
             ? "Copied!"
             : "Copy to clipboard"
       }
       title={failed ? "Copy failed. Try again" : undefined}
     >
-      <span className={cn("relative h-5 w-5 shrink-0")} aria-hidden="true">
-        <span
-          className={cn(
-            "absolute inset-0 flex items-center justify-center",
-            "transition-all duration-300 ease-[cubic-bezier(0.165,0.85,0.45,1)]",
-            "motion-reduce:transition-none",
-            isCopied ? "scale-50 opacity-0" : "scale-100 opacity-100",
-          )}
-        >
-          {failed ? (
-            <TriangleAlert className="h-4 w-4" />
-          ) : (
-            <Copy className="h-4 w-4" />
-          )}
-        </span>
-        <span
-          className={cn(
-            "absolute inset-0 flex items-center justify-center",
-            "transition-all duration-300 ease-[cubic-bezier(0.165,0.85,0.45,1)]",
-            "motion-reduce:transition-none",
-            isCopied ? "scale-100 opacity-100" : "scale-50 opacity-0",
-          )}
-        >
-          <Check className="h-4 w-4" />
-        </span>
-      </span>
-
+      <Icon className="size-4" aria-hidden="true" />
       {showLabel && (
-        <span className="grid place-items-center" aria-hidden="true">
-          <span className="invisible col-start-1 row-start-1">Copied</span>
-          <span className="col-start-1 row-start-1">
-            {failed ? "Retry" : isCopied ? "Copied" : "Copy"}
-          </span>
+        <span
+          aria-hidden="true"
+          className="inline-block w-[3.6em] shrink-0 text-center leading-[1.55]"
+        >
+          {failed ? "Retry" : copied ? "Copied" : "Copy"}
         </span>
       )}
       <output className="sr-only">
-        {failed ? "Copy failed" : isCopied ? "Copied to clipboard" : ""}
+        {failed ? "Copy failed" : copied ? "Copied to clipboard" : ""}
       </output>
     </Button>
   );

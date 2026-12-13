@@ -1,84 +1,67 @@
-import { Check, HelpCircle } from "lucide-react";
+import { useId } from "react";
+import { Check } from "lucide-react";
 import { cn } from "../lib/utils";
-import { Button } from "./ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
 type SelectableToggleProps = {
   onSelect: (isSelected: boolean) => void;
-  isSelected?: boolean;
+  isSelected: boolean;
   title: string;
   description?: string;
-  buttonClass: string;
-  checkClass: string;
 };
 
-const SelectableToggle = ({
+export default function SelectableToggle({
   onSelect,
-  isSelected = false,
+  isSelected,
   title,
   description,
-  buttonClass,
-  checkClass,
-}: SelectableToggleProps) => {
-  const handleClick = () => {
-    onSelect(!isSelected);
-  };
-
+}: SelectableToggleProps) {
+  const id = useId();
   return (
-    <div className="relative inline-block">
-      <Button
-        variant="ghost"
-        size="default"
-        aria-pressed={isSelected}
-        onClick={handleClick}
+    <button
+      type="button"
+      aria-pressed={isSelected}
+      aria-label={title}
+      aria-describedby={description ? id : undefined}
+      onClick={() => onSelect(!isSelected)}
+      className="group flex w-full items-center justify-between gap-4 text-left py-2.5 focus-visible:outline-offset-2"
+    >
+      <span className="min-w-0">
+        <span className="block text-[13px] leading-5 font-medium text-foreground">
+          {title}
+        </span>
+        {description && (
+          <span
+            id={id}
+            className="block text-xs leading-4 text-muted-foreground"
+          >
+            {description}
+          </span>
+        )}
+      </span>
+      <span
+        aria-hidden="true"
         className={cn(
-          "duration-200",
+          "relative inline-flex h-5 w-[34px] shrink-0 items-center rounded-full p-[3px] transition-colors group-hover:ring-2 group-hover:ring-foreground/15",
           isSelected
-            ? `${buttonClass} text-white shadow-2xs border-transparent`
-            : "bg-muted text-muted-foreground hover:bg-neutral-200 dark:hover:bg-neutral-700",
+            ? "bg-emerald-700 dark:bg-emerald-500"
+            : "bg-neutral-400 dark:bg-neutral-600",
         )}
       >
-        <div className="flex items-center gap-2 text-muted-foreground">
-          <span
-            aria-hidden="true"
-            className={cn(
-              "grid size-4 place-items-center rounded border transition-colors",
-              isSelected
-                ? checkClass
-                : "border-neutral-300 bg-white dark:border-neutral-600 dark:bg-neutral-800",
-            )}
-          >
-            {isSelected && (
-              <Check size={12} className="text-green-950 dark:text-green-200" />
-            )}
-          </span>
-
-          <span
-            className={cn(
-              "text-sm font-medium whitespace-nowrap",
-              isSelected && "text-green-800 dark:text-foreground",
-            )}
-          >
-            {title}
-          </span>
-
-          {/* Help icon for description */}
-          {description && (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <span className="inline-flex cursor-help transition-opacity hover:text-foreground" />
-                }
-              >
-                <HelpCircle size={12} />
-              </TooltipTrigger>
-              <TooltipContent>{description}</TooltipContent>
-            </Tooltip>
+        <Check
+          size={11}
+          strokeWidth={3}
+          className={cn(
+            "absolute left-1 text-white",
+            !isSelected && "invisible",
           )}
-        </div>
-      </Button>
-    </div>
+        />
+        <span
+          className={cn(
+            "size-3.5 rounded-full bg-white shadow-sm motion-safe:transition-transform",
+            isSelected && "translate-x-3.5",
+          )}
+        />
+      </span>
+    </button>
   );
-};
-
-export default SelectableToggle;
+}

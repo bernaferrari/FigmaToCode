@@ -1,10 +1,13 @@
+import { useId } from "react";
+
 // The README lettering with a tighter crop and theme-aware ink.
-export function Wordmark() {
+export function Wordmark({ className = "wordmark" }: { className?: string }) {
+  const prefix = useId();
   return (
-    <svg viewBox="62 87 1156 283" aria-hidden="true" className="wordmark">
+    <svg viewBox="62 87 1156 283" aria-hidden="true" className={className}>
       <defs>
         <rect
-          id="handle"
+          id={prefix + "-handle"}
           width="14"
           height="14"
           x="-7"
@@ -13,9 +16,12 @@ export function Wordmark() {
           stroke="var(--blue)"
           strokeWidth="3"
         />
-        <path id="cursor" d="M0 0 9 70 25 52 41 79 56 70 40 44 65 40Z" />
         <path
-          id="word-burst"
+          id={prefix + "-cursor"}
+          d="M0 0 9 70 25 52 41 79 56 70 40 44 65 40Z"
+        />
+        <path
+          id={prefix + "-word-burst"}
           d="M0 -103 16 -81 39 -95 46 -69 73 -73 69 -46 95 -39 81 -16 103 0 81 16 95 39 69 46 73 73 46 69 39 95 16 81 0 103 -16 81 -39 95 -46 69 -73 73 -69 46 -95 39 -81 16 -103 0 -81 -16 -95 -39 -69 -46 -73 -73 -46 -69 -39 -95 -16 -81Z"
         />
       </defs>
@@ -28,10 +34,10 @@ export function Wordmark() {
           stroke="var(--blue)"
           strokeWidth="3"
         />
-        <use href="#handle" />
-        <use href="#handle" x="504" />
-        <use href="#handle" y="198" />
-        <use href="#handle" x="504" y="198" />
+        <use href={"#" + prefix + "-handle"} />
+        <use href={"#" + prefix + "-handle"} x="504" />
+        <use href={"#" + prefix + "-handle"} y="198" />
+        <use href={"#" + prefix + "-handle"} x="504" y="198" />
         <text
           x="252"
           y="233"
@@ -67,15 +73,15 @@ export function Wordmark() {
           strokeWidth="5"
           strokeLinejoin="round"
         >
-          <use href="#cursor" y="6" fill="#171814" />
-          <use href="#cursor" fill="white" />
+          <use href={"#" + prefix + "-cursor"} y="6" fill="#171814" />
+          <use href={"#" + prefix + "-cursor"} fill="white" />
         </g>
       </g>
 
       <g transform="translate(662 201) rotate(-12) scale(.87)">
-        <use href="#word-burst" x="3" y="7" fill="#171814" />
+        <use href={"#" + prefix + "-word-burst"} x="3" y="7" fill="#171814" />
         <use
-          href="#word-burst"
+          href={"#" + prefix + "-word-burst"}
           fill="#ff532d"
           stroke="#171814"
           strokeWidth="3"

@@ -165,9 +165,9 @@ const CodePanel = (props: CodePanelProps) => {
       {!isCodeEmpty && (
         <div
           data-slot="code-toolbar"
-          className="sticky top-0 z-20 flex items-center justify-between gap-2 bg-background py-1"
+          className="sticky top-0 z-20 flex items-center justify-between gap-2 bg-background py-2 border-b border-border"
         >
-          <h3 className="text-base font-semibold">Code</h3>
+          <h3 className="text-sm font-semibold">Code</h3>
           <div className="flex items-center gap-1.5">
             {onDownloadProject && (
               <DownloadMenu
@@ -178,7 +178,7 @@ const CodePanel = (props: CodePanelProps) => {
               />
             )}
             <CopyButton
-              className="copy-code gap-1 pl-2 pr-2 text-[13px]"
+              className="copy-code gap-1 px-2 text-[13px]"
               value={code}
               disabled={loading}
             />
@@ -194,7 +194,7 @@ const CodePanel = (props: CodePanelProps) => {
 
       <div
         data-slot="export-settings"
-        className="flex flex-col p-3 bg-card border rounded-lg text-sm"
+        className="flex flex-col px-3 pt-3 pb-1.5 bg-card border rounded-xl text-sm"
         inert={switchingFramework}
       >
         {/* Essential settings always shown */}
