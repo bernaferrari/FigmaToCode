@@ -129,6 +129,14 @@ test(
     assert.equal(await options.textContent(), enabledBefore);
     await demo.getByRole("tab", { name: "Tailwind", exact: true }).click();
     const version = demo.getByRole("group", { name: "Version" });
+    assert.equal(await version.isVisible(), false);
+    await demo.getByText("Advanced Tailwind settings", { exact: true }).click();
+    assert.equal(
+      await version
+        .getByRole("button", { name: "v4" })
+        .getAttribute("aria-pressed"),
+      "true",
+    );
     await version.getByRole("button", { name: "v3" }).click();
     assert.ok(
       await version.evaluate(

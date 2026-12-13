@@ -1,5 +1,6 @@
 import { PluginSettings } from "types";
 import { prefixUtilities } from "types/src/tailwindPrefix";
+import FrameworkTabs from "./FrameworkTabs";
 import FormField from "./CustomPrefixInput";
 
 interface TailwindSettingsProps {
@@ -52,6 +53,17 @@ export const TailwindSettings: React.FC<TailwindSettingsProps> = ({
         Advanced Tailwind settings
       </summary>
       <div className="space-y-4 pt-2">
+        <FrameworkTabs
+          label="Version"
+          options={[
+            { label: "v3", value: "3" },
+            { label: "v4", value: "4" },
+          ]}
+          selectedValue={settings.useTailwind4 === false ? "3" : "4"}
+          onChange={(value) =>
+            onPreferenceChanged("useTailwind4", value === "4")
+          }
+        />
         {/* Class name prefix setting */}
         <div className="mb-3">
           <FormField

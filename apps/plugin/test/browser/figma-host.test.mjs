@@ -406,11 +406,12 @@ test(
     const version = plugin.getByRole("group", { name: "Version", exact: true });
     const v3 = version.getByRole("button", { name: "v3" });
     const v4 = version.getByRole("button", { name: "v4" });
-    assert.equal(await v4.getAttribute("aria-pressed"), "true");
+    assert.equal(await version.isVisible(), false);
     assert.equal(await prefix.isVisible(), false);
     await plugin
       .getByText("Advanced Tailwind settings", { exact: true })
       .click();
+    assert.equal(await v4.getAttribute("aria-pressed"), "true");
     await prefix.fill("tw3-");
     assert.equal(await prefix.getAttribute("aria-invalid"), "true");
     await v3.click();

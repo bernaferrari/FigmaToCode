@@ -227,21 +227,6 @@ const CodePanel = (props: CodePanelProps) => {
                 />
               );
             })}
-            {settingsFramework === "Tailwind" && (
-              <FrameworkTabs
-                label="Version"
-                options={[
-                  { label: "v3", value: "3" },
-                  { label: "v4", value: "4" },
-                ]}
-                selectedValue={
-                  visibleSettings?.useTailwind4 === false ? "3" : "4"
-                }
-                onChange={(value) =>
-                  onPreferenceChanged("useTailwind4", value === "4")
-                }
-              />
-            )}
           </div>
         )}
 
