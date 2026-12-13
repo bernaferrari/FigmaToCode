@@ -1,201 +1,122 @@
 import type { ReactNode } from "react";
-import Image from "next/image";
 import Link from "next/link";
-import roundIcon from "../../../assets/icon_round.png";
+import { ArrowUpRight, ChevronDown } from "lucide-react";
 import { comparisons } from "./comparisons";
-import { buttonClass, externalArrowMotion, pageWidth } from "./marketingStyles";
 import { SectionLink } from "./SectionLink";
 import { FIGMA_PLUGIN_URL, GITHUB_URL } from "./site";
 import { ThemeToggle } from "./ThemeToggle";
 
-export function SiteHeader() {
+function Brand() {
   return (
-    <header
-      className="sticky top-2 z-50 mx-auto mt-2 flex min-h-17 w-[calc(100%_-_1rem)] items-center justify-between rounded-2xl border-[length:var(--border-hairline)] border-[oklch(0.18_0.02_154/9%)] bg-[oklch(0.985_0.006_145/82%)] py-[0.45rem] pr-2 pl-[0.7rem] shadow-[0_1px_2px_oklch(0_0_0/4%),0_10px_30px_-18px_oklch(0.18_0.03_154/25%)] backdrop-blur-[18px] backdrop-saturate-125 sm:top-3 sm:mt-3 sm:w-[min(calc(100%_-_2.5rem),88rem)] dark:border-white/10 dark:bg-[oklch(0.16_0.016_154/84%)] dark:shadow-[0_1px_2px_oklch(0_0_0/24%),0_14px_34px_-18px_oklch(0_0_0/72%)]"
-      aria-label="Primary navigation"
-    >
-      <Link
-        className="flex items-center gap-3 text-site-ink no-underline"
-        href="/"
-        aria-label="Figma to Code home"
-      >
-        <span className="grid size-9.5 place-content-center" aria-hidden="true">
-          <Image
-            className="size-full object-contain [scale:1.42]"
-            src={roundIcon}
-            alt=""
-            width={48}
-            height={48}
-            priority
-          />
-        </span>
-        <span className="flex items-center leading-[1.1] max-[28rem]:hidden sm:block">
-          <strong className="text-[0.94rem] tracking-[-0.015em]">
-            Figma to Code
-          </strong>
-          <small className="hidden text-[0.62rem] text-muted-foreground sm:block">
-            Free · Private · Open source
-          </small>
-        </span>
-      </Link>
+    <Link href="/" className="brand" aria-label="Figma to Code home">
+      <svg aria-hidden="true" width="34" height="34" viewBox="0 0 34 34">
+        <rect width="34" height="34" rx="9" fill="currentColor" />
+        <path
+          d="m12 11-6 6 6 6m10-12 6 6-6 6"
+          stroke="var(--paper)"
+          strokeWidth="2.6"
+          fill="none"
+        />
+        <path d="M19 8 15 26" stroke="var(--caret)" strokeWidth="3" />
+      </svg>{" "}
+      Figma to Code
+    </Link>
+  );
+}
 
-      <nav className="flex items-center gap-1.5" aria-label="Site links">
-        <details className="relative md:hidden">
-          <summary className="grid min-h-11 cursor-pointer list-none place-items-center rounded-lg px-2 text-sm text-site-ink hover:bg-site-ink/5 [&::-webkit-details-marker]:hidden">
-            Menu
-          </summary>
-          <div className="absolute top-full right-0 z-10 mt-1 grid min-w-36 rounded-xl border border-border bg-background p-1 text-sm shadow-lg">
-            <SectionLink
-              className="flex min-h-11 items-center rounded-lg px-3 hover:bg-muted"
-              section="privacy"
-            >
-              Privacy
-            </SectionLink>
-            <SectionLink
-              className="flex min-h-11 items-center rounded-lg px-3 hover:bg-muted"
-              section="outputs"
-            >
-              Outputs
-            </SectionLink>
-            <SectionLink
-              className="flex min-h-11 items-center rounded-lg px-3 hover:bg-muted"
-              section="compare"
-            >
-              Compare
-            </SectionLink>
+const links = [
+  ["preview", "Playground"],
+  ["outputs", "Outputs"],
+  ["privacy", "Privacy"],
+  ["compare", "Compare"],
+  ["faq", "FAQ"],
+];
+
+function SiteLinks() {
+  return links.map(([section, label]) => (
+    <SectionLink key={section} section={section}>
+      {label}
+    </SectionLink>
+  ));
+}
+
+function SiteHeader() {
+  return (
+    <header className="site-bar" aria-label="Primary navigation">
+      <div className="wrap">
+        <Brand />
+        <nav aria-label="Site links">
+          <div className="wide-links">
+            <SiteLinks />
           </div>
-        </details>
-        <SectionLink
-          className="hidden min-h-11 items-center rounded-[0.65rem] px-3.5 text-sm font-[560] text-muted-foreground no-underline transition-colors duration-150 hover:bg-site-ink/5 hover:text-site-ink md:inline-flex dark:hover:bg-white/7"
-          section="privacy"
-        >
-          Privacy
-        </SectionLink>
-        <SectionLink
-          className="hidden min-h-11 items-center rounded-[0.65rem] px-3.5 text-sm font-[560] text-muted-foreground no-underline transition-colors duration-150 hover:bg-site-ink/5 hover:text-site-ink md:inline-flex dark:hover:bg-white/7"
-          section="outputs"
-        >
-          Outputs
-        </SectionLink>
-        <SectionLink
-          className="hidden min-h-11 items-center rounded-[0.65rem] px-3.5 text-sm font-[560] text-muted-foreground no-underline transition-colors duration-150 hover:bg-site-ink/5 hover:text-site-ink md:inline-flex dark:hover:bg-white/7"
-          section="compare"
-        >
-          Compare
-        </SectionLink>
-        <ThemeToggle />
-        <a
-          className={buttonClass(
-            "primary",
-            "ml-0 min-h-11 px-4 sm:ml-1.5 max-[28rem]:w-auto",
-          )}
-          href={FIGMA_PLUGIN_URL}
-          target="_blank"
-          rel="noreferrer"
-        >
-          Open in Figma
-          <ExternalArrowIcon />
-        </a>
-      </nav>
+          <details className="small-links">
+            <summary>
+              Menu
+              <ChevronDown aria-hidden="true" size={14} />
+            </summary>
+            <div>
+              <SiteLinks />
+            </div>
+          </details>
+        </nav>
+        <div className="nav-tools">
+          <ThemeToggle />
+          <a
+            className="repo-link"
+            aria-label="GitHub repository"
+            href={GITHUB_URL}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <GitHubIcon />
+            <span>GitHub</span>
+            <ExternalArrowIcon />
+          </a>
+        </div>
+      </div>
     </header>
   );
 }
 
-export function SiteFooter() {
+function SiteFooter() {
   return (
-    <footer
-      className={`${pageWidth} mt-14 grid grid-cols-1 items-start gap-8 border-t border-border py-9 text-[0.82rem] text-muted-foreground sm:mt-20 sm:py-12 min-[68rem]:mt-28 min-[68rem]:grid-cols-[minmax(15rem,0.72fr)_minmax(0,1.28fr)] min-[68rem]:gap-16 min-[68rem]:pt-16 min-[68rem]:pb-8`}
-    >
-      <div className="flex items-center gap-3">
-        <span
-          className="flex size-8 items-center justify-center"
-          aria-hidden="true"
-        >
-          <Image
-            className="size-full object-contain [scale:1.42]"
-            src={roundIcon}
-            alt=""
-            width={40}
-            height={40}
-          />
-        </span>
-        <div className="flex flex-col gap-0.5">
-          <strong className="text-site-ink">Figma to Code</strong>
-          <p className="m-0 text-xs text-muted-foreground">
-            Fast, flexible conversion. Private by design.
-          </p>
-        </div>
+    <footer className="wrap site-footer">
+      <div>
+        <Brand />
+        <p>
+          Built by{" "}
+          <a href="https://github.com/bernaferrari">Bernardo Ferrari</a> and{" "}
+          <a href={GITHUB_URL + "/graphs/contributors"}>contributors</a>.
+        </p>
       </div>
-      <div className="grid grid-cols-1 items-start gap-6 sm:grid-cols-[minmax(8rem,0.7fr)_minmax(0,1.3fr)] sm:gap-x-16 sm:gap-y-9 [&_a]:inline-flex [&_a]:min-h-8 [&_a]:items-center [&_a]:gap-1 [&_a]:text-[0.72rem] [&_a]:font-[540] [&_a]:text-muted-foreground [&_a]:no-underline [&_a]:transition-colors [&_a]:duration-150 hover:[&_a]:text-site-ink [&_svg]:size-3.5 [&_svg]:stroke-current [&_svg]:stroke-[1.7]">
-        <div className="flex flex-col items-start gap-2">
-          <strong className="text-[0.68rem] font-[680] tracking-[0.06em] text-site-ink uppercase">
-            Product
-          </strong>
-          <div className="flex flex-wrap gap-x-4.5 gap-y-1">
-            <SectionLink section="outputs">Frameworks</SectionLink>
-            <SectionLink section="limitations">Limitations</SectionLink>
-            <Link href="/privacy">Privacy</Link>
-          </div>
-        </div>
-        <div className="flex flex-col items-start gap-2 sm:col-start-2 sm:row-span-2 sm:row-start-1">
-          <strong className="text-[0.68rem] font-[680] tracking-[0.06em] text-site-ink uppercase">
-            Compare
-          </strong>
-          <div className="grid grid-cols-2 gap-x-6 gap-y-1">
-            {comparisons.map((comparison) => (
-              <Link key={comparison.slug} href={`/compare/${comparison.slug}`}>
-                {comparison.shortName}
-              </Link>
-            ))}
-          </div>
-        </div>
-        <div className="flex flex-col items-start gap-2 sm:col-start-1 sm:row-start-2">
-          <strong className="text-[0.68rem] font-[680] tracking-[0.06em] text-site-ink uppercase">
-            Open source
-          </strong>
-          <div className="flex flex-wrap gap-x-4.5 gap-y-1">
-            <a
-              className="group"
-              href={GITHUB_URL}
-              target="_blank"
-              rel="noreferrer"
-            >
-              GitHub <ExternalArrowIcon />
-            </a>
-            <a
-              className="group"
-              href={`${GITHUB_URL}/issues`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Issues <ExternalArrowIcon />
-            </a>
-            <a
-              className="group"
-              href={FIGMA_PLUGIN_URL}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Figma Community <ExternalArrowIcon />
-            </a>
-          </div>
-        </div>
+      <div>
+        <strong>Plugin</strong>
+        <a href={FIGMA_PLUGIN_URL}>Figma Community</a>
+        <SectionLink section="preview">Playground</SectionLink>
+        <SectionLink section="outputs">Outputs</SectionLink>
+        <Link href="/privacy">Privacy</Link>
       </div>
-      <div className="col-span-full flex flex-col items-start justify-between gap-1.5 border-t border-border pt-5 text-[0.68rem] sm:flex-row sm:items-center sm:gap-4 sm:pt-6">
-        <span>Made in the open for designers and developers.</span>
-        <span>No account. No telemetry. No design uploads.</span>
+      <div>
+        <strong>Compare</strong>
+        {comparisons.map((c) => (
+          <Link key={c.slug} href={"/compare/" + c.slug}>
+            {c.shortName}
+          </Link>
+        ))}
+      </div>
+      <div>
+        <strong>Open source</strong>
+        <a href={GITHUB_URL}>GitHub</a>
+        <a href={GITHUB_URL + "/issues"}>Report an issue</a>
+        <a href={GITHUB_URL + "/blob/main/LICENSE"}>GPL-3.0 license</a>
       </div>
     </footer>
   );
 }
-
 export function MarketingShell({ children }: { children: ReactNode }) {
   return (
-    <div className="site-shell min-h-screen overflow-clip text-site-ink dark:[color-scheme:dark]">
-      <a
-        className="fixed top-3 left-3 z-100 -translate-y-[150%] rounded-[0.6rem] bg-site-ink px-4 py-[0.7rem] text-sm font-[650] text-white transition-transform duration-150 focus:translate-y-0"
-        href="#main-content"
-      >
+    <div className="site-shell">
+      <a className="skip-link" href="#main-content">
         Skip to content
       </a>
       <SiteHeader />
@@ -204,16 +125,18 @@ export function MarketingShell({ children }: { children: ReactNode }) {
     </div>
   );
 }
-
 export function ExternalArrowIcon() {
+  return <ArrowUpRight aria-hidden="true" size={17} />;
+}
+function GitHubIcon() {
   return (
     <svg
-      className={externalArrowMotion}
-      viewBox="0 0 16 16"
-      fill="none"
+      className="github-icon"
+      viewBox="0 0 438.549 438.549"
+      fill="currentColor"
       aria-hidden="true"
     >
-      <path d="M5 11 11 5M6 5h5v5" />
+      <path d="M409.132 114.573c-19.608-33.596-46.205-60.194-79.798-79.8-33.598-19.607-70.277-29.408-110.063-29.408-39.781 0-76.472 9.804-110.063 29.408-33.596 19.605-60.192 46.204-79.8 79.8C9.803 148.168 0 184.854 0 224.63c0 47.78 13.94 90.745 41.827 128.906 27.884 38.164 63.906 64.572 108.063 79.227 5.14.954 8.945.283 11.419-1.996 2.475-2.282 3.711-5.14 3.711-8.562 0-.571-.049-5.708-.144-15.417a2549.81 2549.81 0 0 1-.144-25.406l-6.567 1.136c-4.187.767-9.469 1.092-15.846 1-6.374-.089-12.991-.757-19.842-1.999-6.854-1.231-13.229-4.086-19.13-8.559-5.898-4.473-10.085-10.328-12.56-17.556l-2.855-6.57c-1.903-4.374-4.899-9.233-8.992-14.559-4.093-5.331-8.232-8.945-12.419-10.848l-1.999-1.431c-1.332-.951-2.568-2.098-3.711-3.429-1.142-1.331-1.997-2.663-2.568-3.997-.572-1.335-.098-2.43 1.427-3.289 1.525-.859 4.281-1.276 8.28-1.276l5.708.853c3.807.763 8.516 3.042 14.133 6.851 5.614 3.806 10.229 8.754 13.846 14.842 4.38 7.806 9.657 13.754 15.846 17.847 6.184 4.093 12.419 6.136 18.699 6.136 6.28 0 11.704-.476 16.274-1.423 4.565-.952 8.848-2.383 12.847-4.285 1.713-12.758 6.377-22.559 13.988-29.41-10.848-1.14-20.601-2.857-29.264-5.14-8.658-2.286-17.605-5.996-26.835-11.14-9.235-5.137-16.896-11.516-22.985-19.126-6.09-7.614-11.088-17.61-14.987-29.979-3.901-12.374-5.852-26.648-5.852-42.826 0-23.035 7.52-42.637 22.557-58.817-7.044-17.318-6.379-36.732 1.997-58.24 5.52-1.715 13.706-.428 24.554 3.853 10.85 4.283 18.794 7.952 23.84 10.994 5.046 3.041 9.089 5.618 12.135 7.708 17.705-4.947 35.976-7.421 54.818-7.421s37.117 2.474 54.823 7.421l10.849-6.849c7.419-4.57 16.18-8.758 26.262-12.565 10.088-3.805 17.802-4.853 23.134-3.138 8.562 21.509 9.325 40.922 2.279 58.24 15.036 16.18 22.559 35.787 22.559 58.817 0 16.178-1.958 30.497-5.853 42.966-3.9 12.471-8.941 22.457-15.125 29.979-6.191 7.521-13.901 13.85-23.131 18.986-9.232 5.14-18.182 8.85-26.84 11.136-8.662 2.286-18.415 4.004-29.263 5.146 9.894 8.562 14.842 22.077 14.842 40.539v60.237c0 3.422 1.19 6.279 3.572 8.562 2.379 2.279 6.136 2.95 11.276 1.995 44.163-14.653 80.185-41.062 108.068-79.226 27.88-38.161 41.825-81.126 41.825-128.906-.01-39.771-9.818-76.454-29.414-110.049z" />
     </svg>
   );
 }

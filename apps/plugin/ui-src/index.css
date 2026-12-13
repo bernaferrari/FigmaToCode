@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "../../../packages/plugin-ui/src/components/code-panel.css";
 
 @source '../../../packages/plugin-ui/**/*.{js,ts,jsx,tsx}';
 

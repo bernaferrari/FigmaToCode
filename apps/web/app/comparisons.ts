@@ -1,5 +1,6 @@
+import type { ComparisonSlug } from "./ComparisonArt";
 export type Comparison = {
-  slug: string;
+  slug: ComparisonSlug;
   name: string;
   shortName: string;
   title: string;
@@ -39,8 +40,7 @@ export const comparisons: Comparison[] = [
       "AI iteration, website cloning, APIs, or a managed platform—and your organization permits a cloud workflow.",
     ourStrength:
       "Designs must stay inside Figma; you need unlimited generation without an account; or you want auditable web and native starter code.",
-    cardSummary:
-      "Unlimited web and native scaffolds when designs must stay inside Figma.",
+    cardSummary: "Generate sites from designs or refine them with AI prompts.",
     sourceLabel: "Anima pricing and plan details",
     sourceUrl: "https://www.animaapp.com/pricing",
     sourceNote:
@@ -88,8 +88,7 @@ export const comparisons: Comparison[] = [
       "An AI-assisted frontend workflow is the priority, and optimizing designs for its model and managing a hosted account are acceptable.",
     ourStrength:
       "Zero network access, predictable conversion, native output and no usage credits matter more than AI interpretation.",
-    cardSummary:
-      "Predictable conversion, native output, and no usage credits or network access.",
+    cardSummary: "Prepare designs for AI conversion and export frontend code.",
     sourceLabel: "Locofy pricing and LDM token FAQ",
     sourceUrl: "https://www.locofy.ai/pricing",
     sourceNote:
@@ -137,8 +136,7 @@ export const comparisons: Comparison[] = [
       "Importing your components, prompt iteration and deep codebase integration justify a connected AI workflow.",
     ourStrength:
       "The design cannot be uploaded, the repository should stay disconnected, or a transparent one-click scaffold is the right handoff.",
-    cardSummary:
-      "A transparent one-click scaffold without uploading the design or connecting a repository.",
+    cardSummary: "Generate UI with context from your existing codebase.",
     sourceLabel: "How Builder uses AI",
     sourceUrl: "https://www.builder.io/c/docs/ai-use",
     sourceNote:
@@ -186,8 +184,7 @@ export const comparisons: Comparison[] = [
       "You have a mature design system and want Dev Mode to show the exact imports, props and examples your team already ships.",
     ourStrength:
       "No mapped component exists yet; you need a scaffold from arbitrary layers; or you want generation outside Dev Mode.",
-    cardSummary:
-      "Quick scaffolds from arbitrary layers in Design or Dev Mode, with no component mapping required.",
+    cardSummary: "Show real component examples in Figma Dev Mode.",
     sourceLabel: "Figma Code Connect documentation",
     sourceUrl: "https://developers.figma.com/docs/code-connect/",
     sourceNote:

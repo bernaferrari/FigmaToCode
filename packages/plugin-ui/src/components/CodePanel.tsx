@@ -6,7 +6,7 @@ import {
   PluginSettings,
   SelectPreferenceOptions,
 } from "types";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import SyntaxHighlighter from "react-syntax-highlighter/dist/esm/prism-light";
 import dart from "react-syntax-highlighter/dist/esm/languages/prism/dart";
 import jsx from "react-syntax-highlighter/dist/esm/languages/prism/jsx";
@@ -14,7 +14,7 @@ import kotlin from "react-syntax-highlighter/dist/esm/languages/prism/kotlin";
 import markup from "react-syntax-highlighter/dist/esm/languages/prism/markup";
 import css from "react-syntax-highlighter/dist/esm/languages/prism/css";
 import swift from "react-syntax-highlighter/dist/esm/languages/prism/swift";
-import theme from "react-syntax-highlighter/dist/esm/styles/prism/coldark-dark";
+import { renderCodeRows } from "./renderCodeRows";
 import { CopyButton } from "./CopyButton";
 import SettingsGroup from "./SettingsGroup";
 import FrameworkTabs from "./FrameworkTabs";
@@ -33,6 +33,7 @@ for (const [name, grammar] of Object.entries({
 }
 
 interface CodePanelProps {
+  playground?: boolean;
   code: string;
   conversionFailed: boolean;
   loading: boolean;
@@ -51,7 +52,16 @@ interface CodePanelProps {
 }
 
 const CodePanel = (props: CodePanelProps) => {
-  const initialLinesToShow = 25;
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    if (!props.playground) return;
+    const media = window.matchMedia("(max-width: 740px), (pointer: coarse)");
+    const update = () => setCompact(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, [props.playground]);
+
   const {
     code,
     loading,
@@ -96,6 +106,14 @@ const CodePanel = (props: CodePanelProps) => {
   // Memoize the line count calculation to improve performance for large code blocks
   const lineCount = useMemo(() => code.split("\n").length, [code]);
 
+  // Keep the first few lines of UI visible even when native exports start with imports.
+  const initialLinesToShow = useMemo(() => {
+    if (!compact) return 25;
+    const firstStatement = code
+      .split("\n", 10)
+      .findIndex((line) => line.trim() && !line.trimStart().startsWith("//"));
+    return Math.max(0, firstStatement) + 4;
+  }, [compact, code]);
   // Determine if code should be truncated
   const shouldTruncate = !isExpanded && lineCount > initialLinesToShow;
   const displayedCode = shouldTruncate
@@ -143,9 +161,12 @@ const CodePanel = (props: CodePanelProps) => {
     essentialPreferences.length > 0 || selectableSettingsFiltered.length > 0;
 
   return (
-    <div className="w-full flex flex-col gap-2 mt-2">
+    <div data-slot="code-panel" className="w-full flex flex-col gap-2 mt-2">
       {!isCodeEmpty && (
-        <div className="sticky top-0 z-20 flex items-center justify-between gap-2 bg-background py-1">
+        <div
+          data-slot="code-toolbar"
+          className="sticky top-0 z-20 flex items-center justify-between gap-2 bg-background py-1"
+        >
           <h3 className="text-base font-semibold">Code</h3>
           <div className="flex items-center gap-1.5">
             {onDownloadProject && (
@@ -156,7 +177,11 @@ const CodePanel = (props: CodePanelProps) => {
                 disabled={loading}
               />
             )}
-            <CopyButton value={code} disabled={loading} />
+            <CopyButton
+              className="copy-code gap-1 pl-2 pr-2 text-[13px]"
+              value={code}
+              disabled={loading}
+            />
           </div>
         </div>
       )}
@@ -168,6 +193,7 @@ const CodePanel = (props: CodePanelProps) => {
       )}
 
       <div
+        data-slot="export-settings"
         className="flex flex-col p-3 bg-card border rounded-lg text-sm"
         inert={switchingFramework}
       >
@@ -226,7 +252,7 @@ const CodePanel = (props: CodePanelProps) => {
         )}
       </div>
 
-      <div>
+      <div data-slot="code-source">
         {isCodeEmpty ? (
           loading || props.conversionFailed ? null : (
             <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
@@ -236,12 +262,10 @@ const CodePanel = (props: CodePanelProps) => {
         ) : (
           <>
             <SyntaxHighlighter
-              wrapLongLines={outputFramework === "Compose"}
-              codeTagProps={
-                outputFramework === "Compose"
-                  ? { style: { overflowWrap: "anywhere" } }
-                  : undefined
-              }
+              renderer={renderCodeRows}
+              useInlineStyles={false}
+              wrapLongLines
+              codeTagProps={{ style: {} }}
               language={
                 (outputFramework === "HTML" &&
                   (outputSettings?.htmlGenerationMode === "styled-components" ||
@@ -257,19 +281,14 @@ const CodePanel = (props: CodePanelProps) => {
                         ? "kotlin"
                         : "html"
               }
-              style={theme}
-              customStyle={{
-                fontSize: 12,
-                borderRadius: 8,
-                marginTop: 0,
-                marginBottom: 0,
-                backgroundColor: "#1B1B1B",
-              }}
             >
               {displayedCode}
             </SyntaxHighlighter>
             {showMoreButton && (
-              <div className="flex justify-center dark:bg-[#1B1B1B] border-t dark:border-gray-700">
+              <div
+                data-slot="code-toggle"
+                className="flex justify-center border-t"
+              >
                 <button
                   type="button"
                   onClick={() =>

@@ -7,7 +7,7 @@ import { ThemeProvider } from "./ThemeProvider";
 export const metadata: Metadata = {
   metadataBase: getSiteUrl(),
   title: {
-    default: "Figma to Code — Fast, flexible and private Figma plugin",
+    default: "Figma to Code — Free, open-source plugin for web and mobile",
     template: "%s | Figma to Code",
   },
   description: SITE_DESCRIPTION,
@@ -19,6 +19,7 @@ export const metadata: Metadata = {
     "Figma to Tailwind",
     "Figma to Flutter",
     "Figma to SwiftUI",
+    "Figma to Jetpack Compose",
     "private Figma plugin",
     "offline Figma to code",
     "open source Figma plugin",

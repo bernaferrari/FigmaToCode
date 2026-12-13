@@ -7,6 +7,7 @@ import { Button } from "./ui/button";
 // Update the component props to receive state from parent
 const Preview: React.FC<{
   htmlPreview: HTMLPreview;
+  roomy?: boolean;
   expanded: boolean;
   setExpanded: React.Dispatch<React.SetStateAction<boolean>>;
   bgColor: "white" | "black";
@@ -35,12 +36,17 @@ const Preview: React.FC<{
   const height = Math.max(1, viewport.height);
   const scale = expanded
     ? availableWidth / width
-    : Math.min(availableWidth / width, 240 / width, 120 / height);
+    : props.roomy
+      ? Math.min(availableWidth / width, 1, 240 / height)
+      : Math.min(availableWidth / width, 240 / width, 120 / height);
   // Scale before painting text while keeping the design's authored layout dimensions.
   const previewDocument = `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><style>*{box-sizing:border-box}html,body{margin:0;overflow:hidden}body{width:${width}px;height:${height}px;zoom:${scale};font-family:Arial,sans-serif}p{margin:0}</style>${content}`;
 
   return (
-    <div className="flex flex-col w-full bg-card rounded-lg border border-border">
+    <div
+      data-slot="design-preview"
+      className="flex flex-col w-full bg-card rounded-lg border border-border"
+    >
       {/* Header with view mode controls */}
       <div className="flex justify-between items-center px-3 py-2 border-b border-border">
         <h3 className="text-sm font-medium text-muted-foreground flex items-center gap-2">
@@ -75,10 +81,11 @@ const Preview: React.FC<{
 
       <div
         ref={stageRef}
-        className="grid min-h-36 max-h-[70vh] justify-items-center overflow-auto bg-muted/50 p-3"
+        data-slot="design-stage"
+        className={`grid min-h-36 justify-items-center bg-muted/50 p-3 ${props.roomy ? "overflow-clip" : "max-h-[70vh] overflow-auto"}`}
       >
         <div
-          className="relative my-auto overflow-hidden rounded-sm ring-1 ring-border"
+          className="relative my-auto overflow-clip rounded-sm ring-1 ring-border"
           style={{
             width: width * scale,
             height: height * scale,

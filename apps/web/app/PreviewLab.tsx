@@ -1,6 +1,7 @@
 "use client";
 
 import { PluginUI, type ConversionStatus } from "plugin-ui";
+import { Layers, ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
 import type {
   GeneratedFile,
@@ -12,6 +13,7 @@ import { defaultPluginSettings } from "types/src/defaultSettings";
 import type { SampleSelection } from "./sampleSelection";
 
 const selections: { value: SampleSelection; label: string }[] = [
+  { value: "poster", label: "Print shop" },
   { value: "card", label: "Library card" },
   { value: "grid", label: "Grid with overlay" },
   { value: "icon", label: "Vector icon" },
@@ -32,26 +34,34 @@ type SampleResult = {
 };
 
 export default function PreviewLab() {
-  const [selection, setSelection] = useState<SampleSelection>("card");
+  const [selection, setSelection] = useState<SampleSelection>("poster");
   const [settings, setSettings] = useState(defaultPluginSettings);
   const [rendered, setRendered] = useState<{
     settings: PluginSettings;
     selection: SampleSelection;
     result: SampleResult;
   } | null>(null);
+  // Keep the iframe and panel geometry stable while a new export is pending.
+  const previous =
+    rendered?.selection === selection &&
+    rendered.result.status.type === "complete"
+      ? rendered
+      : null;
   const sample: SampleResult =
     selection !== "empty" &&
     rendered?.settings === settings &&
     rendered.selection === selection
       ? rendered.result
-      : {
-          status: { type: selection === "empty" ? "empty" : "loading" },
-          code: "",
-          files: [],
-          warnings: [],
-          colors: [],
-          htmlPreview: emptyPreview,
-        };
+      : previous
+        ? { ...previous.result, status: { type: "loading" } }
+        : {
+            status: { type: selection === "empty" ? "empty" : "loading" },
+            code: "",
+            files: [],
+            warnings: [],
+            colors: [],
+            htmlPreview: emptyPreview,
+          };
   useEffect(() => {
     if (selection === "empty") return;
     let current = true;
@@ -102,39 +112,44 @@ export default function PreviewLab() {
     <section
       id="preview"
       aria-label="Interactive conversion example"
-      className="w-full min-w-0 scroll-mt-24 overflow-hidden rounded-2xl border border-border bg-background shadow-lg"
+      className="playground"
     >
-      <label className="flex items-center justify-between gap-3 border-b border-border bg-muted px-4 py-2 text-sm font-medium">
-        Sample layer
-        <select
-          className="min-h-10 rounded-md border border-border bg-background px-2 text-foreground"
-          value={selection}
-          onChange={(event) => {
-            const next = selections.find(
-              ({ value }) => value === event.target.value,
-            );
-            if (next) setSelection(next.value);
-          }}
-        >
-          {selections.map(({ value, label }) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="h-[clamp(27rem,64vh,39rem)]">
-        <PluginUI
-          {...sample}
-          settings={settings}
-          selectedFramework={settings.framework}
-          setSelectedFramework={(framework) =>
-            handlePreferenceChanged("framework", framework)
-          }
-          onPreferenceChanged={handlePreferenceChanged}
-          gradients={[]}
-        />
-      </div>
+      <PluginUI
+        samplePicker={
+          <label className="sample-picker">
+            <Layers size={18} aria-hidden="true" />
+            <span>Sample layer</span>
+            <select
+              aria-label="Sample layer"
+              value={selection}
+              onChange={(event) => {
+                const next = selections.find(
+                  ({ value }) => value === event.target.value,
+                );
+                if (next) setSelection(next.value);
+              }}
+            >
+              {selections.map(({ value, label }) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={16} aria-hidden="true" />
+          </label>
+        }
+        {...sample}
+        outputSettings={
+          sample.status.type === "loading" ? previous?.settings : settings
+        }
+        settings={settings}
+        selectedFramework={settings.framework}
+        setSelectedFramework={(framework) =>
+          handlePreferenceChanged("framework", framework)
+        }
+        onPreferenceChanged={handlePreferenceChanged}
+        gradients={[]}
+      />
     </section>
   );
 }

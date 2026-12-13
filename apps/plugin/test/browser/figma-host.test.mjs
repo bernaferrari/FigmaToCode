@@ -131,6 +131,11 @@ test(
       exact: true,
     });
     assert.equal(await codeCopy.count(), 1);
+    const colorChip = plugin.locator("pre code .color-chip").first();
+    assert.equal(
+      await colorChip.evaluate((node) => node.style.backgroundColor),
+      "rgb(255, 0, 0)",
+    );
     const originalX = (await downloadButton.boundingBox()).x;
     await codeCopy.evaluate(() => {
       document.execCommand = () => true;
@@ -258,6 +263,10 @@ test(
     assert.equal(
       await kotlin.evaluate((el) => getComputedStyle(el).whiteSpace),
       "pre-wrap",
+    );
+    assert.equal(
+      await colorChip.evaluate((node) => node.style.backgroundColor),
+      "rgb(255, 0, 0)",
     );
     await compose.press("ArrowRight");
     assert.equal(

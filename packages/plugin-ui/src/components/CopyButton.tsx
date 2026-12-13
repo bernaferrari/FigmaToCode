@@ -78,10 +78,10 @@ export function CopyButton({
       </span>
 
       {showLabel && (
-        <span className="grid text-left" aria-hidden="true">
-          <span className="invisible col-start-1 row-start-1">Retry copy</span>
+        <span className="grid place-items-center" aria-hidden="true">
+          <span className="invisible col-start-1 row-start-1">Copied</span>
           <span className="col-start-1 row-start-1">
-            {failed ? "Retry copy" : isCopied ? "Copied" : "Copy"}
+            {failed ? "Retry" : isCopied ? "Copied" : "Copy"}
           </span>
         </span>
       )}

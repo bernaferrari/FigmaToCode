@@ -33,6 +33,7 @@ export type ConversionStatus =
   | { type: "error"; message: string };
 
 type PluginUIProps = {
+  samplePicker?: React.ReactNode;
   files?: GeneratedFile[];
   outputSettings?: PluginSettings;
   code: string;
@@ -206,11 +207,21 @@ export const PluginUI = (props: PluginUIProps) => {
   const loading = props.status.type === "loading";
 
   const warnings = props.warnings ?? [];
+  // Only the embedded Figma panel has a fixed height. The website scrolls as a page.
+  const playground = Boolean(props.samplePicker);
+  const OutputPanel = playground ? "div" : ScrollArea;
 
   return (
     <TooltipProvider>
-      <div className="flex flex-col h-full overflow-hidden bg-background text-foreground">
-        <div className="px-2 py-1.5 dark:bg-card">
+      <div
+        className={
+          playground
+            ? "bg-background text-foreground"
+            : "flex flex-col h-full overflow-hidden bg-background text-foreground"
+        }
+      >
+        <div data-slot="output-toolbar" className="px-2 py-1.5 dark:bg-card">
+          {props.samplePicker}
           <OutputTabs
             id={id}
             selected={activeTab}
@@ -230,8 +241,8 @@ export const PluginUI = (props: PluginUIProps) => {
         <output className="sr-only">
           {loading && !showAbout ? "Updating export" : ""}
         </output>
-        <ScrollArea
-          className="min-h-0 flex-1 overflow-hidden"
+        <OutputPanel
+          className={playground ? undefined : "min-h-0 flex-1 overflow-hidden"}
           id={id + "-panel"}
           role="tabpanel"
           aria-labelledby={id + "-" + activeTab}
@@ -245,7 +256,10 @@ export const PluginUI = (props: PluginUIProps) => {
               <EmptyState />
             </div>
           ) : (
-            <div className="flex flex-col items-center px-4 pt-3 pb-2 gap-2 dark:bg-transparent">
+            <div
+              data-slot="export-content"
+              className="flex flex-col items-center px-4 pt-3 pb-2 gap-2 dark:bg-transparent"
+            >
               {props.status.type === "error" && (
                 <div
                   role="alert"
@@ -259,6 +273,7 @@ export const PluginUI = (props: PluginUIProps) => {
               )}
               {props.htmlPreview.content && (
                 <Preview
+                  roomy={playground}
                   htmlPreview={props.htmlPreview}
                   expanded={previewExpanded}
                   setExpanded={setPreviewExpanded}
@@ -270,6 +285,7 @@ export const PluginUI = (props: PluginUIProps) => {
               {warnings.length > 0 && <WarningsPanel warnings={warnings} />}
 
               <CodePanel
+                playground={playground}
                 code={props.code}
                 loading={loading}
                 conversionFailed={props.status.type === "error"}
@@ -299,7 +315,7 @@ export const PluginUI = (props: PluginUIProps) => {
               ))}
 
               {props.colors.length > 0 && (
-                <div className="mt-3 w-full">
+                <div data-slot="export-colors" className="mt-3 w-full">
                   <ColorsPanel colors={props.colors} disabled={loading} />
                 </div>
               )}
@@ -314,7 +330,7 @@ export const PluginUI = (props: PluginUIProps) => {
               )}
             </div>
           )}
-        </ScrollArea>
+        </OutputPanel>
       </div>
     </TooltipProvider>
   );

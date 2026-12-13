@@ -6,7 +6,7 @@ import {
 import type { NormalizedNode, NormalizedTextSegment } from "backend";
 import type { PluginSettings } from "types";
 
-export type SampleSelection = "card" | "grid" | "icon" | "empty";
+export type SampleSelection = "poster" | "card" | "grid" | "icon" | "empty";
 
 const solid = (r: number, g: number, b: number) => ({
   type: "SOLID" as const,
@@ -69,6 +69,8 @@ function caption(
   fontSize: number,
   weight: number,
   color: ReturnType<typeof solid>,
+  x = 24,
+  width = 272,
 ): NormalizedNode<"TEXT"> {
   const segment: NormalizedTextSegment = {
     characters,
@@ -91,7 +93,7 @@ function caption(
     fillStyleId: "",
   };
   return {
-    ...layer(name, 24, y, 272, fontSize * 1.25),
+    ...layer(name, x, y, width, fontSize * 1.25),
     ...segment,
     type: "TEXT",
     styledTextSegments: [segment],
@@ -104,9 +106,9 @@ function caption(
   };
 }
 
-function card(useColorVariables: boolean): NormalizedNode<"FRAME"> {
-  const frame: NormalizedNode<"FRAME"> = {
-    ...layer("Library card", 0, 0, 320, 158),
+function sampleFrame(name: string): NormalizedNode<"FRAME"> {
+  return {
+    ...layer(name, 0, 0, 320, 158),
     type: "FRAME",
     layoutMode: "VERTICAL",
     layoutWrap: "NO_WRAP",
@@ -132,6 +134,12 @@ function card(useColorVariables: boolean): NormalizedNode<"FRAME"> {
     itemSpacing: 9,
     itemReverseZIndex: false,
     inferredAutoLayout: null,
+    children: [],
+  };
+}
+function card(useColorVariables: boolean): NormalizedNode<"FRAME"> {
+  const frame: NormalizedNode<"FRAME"> = {
+    ...sampleFrame("Library card"),
     fills: [
       Object.assign(
         solid(226, 245, 228),
@@ -152,6 +160,83 @@ function card(useColorVariables: boolean): NormalizedNode<"FRAME"> {
     ],
   };
   for (const child of frame.children) child.parent = frame;
+  return frame;
+}
+
+const rectangle = {
+  type: "RECTANGLE",
+  topLeftRadius: 0,
+  topRightRadius: 0,
+  bottomLeftRadius: 0,
+  bottomRightRadius: 0,
+  strokeTopWeight: 0,
+  strokeRightWeight: 0,
+  strokeBottomWeight: 0,
+  strokeLeftWeight: 0,
+} as const;
+
+function poster(): NormalizedNode<"FRAME"> {
+  const ink = solid(27, 26, 23);
+  const frame: NormalizedNode<"FRAME"> = {
+    ...sampleFrame("Print shop"),
+    layoutMode: "NONE",
+    isRelative: true,
+    fills: [solid(255, 232, 166)],
+    paddingLeft: 0,
+    paddingRight: 0,
+    paddingTop: 0,
+    paddingBottom: 0,
+  };
+  const label = (
+    name: string,
+    text: string,
+    y: number,
+    size: number,
+    weight: number,
+  ) => ({
+    ...caption(name, text, y, size, weight, ink, 145, 168),
+    parent: frame,
+  });
+  const arcData = {
+    startingAngle: 0,
+    endingAngle: Math.PI * 2,
+    innerRadius: 0,
+  };
+  frame.children = [
+    {
+      ...rectangle,
+      ...layer("Artwork", 0, 0, 128, 158),
+      type: "RECTANGLE",
+      fills: [solid(255, 91, 50)],
+      parent: frame,
+    },
+    ...Array.from({ length: 8 }, (_, i): NormalizedNode<"ELLIPSE"> => {
+      const angle = (i * Math.PI) / 4;
+      return {
+        ...layer(
+          "Petal " + i,
+          44 + 33 * Math.cos(angle),
+          59 + 33 * Math.sin(angle),
+          40,
+          40,
+        ),
+        type: "ELLIPSE",
+        arcData,
+        fills: [solid(255, 247, 222)],
+        parent: frame,
+      };
+    }),
+    {
+      ...layer("Center", 42, 57, 44, 44),
+      type: "ELLIPSE",
+      arcData,
+      fills: [ink],
+      parent: frame,
+    },
+    label("Category", "ART PRINT   /   01", 28, 12, 700),
+    label("Title", "Bloom", 54, 38, 700),
+    label("Size", "A3  ·  Risograph", 108, 16, 400),
+  ];
   return frame;
 }
 
@@ -180,17 +265,6 @@ function gridSample(): NormalizedNode<"FRAME"> {
     gridColumnGap: 12,
     gridRowGap: 0,
   };
-  const rectangle = {
-    type: "RECTANGLE",
-    topLeftRadius: 0,
-    topRightRadius: 0,
-    bottomLeftRadius: 0,
-    bottomRightRadius: 0,
-    strokeTopWeight: 0,
-    strokeRightWeight: 0,
-    strokeBottomWeight: 0,
-    strokeLeftWeight: 0,
-  } as const;
   frame.children = [0, 1].map((index): NormalizedNode<"RECTANGLE"> => ({
     ...layer("Tile " + (index + 1), 24 + index * 142, 24, 130, 110),
     ...rectangle,
@@ -222,11 +296,13 @@ export async function renderSample(
   settings: PluginSettings,
 ) {
   const root =
-    selection === "card"
-      ? card(settings.useColorVariables)
-      : selection === "grid"
-        ? gridSample()
-        : icon();
+    selection === "poster"
+      ? poster()
+      : selection === "card"
+        ? card(settings.useColorVariables)
+        : selection === "grid"
+          ? gridSample()
+          : icon();
   const nodes = [root];
   const { code, files, diagnostics } = await renderSelection(nodes, settings);
   const htmlPreview = await generateHTMLPreview(nodes, settings, (message) =>

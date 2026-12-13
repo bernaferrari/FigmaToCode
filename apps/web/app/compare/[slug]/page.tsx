@@ -76,10 +76,7 @@ export default async function ComparisonPage({ params }: PageProps) {
           <header className={editorial.hero}>
             <p className={sectionKicker}>Compare workflows</p>
             <h1>
-              <mark className="box-decoration-clone rounded-[0.12em] bg-[oklch(0.86_0.11_151/65%)] px-[0.08em] text-[oklch(0.18_0.02_154)] dark:bg-[oklch(0.48_0.12_151/45%)] dark:text-site-ink">
-                Figma to Code
-              </mark>{" "}
-              vs {comparison.shortName}
+              <mark>Figma to Code</mark> vs {comparison.shortName}
             </h1>
             <p>{comparison.intro}</p>
             <div className={`${heroActions} justify-start`}>
@@ -149,11 +146,14 @@ export default async function ComparisonPage({ params }: PageProps) {
                   <tr>
                     <th scope="row">
                       Pricing
-                      <span className="mt-0.5 block text-[0.64rem] font-[480] text-muted-foreground">
+                      <span className="mt-0.5 block text-sm font-[480] text-muted-foreground">
                         Relative
                       </span>
                     </th>
-                    <td aria-label="Figma to Code pricing: free with unlimited generations">
+                    <td
+                      data-product="Figma to Code"
+                      aria-label="Figma to Code pricing: free with unlimited generations"
+                    >
                       <div className="flex flex-col items-start gap-1">
                         <strong className="text-[0.9rem] font-[700] text-site-ink">
                           Free
@@ -162,6 +162,7 @@ export default async function ComparisonPage({ params }: PageProps) {
                       </div>
                     </td>
                     <td
+                      data-product={comparison.shortName}
                       aria-label={`${comparison.shortName} pricing: ${comparison.pricing.accessibleLabel}`}
                     >
                       <div className="flex flex-col items-start gap-1">
@@ -173,7 +174,7 @@ export default async function ComparisonPage({ params }: PageProps) {
                         </strong>
                         <span>{comparison.pricing.note}</span>
                         <a
-                          className="group inline-flex items-center gap-1 text-[0.66rem] font-[650] text-site-green-dark no-underline transition-colors duration-150 hover:text-site-ink [&_svg]:size-3 [&_svg]:stroke-current [&_svg]:stroke-[1.7]"
+                          className="inline-flex items-center gap-1"
                           href={comparison.pricing.url}
                           target="_blank"
                           rel="noreferrer"
@@ -186,7 +187,7 @@ export default async function ComparisonPage({ params }: PageProps) {
                   {comparison.rows.map((row) => (
                     <tr key={row.topic}>
                       <th scope="row">{row.topic}</th>
-                      <td>
+                      <td data-product="Figma to Code">
                         {row.figmaToCode === "None (by design)" ? (
                           <>
                             <strong className="font-[680] text-site-ink">
@@ -198,7 +199,9 @@ export default async function ComparisonPage({ params }: PageProps) {
                           row.figmaToCode
                         )}
                       </td>
-                      <td>{row.competitor}</td>
+                      <td data-product={comparison.shortName}>
+                        {row.competitor}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -208,31 +211,29 @@ export default async function ComparisonPage({ params }: PageProps) {
 
           <section className={editorial.explanation}>
             <div>
-              <p className={sectionKicker}>Why the gap exists</p>
-              <h2 className={sectionHeading}>
-                Privacy and intelligence pull the architecture in opposite
-                directions.
-              </h2>
+              <p className={sectionKicker}>Working with code</p>
+              <h2 className={sectionHeading}>Where does the plugin stop?</h2>
             </div>
             <div>
               <p>
-                A connected service can send structured design context to
-                models, inspect a repository, map real components and iterate
-                through a prompt. Those are valuable capabilities. They also
-                require an account, infrastructure and a data-processing path.
+                Figma to Code translates the layout, styles, and assets in your
+                selection. It has no access to your repository, so it can’t
+                match a button to an existing component or wire it to an action.
               </p>
               <p>
-                Figma to Code fixes the boundary at the plugin sandbox. It reads
-                Figma nodes, applies public conversion rules and produces code
-                without calling an external domain. The result is less magical,
-                but easier to approve, understand and repeat.
+                Try a frame with a few familiar components. Compare the
+                generated code with your own implementation to see how much you
+                can reuse.
               </p>
+              <Link className="more" href="/#preview">
+                Explore the playground <ArrowIcon className={arrowMotion} />
+              </Link>
             </div>
           </section>
 
           <aside className={editorial.sourceNote}>
             <div>
-              <span>Competitor source</span>
+              <span>Source</span>
               <strong>{comparison.sourceLabel}</strong>
               <p>{comparison.sourceNote}</p>
             </div>
@@ -243,10 +244,8 @@ export default async function ComparisonPage({ params }: PageProps) {
 
           <section className={editorial.next}>
             <div>
-              <p className={sectionKicker}>Keep comparing</p>
-              <h2 className={sectionHeading}>
-                Choose the workflow your constraints allow.
-              </h2>
+              <p className={sectionKicker}>Related guides</p>
+              <h2 className={sectionHeading}>More comparisons</h2>
             </div>
             <div>
               {otherComparisons.map((item) => (
@@ -261,7 +260,7 @@ export default async function ComparisonPage({ params }: PageProps) {
           <section className={editorial.cta}>
             <div>
               <p className={sectionKickerInverse}>No account required</p>
-              <h2>Generate code from a Figma design—privately.</h2>
+              <h2>Try it on your own layers.</h2>
               <p>
                 The plugin is free, open source, and cannot send your design to
                 external services.

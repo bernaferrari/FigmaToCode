@@ -1,0 +1,86 @@
+[data-slot="code-source"]:has(pre) {
+  background: #1b1b1b;
+  color: #e3eaf2;
+  border-radius: 8px;
+  transition:
+    background-color 160ms ease,
+    box-shadow 160ms ease;
+}
+[data-slot="code-panel"]:has(.copy-code:is(:hover, :focus-visible):enabled)
+  [data-slot="code-source"]:has(pre) {
+  background: #1e2b1a;
+  box-shadow: 0 0 0 2px #16a34a;
+}
+[data-slot="code-source"] pre {
+  margin: 0;
+  padding: 1em;
+  font:
+    12px/1.55 "SFMono-Regular",
+    Consolas,
+    Monaco,
+    "Liberation Mono",
+    monospace;
+  white-space: pre-wrap;
+  tab-size: 4;
+}
+[data-slot="code-source"] code {
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+[data-slot="code-toggle"] {
+  border-color: #ffffff20;
+}
+[data-slot="code-toggle"] button {
+  color: #abc4ff;
+  font-weight: 550;
+  border-radius: 0 0 8px 8px;
+}
+[data-slot="code-toggle"] button:hover {
+  background: #ffffff0d;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="code-source"]:has(pre) {
+    transition: none;
+  }
+}
+[data-slot="code-source"] code .token:is(.tag, .keyword, .boolean, .atrule) {
+  color: #66cccc;
+}
+[data-slot="code-source"] code .token:is(.string, .attr-value, .char) {
+  color: #91d076;
+}
+[data-slot="code-source"] code .token:is(.function, .class-name, .builtin) {
+  color: #c6a6ff;
+}
+[data-slot="code-source"] code .token:is(.number, .constant, .unit) {
+  color: #ffc279;
+}
+[data-slot="code-source"] code .token:is(.operator, .punctuation) {
+  color: #bcbfc9;
+}
+[data-slot="code-source"] code .token:is(.comment, .prolog) {
+  color: #a0a5b1;
+  font-style: italic;
+}
+[data-slot="code-source"] code .token.language-css {
+  color: #b7dc99;
+}
+[data-slot="code-source"] code .token:is(.property, .attr-name) {
+  color: #e6d37a;
+}
+[data-slot="code-source"] code .token.language-css.punctuation {
+  color: #adb2bf;
+}
+[data-slot="code-source"] code .color-literal {
+  white-space: nowrap;
+  color: #f1eaff;
+}
+[data-slot="code-source"] code .color-chip {
+  display: inline-block;
+  width: 0.85em;
+  height: 0.85em;
+  margin-right: 0.32em;
+  vertical-align: -0.05em;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px #ffffff47;
+}
