@@ -1,3 +1,4 @@
+import { layerAxes } from "./commonPosition";
 import type { NormalizedNode } from "../normalizedNode";
 import { htmlGradientFromFills } from "../html/builderImpl/htmlColor";
 import { getCommonRadius } from "./commonRadius";
@@ -23,13 +24,10 @@ function pathClip(
   commands: readonly PathCommand[],
   evenOdd = false,
 ): string {
-  const angle =
-    (-((node.rotation ?? 0) + (node.cumulativeRotation ?? 0)) * Math.PI) / 180;
-  const cos = Math.cos(angle);
-  const sin = Math.sin(angle);
+  const [a, b, c, d] = layerAxes(node);
   const path = svgPathData(commands, ([x, y]) => [
-    node.x + x * node.width * cos - y * node.height * sin,
-    node.y + x * node.width * sin + y * node.height * cos,
+    node.x + x * node.width * a + y * node.height * c,
+    node.y + x * node.width * b + y * node.height * d,
   ]);
   return `path(${evenOdd ? "evenodd, " : ""}'${path}')`;
 }
@@ -52,6 +50,7 @@ function webGradientMask(node: NormalizedNode) {
     node.maskType === "VECTOR" ||
     node.strokes.length ||
     node.effects.some((effect) => effect.visible !== false) ||
+    node.reflected ||
     (node.rotation ?? 0) + (node.cumulativeRotation ?? 0) !== 0
   )
     return;
@@ -82,7 +81,7 @@ function webGradientMask(node: NormalizedNode) {
 
 function webMaskPath(node: NormalizedNode): string | undefined {
   const rotated = Boolean(
-    (node.rotation ?? 0) + (node.cumulativeRotation ?? 0),
+    node.reflected || (node.rotation ?? 0) + (node.cumulativeRotation ?? 0),
   );
   if (node.type !== "ELLIPSE" && node.type !== "RECTANGLE") {
     const outline = shapeOutline(node);

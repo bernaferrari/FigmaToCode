@@ -234,7 +234,7 @@ it("positions web gradient masks within the authored layer and reports unsupport
           gradientHandlePositions: [
             { x: gradientType === "GRADIENT_LINEAR" ? 0 : 0.5, y: 0.5 },
             { x: 1, y: 0.5 },
-            { x: 0.5, y: 1 },
+            { x: gradientType === "GRADIENT_LINEAR" ? 0 : 0.5, y: 1 },
           ],
         },
       ],

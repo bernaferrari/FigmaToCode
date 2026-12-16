@@ -192,6 +192,7 @@ test("rejects obsolete and out-of-range saved preferences and invalid changes", 
       getAsync: async () => ({
         framework: "Old",
         baseFontSize: -1,
+        tailwindSpacing: "0rem",
         thresholdPercent: 90,
         showLayerNames: true,
       }),
@@ -206,6 +207,7 @@ test("rejects obsolete and out-of-range saved preferences and invalid changes", 
   );
   assert.equal(settings.framework, "HTML");
   assert.equal(settings.baseFontSize, 16);
+  assert.equal(settings.tailwindSpacing, "");
   assert.equal(settings.thresholdPercent, 15);
   assert.equal(settings.showLayerNames, true);
   await figma.ui.onmessage({
@@ -220,6 +222,19 @@ test("rejects obsolete and out-of-range saved preferences and invalid changes", 
     value: "Compose",
   });
   assert.equal(writes[0].framework, "Compose");
+  const setSpacing = (value) =>
+    figma.ui.onmessage({
+      type: "pluginSettingWillChange",
+      key: "tailwindSpacing",
+      value,
+    });
+  for (const value of [0, null, "4em", "-1px", "0px", "1rem; color: red"])
+    await setSpacing(value);
+  assert.equal(writes.length, 1);
+  await setSpacing("0.375rem");
+  assert.equal(writes[1].tailwindSpacing, "0.375rem");
+  await setSpacing("");
+  assert.equal(writes[2].tailwindSpacing, "");
 });
 
 test("returns layer-specific Dev Mode diagnostics for unsupported selections", async () => {
@@ -488,6 +503,7 @@ for (const useTailwind4 of [true, false]) {
     async () => {
       const generate = await startCodegen({
         useTailwind4,
+        tailwindSpacing: "8px",
         customTailwindPrefix: "tw-",
       });
       const blocks = await generate({
@@ -498,6 +514,7 @@ for (const useTailwind4 of [true, false]) {
         blocks[0].code,
         useTailwind4 ? /className="tw:/ : /className="tw-/,
       );
+      assert.match(blocks[0].code, useTailwind4 ? /tw:w-15 / : /tw-w-28 /);
       assert.equal(blocks[1].title, "Tailwind Colors");
       assert.match(blocks[1].code, /^FF0000;/);
       assert.equal(blocks[2].title, "Text Styles");

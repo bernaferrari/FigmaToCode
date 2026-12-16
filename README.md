@@ -15,6 +15,18 @@
   <a href="#how-conversion-works">Explore the source</a>
 </p>
 
+## For AI agents and developers
+
+Choose **Copy for AI** to copy the current code, companion files, settings, palette and warnings. For offline conversion outside Figma, use **About → Copy Selection JSON** and save the result as a JSON file. Try the included sample from a checkout with Node 24 and pnpm 11.
+
+```sh
+pnpm install
+pnpm --filter @figma-to-code/core build
+node packages/cli/src/cli.js convert apps/web/public/agents/sample.json --target react-tailwind --json
+```
+
+The [agent guide](apps/web/public/agents/guide.md) covers the SDK, CLI, MCP tools, self-hosted HTTP API and Figma links. See the [skill](apps/web/public/agents/figma-to-code/SKILL.md) and [JSON schemas](apps/web/public/agents/schema.json). Local JSON conversion works offline. Links require Figma access. HTTP sends your selection to the chosen server. REST exports use image placeholders and may differ from the plugin for text, variables, grids and vectors.
+
 ## From selection to code
 
 Select a frame, component, group, or individual layer. Copy the output into an existing app or download a starter project with the code and image assets.

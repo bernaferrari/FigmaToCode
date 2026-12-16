@@ -1,0 +1,11 @@
+# Figma to Code
+
+> Convert selected Figma layers into web or native code. Local CLI and MCP conversion of saved JSON needs no account.
+
+- [Agent setup](/docs/agents)
+- [CLI, SDK, MCP and HTTP reference](/agents/guide.md)
+- [Agent skill](/agents/figma-to-code/SKILL.md)
+- [Request and result schemas](/agents/schema.json)
+- [Example frame](/agents/sample.json)
+- [Capabilities](/api/v1/capabilities)
+- [Source and limitations](https://github.com/bernaferrari/FigmaToCode)

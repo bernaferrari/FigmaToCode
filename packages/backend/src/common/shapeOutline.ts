@@ -29,58 +29,138 @@ export function svgPathData(
     .join(" ");
 }
 
-/** Read the absolute command subset returned by Figma's VectorPath API. */
+/** Read Figma's absolute commands, including compact SVG from fillGeometry. */
+function parsePath(
+  node: NormalizedNode,
+  data: string,
+): PathCommand[] | undefined {
+  // Keep unknown tokens so a malformed or unsupported command rejects the path.
+  const tokens = data.match(
+    /[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|\S/g,
+  );
+  if (!tokens || tokens[0] !== "M") return;
+  const commands: PathCommand[] = [];
+  let index = 0;
+  const number = () => {
+    if (tokens[index] === "," && Number.isFinite(Number(tokens[index - 1])))
+      index++;
+    return Number(tokens[index++]);
+  };
+  const point = (): Point => [
+    number() / (node.width || 1),
+    number() / (node.height || 1),
+  ];
+  let verb = "";
+  while (index < tokens.length) {
+    if (/^[a-z]$/i.test(tokens[index])) verb = tokens[index++];
+    let command: PathCommand;
+    switch (verb) {
+      case "M":
+        command = ["M", point()];
+        verb = "L"; // Additional coordinate pairs after a move are lines.
+        break;
+      case "L":
+        command = ["L", point()];
+        break;
+      case "Q":
+        command = ["Q", point(), point()];
+        break;
+      case "C":
+        command = ["C", point(), point(), point()];
+        break;
+      case "Z":
+      case "z":
+        command = ["Z"];
+        verb = "";
+        break;
+      default:
+        return;
+    }
+    const [, ...points] = command;
+    for (const [x, y] of points) {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    }
+    commands.push(command);
+  }
+  return commands;
+}
+
+// A closed contour that goes up once and down once crosses each horizontal
+// scanline at most twice. Its winding is therefore 0 or ±1 under either rule.
+// Including Bézier controls makes this a conservative test for curves too.
+function windingIndependent(commands: PathCommand[]): boolean {
+  const ys: number[] = [];
+  for (const [i, [verb, ...points]] of commands.entries()) {
+    if (verb === "M" && i !== 0) return false;
+    if (verb === "Z" && i !== commands.length - 1) return false;
+    for (const [, y] of points) {
+      if (y !== ys[ys.length - 1]) ys.push(y);
+    }
+  }
+  if (ys[0] === ys[ys.length - 1]) ys.pop();
+  return (
+    ys.filter(
+      (y, i) =>
+        y > ys[i === 0 ? ys.length - 1 : i - 1] && y > ys[(i + 1) % ys.length],
+    ).length === 1
+  );
+}
+
+function pathBounds(commands: PathCommand[]) {
+  let left = Infinity,
+    top = Infinity,
+    right = -Infinity,
+    bottom = -Infinity;
+  for (const [, ...points] of commands) {
+    for (const [x, y] of points) {
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+    }
+  }
+  return { left, right, top, bottom };
+}
+
 function parseOutline(
   node: NormalizedNode,
   paths: VectorPaths | undefined,
 ): ShapeOutline | undefined {
   if (!paths?.length) return;
   const winding = paths[0].windingRule;
-  if (paths.some((path) => path.windingRule !== winding)) return;
+  const mixed = paths.some((path) => path.windingRule !== winding);
   const commands: PathCommand[] = [];
+  const bounds: ReturnType<typeof pathBounds>[] = [];
+  let requiredRule: WindingRule | undefined;
   for (const path of paths) {
-    const tokens = path.data.trim().split(/[\s,]+/);
-    if (tokens[0] !== "M") return;
-    for (let index = 0; index < tokens.length;) {
-      const next = () => tokens[index++];
-      const read = (): Point => [
-        Number(next()) / (node.width || 1),
-        Number(next()) / (node.height || 1),
-      ];
-      let command: PathCommand;
-      switch (next()) {
-        case "M":
-          command = ["M", read()];
-          break;
-        case "L":
-          command = ["L", read()];
-          break;
-        case "Q":
-          command = ["Q", read(), read()];
-          break;
-        case "C":
-          command = ["C", read(), read(), read()];
-          break;
-        case "Z":
-          command = ["Z"];
-          break;
-        default:
-          return;
-      }
+    const part = parsePath(node, path.data);
+    if (!part) return;
+    if (mixed) {
+      // All targets use one fill rule per outline. Never merge strokes with
+      // fills, intersecting regions or contours that need incompatible rules.
+      if (path.windingRule === "NONE") return;
+      const box = pathBounds(part);
       if (
-        !command
-          .slice(1)
-          .every(
-            (point) => Array.isArray(point) && point.every(Number.isFinite),
-          )
+        bounds.some(
+          (b) =>
+            b.left <= box.right &&
+            box.left <= b.right &&
+            b.top <= box.bottom &&
+            box.top <= b.bottom,
+        )
       )
         return;
-      commands.push(command);
+      bounds.push(box);
+      if (!windingIndependent(part)) {
+        if (requiredRule && requiredRule !== path.windingRule) return;
+        requiredRule = path.windingRule;
+      }
     }
+    for (const command of part) commands.push(command);
   }
   return {
     commands,
-    evenOdd: winding === "EVENODD",
+    evenOdd: (requiredRule ?? winding) === "EVENODD",
     strokeOnly: winding === "NONE",
     authored: true,
   };

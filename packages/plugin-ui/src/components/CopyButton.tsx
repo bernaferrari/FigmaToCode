@@ -7,6 +7,7 @@ import { useCopyFeedback } from "./useCopyFeedback";
 
 interface CopyButtonProps {
   value: string;
+  label?: string;
   className?: string;
   showLabel?: boolean;
   successDuration?: number;
@@ -15,6 +16,7 @@ interface CopyButtonProps {
 
 export function CopyButton({
   value,
+  label,
   className,
   showLabel = true,
   successDuration = 1500,
@@ -44,7 +46,7 @@ export function CopyButton({
           ? "Copy failed. Try again"
           : copied
             ? "Copied!"
-            : "Copy to clipboard"
+            : (label ?? "Copy to clipboard")
       }
       title={failed ? "Copy failed. Try again" : undefined}
     >
@@ -52,9 +54,12 @@ export function CopyButton({
       {showLabel && (
         <span
           aria-hidden="true"
-          className="inline-block w-[3.6em] shrink-0 text-center leading-[1.55]"
+          className={cn(
+            "inline-block shrink-0 text-center leading-[1.55]",
+            label ? "min-w-[5.6em]" : "w-[3.6em]",
+          )}
         >
-          {failed ? "Retry" : copied ? "Copied" : "Copy"}
+          {failed ? "Retry" : copied ? "Copied" : (label ?? "Copy")}
         </span>
       )}
       <output className="sr-only">

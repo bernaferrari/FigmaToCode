@@ -17,7 +17,8 @@ interface FormFieldProps {
   suffix?: string;
 
   // For text input validation
-  disallowedPattern?: RegExp;
+  isValidText?: (value: string) => boolean;
+  hint?: (value: string) => React.ReactNode;
   disallowedMessage?: string;
 
   // Optional preview (for text inputs)
@@ -37,7 +38,8 @@ const FormField = React.memo(
     min,
     max,
     suffix,
-    disallowedPattern,
+    isValidText,
+    hint,
     disallowedMessage = "Input cannot contain spaces",
     showPreview = false,
     previewExamples = ["flex"],
@@ -68,7 +70,7 @@ const FormField = React.memo(
     // errors from the current rules, even when the field hasn't been edited.
     const errorMessage = React.useMemo(() => {
       if (type === "text")
-        return disallowedPattern?.test(inputValue) ? disallowedMessage : "";
+        return isValidText && !isValidText(inputValue) ? disallowedMessage : "";
       if (type === "number") {
         if (!inputValue) return "Please enter a valid number";
         if (/[^0-9]/.test(inputValue)) return "Only numbers are allowed";
@@ -93,7 +95,7 @@ const FormField = React.memo(
       } catch {
         return "Enter a valid JSON configuration";
       }
-    }, [inputValue, type, min, max, disallowedPattern, disallowedMessage]);
+    }, [inputValue, type, min, max, isValidText, disallowedMessage]);
     const hasError = errorMessage !== "";
 
     const handleChange = (
@@ -268,6 +270,11 @@ const FormField = React.memo(
           )}
         </div>
 
+        {hint && !hasError && (
+          <p className="mt-1 text-xs text-muted-foreground">
+            {hint(inputValue)}
+          </p>
+        )}
         {showPreview && inputValue && !hasError && (
           <div className="flex flex-col w-full mt-2.5 rounded-md bg-gray-50 dark:bg-gray-800/50 p-2.5 border border-gray-200 dark:border-gray-700">
             <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">

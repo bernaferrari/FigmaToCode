@@ -1,0 +1,20 @@
+{
+  "name": "@figma-to-code/cli",
+  "version": "0.1.0",
+  "license": "GPL-3.0-only",
+  "bin": {
+    "ftc": "src/cli.js"
+  },
+  "files": [
+    "src"
+  ],
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.mjs"
+  },
+  "dependencies": {
+    "@figma-to-code/core": "workspace:^",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.3.6"
+  }
+}

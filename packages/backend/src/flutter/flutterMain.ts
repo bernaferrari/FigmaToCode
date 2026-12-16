@@ -1,3 +1,7 @@
+import { flutterDiamond, diamondGeometry } from "./flutterDiamond";
+import { retrieveTopFill } from "../common/retrieveFill";
+import { flutterRadialGeometry } from "./builderImpl/flutterColor";
+import { flutterRadialTransform } from "./flutterRadialTransform";
 import { maskLayerGroups } from "../common/maskLayers";
 import { nativeMask } from "../common/nativeMasks";
 import {
@@ -73,6 +77,8 @@ type RenderContext = {
   usesBoundedFill: boolean;
   usesLinePainter: boolean;
   usesOutline: boolean;
+  usesDiamond: boolean;
+  usesRadialTransform: boolean;
   usesLinks: boolean;
 };
 
@@ -133,6 +139,8 @@ export const flutterMain = (
     usesBoundedFill: false,
     usesLinePainter: false,
     usesOutline: false,
+    usesDiamond: false,
+    usesRadialTransform: false,
     usesLinks: false,
   };
 
@@ -172,6 +180,14 @@ ${indentString(
           children: roots,
         });
   const helperFiles = [
+    ...(context.usesDiamond
+      ? [
+          {
+            name: "figma_diamond_decoration.dart",
+            code: "import 'package:flutter/widgets.dart';\n\n" + flutterDiamond,
+          },
+        ]
+      : []),
     ...(context.usesAutomaticGrid
       ? [
           {
@@ -197,6 +213,16 @@ ${indentString(
             name: "figma_line_painter.dart",
             code:
               "import 'package:flutter/widgets.dart';\n\n" + flutterLinePainter,
+          },
+        ]
+      : []),
+    ...(context.usesRadialTransform
+      ? [
+          {
+            name: "figma_radial_transform.dart",
+            code:
+              "import 'package:flutter/widgets.dart';\n\n" +
+              flutterRadialTransform,
           },
         ]
       : []),
@@ -270,6 +296,8 @@ ${indentString(
     ...(context.usesBoundedFill ? [flutterFillHelper] : []),
     ...(context.usesLinePainter ? [flutterLinePainter] : []),
     ...(context.usesOutline ? [flutterOutlineHelper] : []),
+    ...(context.usesDiamond ? [flutterDiamond] : []),
+    ...(context.usesRadialTransform ? [flutterRadialTransform] : []),
     ...(context.usesLinks ? [flutterLinksHelper] : []),
   ].join("\n\n");
   return { code, dependencies };
@@ -375,6 +403,18 @@ const flutterContainer = (
     .position(node);
 
   context.usesImageFilter ||= builder.usesImageFilter;
+  if ("fills" in node) {
+    const paint = retrieveTopFill(node.fills);
+    if (paint?.type === "GRADIENT_DIAMOND" && !flutterOutline(node)?.strokeOnly)
+      context.usesDiamond ||= !!diamondGeometry(paint);
+    if (
+      !context.usesRadialTransform &&
+      paint?.type === "GRADIENT_RADIAL" &&
+      !flutterOutline(node)?.strokeOnly
+    )
+      context.usesRadialTransform =
+        flutterRadialGeometry(paint, node).transform !== "";
+  }
   return builder.child;
 };
 

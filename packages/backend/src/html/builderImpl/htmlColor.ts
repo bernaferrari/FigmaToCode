@@ -1,3 +1,7 @@
+import {
+  linearGradientAxis,
+  type GradientSize,
+} from "../../common/linearGradient";
 import { numberToFixedString } from "../../common/numToAutoFixed";
 import { formatWithJSX } from "../../common/parseJSX";
 import { retrieveTopFill } from "../../common/retrieveFill";
@@ -165,7 +169,7 @@ export const htmlGradientFromFills = (
   }
 };
 
-export type GradientSize = { width: number; height: number };
+export type { GradientSize } from "../../common/linearGradient";
 
 // CSS centers its gradient line and extends it to the projected corners.
 // Map Figma's normalized handles into layer pixels before projecting stops.
@@ -173,7 +177,7 @@ export function linearGradientGeometry(
   fill: GradientPaint,
   size?: GradientSize,
 ) {
-  const [start, end] = fill.gradientHandlePositions;
+  const { start, end } = linearGradientAxis(fill, size);
   const width = size?.width || 1;
   const height = size?.height || 1;
   const dx = (end.x - start.x) * width;

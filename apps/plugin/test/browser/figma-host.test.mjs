@@ -136,6 +136,24 @@ test(
       await colorChip.evaluate((node) => node.style.backgroundColor),
       "rgb(255, 0, 0)",
     );
+    const agentCopy = plugin.getByRole("button", {
+      name: "Copy for AI",
+      exact: true,
+    });
+    await agentCopy.evaluate(() => {
+      document.execCommand = () => {
+        document.body.dataset.agentExport = document.getSelection().toString();
+        return true;
+      };
+    });
+    await agentCopy.click();
+    const payload = JSON.parse(
+      await plugin.locator("body").getAttribute("data-agent-export"),
+    );
+    assert.ok(payload.code.length > 0);
+    assert.ok(Array.isArray(payload.diagnostics));
+    assert.ok(payload.settings.framework);
+    await agentCopy.waitFor();
     const originalX = (await downloadButton.boundingBox()).x;
     await codeCopy.evaluate(() => {
       document.execCommand = () => true;
@@ -412,6 +430,37 @@ test(
       .getByText("Advanced Tailwind settings", { exact: true })
       .click();
     assert.equal(await v4.getAttribute("aria-pressed"), "true");
+    const spacing = plugin.getByLabel("Spacing Unit (--spacing)", {
+      exact: true,
+    });
+    assert.equal(await spacing.getAttribute("placeholder"), "0.25rem");
+    await spacing.fill("0rem");
+    assert.equal(await spacing.getAttribute("aria-invalid"), "true");
+    await spacing.fill("0.5rem");
+    await plugin.getByText(/gives 32px of padding/).waitFor();
+    await spacing.press("Enter");
+    const renderedCode = plugin.locator("pre code").first();
+    await renderedCode.filter({ hasText: "w-4 h-0.5" }).waitFor();
+    await downloadButton.click();
+    const customDownload = page.waitForEvent("download");
+    await plugin
+      .locator('[data-slot="popover-content"]')
+      .getByRole("button", { name: "HTML", exact: true })
+      .click();
+    const customFiles = unzipSync(
+      await readFile(await (await customDownload).path()),
+    );
+    const customPage = strFromU8(customFiles["accent/tailwind.html"]);
+    assert.match(customPage, /@theme \{ --spacing: 0\.5rem; \}/);
+    assert.match(customPage, /w-4 h-0\.5/);
+    await v3.click();
+    await spacing.waitFor({ state: "detached" });
+    await renderedCode.filter({ hasText: "w-8 h-1" }).waitFor();
+    await v4.click();
+    assert.equal(await spacing.inputValue(), "0.5rem");
+    await spacing.fill("");
+    await spacing.press("Enter");
+    await renderedCode.filter({ hasText: "w-8 h-1" }).waitFor();
     await prefix.fill("tw3-");
     assert.equal(await prefix.getAttribute("aria-invalid"), "true");
     await v3.click();

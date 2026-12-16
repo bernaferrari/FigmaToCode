@@ -1,3 +1,4 @@
+import { reflectionMatrix } from "../../common/commonPosition";
 import type { NormalizedNode } from "../../normalizedNode";
 import { Paint } from "../../api_types";
 import { numberToFixedString } from "../../common/numToAutoFixed";
@@ -99,6 +100,8 @@ export const tailwindVisibility = (node: NormalizedNode): string => {
 
 export const tailwindRotation = (node: NormalizedNode): string => {
   const angle = -((node.rotation ?? 0) + (node.cumulativeRotation ?? 0));
+  if (node.reflected)
+    return `origin-top-left [transform:matrix(${reflectionMatrix(node).join(",")})]`;
   if (!angle) return "";
   const named = exactValue(Math.abs(angle), [1, 2, 3, 6, 12, 45, 90, 180]);
   const utility = named

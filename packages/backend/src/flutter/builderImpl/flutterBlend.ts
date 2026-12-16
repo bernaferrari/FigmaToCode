@@ -1,3 +1,4 @@
+import { reflectionMatrix } from "../../common/commonPosition";
 import type { NormalizedNode } from "../../normalizedNode";
 import {
   generateWidgetCode,
@@ -50,6 +51,10 @@ export const flutterRotation = (
 };
 
 export const generateRotationMatrix = (node: NormalizedNode): string => {
+  if (node.reflected) {
+    const [a, b, c, d, x, y] = reflectionMatrix(node);
+    return `Matrix4(${a}, ${b}, 0, 0, ${c}, ${d}, 0, 0, 0, 0, 1, 0, ${x}, ${y}, 0, 1)`;
+  }
   const degrees = -((node.rotation ?? 0) + (node.cumulativeRotation ?? 0));
   const radians = Number(((degrees * Math.PI) / 180).toFixed(8));
   return radians ? `Matrix4.rotationZ(${radians})` : "";

@@ -1,5 +1,10 @@
 import { PluginSettings } from "types";
 import { prefixUtilities } from "types/src/tailwindPrefix";
+import {
+  defaultTailwindSpacing,
+  isTailwindSpacing,
+  tailwindSpacingPixels,
+} from "types/src/tailwindSpacing";
 import FrameworkTabs from "./FrameworkTabs";
 import FormField from "./CustomPrefixInput";
 
@@ -73,8 +78,10 @@ export const TailwindSettings: React.FC<TailwindSettingsProps> = ({
               handleCustomPrefixChange(d as any);
             }}
             placeholder={settings.useTailwind4 ? "e.g., tw" : "e.g., tw-"}
-            disallowedPattern={
-              settings.useTailwind4 ? /^(?!$|[a-z]+[-:]?$)/ : /[^a-zA-Z0-9_-]/
+            isValidText={(value) =>
+              settings.useTailwind4
+                ? /^([a-z]+[-:]?)?$/.test(value)
+                : !/[^a-zA-Z0-9_-]/.test(value)
             }
             disallowedMessage={
               settings.useTailwind4
@@ -119,6 +126,35 @@ export const TailwindSettings: React.FC<TailwindSettingsProps> = ({
           </p>
         </div>
 
+        {settings.useTailwind4 && (
+          <FormField
+            label="Spacing Unit (--spacing)"
+            initialValue={settings.tailwindSpacing ?? ""}
+            placeholder={defaultTailwindSpacing}
+            onValueChange={(value) =>
+              onPreferenceChanged(
+                "tailwindSpacing",
+                String(value).trim().toLowerCase(),
+              )
+            }
+            isValidText={isTailwindSpacing}
+            disallowedMessage="Enter a positive length such as 0.5rem or 8px."
+            hint={(value) => {
+              const unit = tailwindSpacingPixels({
+                baseFontSize: settings.baseFontSize,
+                tailwindSpacing: value,
+              });
+              return (
+                <>
+                  Use rem or px. <code>{prefixUtilities("p-4", settings)}</code>{" "}
+                  gives {Number((4 * unit).toFixed(5))}px of padding. Clear to
+                  use {defaultTailwindSpacing}.
+                </>
+              );
+            }}
+          />
+        )}
+
         {/* Threshold percent setting */}
         <div className="mb-3">
           <FormField
@@ -134,7 +170,9 @@ export const TailwindSettings: React.FC<TailwindSettingsProps> = ({
             max={50}
           />
           <p className="text-xs text-muted-foreground mt-1">
-            Maximum difference allowed when rounding sizes.
+            {settings.useTailwind4
+              ? "Use exact v4 sizes when available. Only round other values within this limit."
+              : "Maximum difference allowed when rounding sizes."}
           </p>
         </div>
 

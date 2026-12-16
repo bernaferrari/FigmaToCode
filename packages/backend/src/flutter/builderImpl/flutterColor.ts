@@ -1,3 +1,7 @@
+import {
+  linearGradientAxis,
+  type GradientSize,
+} from "../../common/linearGradient";
 import type { ImagePlaceholderMode } from "types";
 import type { NormalizedNode } from "../../normalizedNode";
 import { rgbTo8hex } from "../../common/color";
@@ -81,7 +85,7 @@ export const flutterBoxDecorationColor = (
     fill?.type === "GRADIENT_RADIAL" ||
     fill?.type === "GRADIENT_ANGULAR"
   ) {
-    return { gradient: flutterGradient(fill) };
+    return { gradient: flutterGradient(fill, node) };
   } else if (fill?.type === "IMAGE") {
     return {
       image: flutterDecorationImage(node, fill, imagePlaceholderMode),
@@ -122,12 +126,15 @@ const fitToBoxFit = (fill: ImagePaint): string => {
   }
 };
 
-export const flutterGradient = (fill: GradientPaint): string => {
+export const flutterGradient = (
+  fill: GradientPaint,
+  size?: GradientSize,
+): string => {
   switch (fill.type) {
     case "GRADIENT_LINEAR":
-      return flutterLinearGradient(fill);
+      return flutterLinearGradient(fill, size);
     case "GRADIENT_RADIAL":
-      return flutterRadialGradient(fill);
+      return flutterRadialGradient(fill, size);
     case "GRADIENT_ANGULAR":
       return flutterAngularGradient(fill);
     default:
@@ -135,7 +142,7 @@ export const flutterGradient = (fill: GradientPaint): string => {
   }
 };
 
-function flutterGradientStops(fill: GradientPaint) {
+export function flutterGradientStops(fill: GradientPaint) {
   const opacity = fill.opacity ?? 1;
   const colors = fill.gradientStops.map((stop) =>
     flutterColor(
@@ -152,8 +159,11 @@ function flutterGradientStops(fill: GradientPaint) {
   };
 }
 
-const flutterLinearGradient = (fill: GradientPaint): string => {
-  const [start, end] = fill.gradientHandlePositions;
+const flutterLinearGradient = (
+  fill: GradientPaint,
+  size?: GradientSize,
+): string => {
+  const { start, end } = linearGradientAxis(fill, size);
   return generateWidgetCode("LinearGradient", {
     begin: figmaToFlutterAlignment(start.x, start.y),
     end: figmaToFlutterAlignment(end.x, end.y),
@@ -161,18 +171,49 @@ const flutterLinearGradient = (fill: GradientPaint): string => {
   });
 };
 
-const flutterRadialGradient = (fill: GradientPaint): string => {
+export function flutterRadialGeometry(
+  fill: GradientPaint,
+  size?: GradientSize,
+) {
   const [center, main, cross] = fill.gradientHandlePositions;
-  const radius = Math.max(
-    Math.hypot(main.x - center.x, main.y - center.y),
-    Math.hypot(cross.x - center.x, cross.y - center.y),
-  );
-  return generateWidgetCode("RadialGradient", {
-    center: figmaToFlutterAlignment(center.x, center.y),
-    radius,
+  const x = main.x - center.x;
+  const y = main.y - center.y;
+  const u = cross ? cross.x - center.x : 0;
+  const v = cross ? cross.y - center.y : 0;
+  const radius = Math.max(Math.hypot(x, y), Math.hypot(u, v));
+  // A circular paint on a square layer already matches Flutter's native radius.
+  const circular =
+    size?.width === size?.height &&
+    Math.abs(x * u + y * v) < 1e-8 &&
+    Math.abs(x * x + y * y - u * u - v * v) < 1e-8;
+  const alignment = figmaToFlutterAlignment(center.x, center.y);
+  if (circular || !(x * v - y * u))
+    return { center: alignment, radius: gradientNumber(radius), transform: "" };
+  const offset = (dx: number, dy: number) =>
+    `Offset(${gradientNumber(dx)}, ${gradientNumber(dy)})`;
+  return {
+    center: alignment,
+    radius: 1,
+    transform: `const FigmaRadialTransform(${alignment}, ${offset(x, y)}, ${offset(u, v)})`,
+  };
+}
+
+const flutterRadialGradient = (
+  fill: GradientPaint,
+  size?: GradientSize,
+): string =>
+  generateWidgetCode("RadialGradient", {
+    ...flutterRadialGeometry(fill, size),
     ...flutterGradientStops(fill),
   });
-};
+
+// Alignment is relative to the layer. Rounding to two decimals can move a
+// gradient by several pixels on wide frames.
+function gradientNumber(value: number) {
+  const rounded = Number(value.toFixed(8));
+  const short = numberToFixedString(rounded);
+  return Number(short) === rounded ? short : String(rounded);
+}
 
 /**
  * Convert Figma's normalized coordinates (0 to 1) to Flutter's Alignment (-1 to 1)
@@ -183,7 +224,7 @@ const flutterRadialGradient = (fill: GradientPaint): string => {
 const figmaToFlutterAlignment = (x: number, y: number): string => {
   const alignmentX = x * 2 - 1;
   const alignmentY = y * 2 - 1;
-  return `Alignment(${numberToFixedString(alignmentX)}, ${numberToFixedString(alignmentY)})`;
+  return `Alignment(${gradientNumber(alignmentX)}, ${gradientNumber(alignmentY)})`;
 };
 
 export const flutterAngularGradient = (fill: GradientPaint): string => {

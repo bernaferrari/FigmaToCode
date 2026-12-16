@@ -140,6 +140,8 @@ type DataOf<T extends SceneNode> = {
   absoluteRenderBounds?: Rect | null;
   negativeSpacingBefore?: number;
   cumulativeRotation?: number;
+  /** The local y-axis is reversed before applying rotation. */
+  reflected?: boolean;
   rotation?: number;
   opacity?: number;
   canBeFlattened?: boolean;

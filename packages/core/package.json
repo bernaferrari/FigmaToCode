@@ -1,0 +1,28 @@
+{
+  "name": "@figma-to-code/core",
+  "version": "0.1.0",
+  "license": "GPL-3.0-only",
+  "files": [
+    "dist/index.js",
+    "dist/index.d.ts"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --format=esm --platform=neutral --main-fields=module,main --outfile=dist/index.js && tsc -p tsconfig.json --emitDeclarationOnly && cp dist/types/packages/core/src/index.d.ts dist/index.d.ts",
+    "test": "pnpm build && node --test test/*.mjs",
+    "prepack": "pnpm build"
+  },
+  "devDependencies": {
+    "@figma/plugin-typings": "^1.143.0",
+    "backend": "workspace:*",
+    "esbuild": "^0.28.2",
+    "types": "workspace:*",
+    "typescript": "^7.0.2"
+  }
+}

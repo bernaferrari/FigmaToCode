@@ -1,3 +1,4 @@
+import { isTailwindSpacing } from "types/src/tailwindSpacing";
 import type { PluginSettings } from "types";
 import { defaultPluginSettings } from "types/src/defaultSettings";
 
@@ -48,6 +49,7 @@ const validators = {
   baseFontFamily: isString,
   fontFamilyCustomConfig: isFontConfig,
   baseFontSize: between(1, 100),
+  tailwindSpacing: isTailwindSpacing,
   thresholdPercent: between(0, 50),
 } satisfies {
   [K in keyof SavedSettings]-?: (value: unknown) => value is SavedSettings[K];

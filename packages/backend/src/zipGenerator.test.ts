@@ -453,3 +453,33 @@ it.each([
     expect(project.text(file)).toContain("html { font-size: 14px; }");
   },
 );
+
+it.each([
+  ["vite", "src/index.css"],
+  ["nextjs", "app/globals.css"],
+  ["html", "sample/tailwind.html"],
+  ["twig", "sample/index.twig"],
+] as const)(
+  "writes the matching v4 spacing into %s, including prefixed projects",
+  (format, file) => {
+    const css = (tailwindSpacing: string, useTailwind4 = true) =>
+      unzipProject(
+        generateProjectZip("", "Tailwind", [], format, "sample", {
+          useTailwind4,
+          baseFontSize: 14,
+          tailwindSpacing,
+          customTailwindPrefix: "tw",
+          offlineHtml: "<div></div>",
+        }),
+      ).text(file);
+    const custom = css("0.5rem");
+    expect(custom).toContain(
+      '@import "tailwindcss" prefix(tw);\n@theme { --spacing: 0.5rem; }',
+    );
+    expect(custom).toContain("html { font-size: 14px; }");
+    expect(css("8px")).toContain("--spacing: 8px;");
+    expect(css("8px", false)).not.toContain("--spacing");
+    expect(css("")).not.toContain("@theme");
+    expect(css("8px; color: red")).not.toContain("@theme");
+  },
+);

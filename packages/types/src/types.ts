@@ -18,6 +18,8 @@ export interface TailwindSettings extends HTMLSettings {
   customTailwindPrefix?: string;
   embedVectors: boolean;
   baseFontSize: number;
+  /** Tailwind v4 --spacing in rem or px. Empty uses the default theme. */
+  tailwindSpacing?: string;
   useTailwind4: boolean;
   thresholdPercent: number;
   baseFontFamily: string;

@@ -1,0 +1,10 @@
+{
+  "extends": "../../packages/tsconfig/base.json",
+  "compilerOptions": {
+    "typeRoots": ["./node_modules/@figma"],
+    "rootDir": "../..",
+    "outDir": "./dist/types",
+    "declarationMap": false
+  },
+  "include": ["src"]
+}

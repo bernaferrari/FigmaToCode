@@ -1,3 +1,4 @@
+import { reflectionMatrix } from "../../common/commonPosition";
 import type { NormalizedNode } from "../../normalizedNode";
 import { numberToFixedString } from "../../common/numToAutoFixed";
 import { formatWithJSX } from "../../common/parseJSX";
@@ -104,12 +105,14 @@ export const htmlRotation = (
 ): string[] => {
   const rotation = -((node.rotation ?? 0) + (node.cumulativeRotation ?? 0));
 
-  if (rotation !== 0) {
+  if (node.reflected || rotation !== 0) {
     return [
       formatWithJSX(
         "transform",
         isJsx,
-        `rotate(${numberToFixedString(rotation)}deg)`,
+        node.reflected
+          ? `matrix(${reflectionMatrix(node).join(", ")})`
+          : `rotate(${numberToFixedString(rotation)}deg)`,
       ),
       formatWithJSX("transform-origin", isJsx, "top left"),
     ];

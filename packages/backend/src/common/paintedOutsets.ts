@@ -1,4 +1,5 @@
 import type { NormalizedNode } from "../normalizedNode";
+import { layerAxes, reflectionMatrix } from "./commonPosition";
 import { commonStroke, lineCap } from "./commonStroke";
 import { retrieveTopFill } from "./retrieveFill";
 import { shapeOutline } from "./shapeOutline";
@@ -14,16 +15,24 @@ export function previewBounds(node: NormalizedNode) {
   const canvas = measured ? paint : zero;
   const degrees = -((node.rotation ?? 0) + (node.cumulativeRotation ?? 0));
   const angle = (Number(numberToFixedString(degrees)) * Math.PI) / 180;
-  const cos = Math.cos(angle);
-  const sin = Math.sin(angle);
+  const [a, b, c, d, tx, ty] = node.reflected
+    ? reflectionMatrix(node)
+    : [
+        Math.cos(angle),
+        Math.sin(angle),
+        -Math.sin(angle),
+        Math.cos(angle),
+        0,
+        0,
+      ];
   const width = node.width + local.left + local.right;
   const height = node.height + local.top + local.bottom;
-  const x = -local.left * cos + local.top * sin;
-  const y = -local.left * sin - local.top * cos;
-  const minX = x + Math.min(0, width * cos) + Math.min(0, -height * sin);
-  const minY = y + Math.min(0, width * sin) + Math.min(0, height * cos);
-  const spanX = Math.abs(width * cos) + Math.abs(height * sin);
-  const spanY = Math.abs(width * sin) + Math.abs(height * cos);
+  const x = tx - local.left * a - local.top * c;
+  const y = ty - local.left * b - local.top * d;
+  const minX = x + Math.min(0, width * a) + Math.min(0, height * c);
+  const minY = y + Math.min(0, width * b) + Math.min(0, height * d);
+  const spanX = Math.abs(width * a) + Math.abs(height * c);
+  const spanY = Math.abs(width * b) + Math.abs(height * d);
   const round = (n: number) => Number(n.toFixed(6));
   return {
     left: round(canvas.left - minX),
@@ -83,13 +92,11 @@ function inferredPaintedOutsets(node: NormalizedNode) {
     for (const child of node.children) {
       if (child.visible === false) continue;
       const paint = inferredPaintedOutsets(child);
-      const rotation = -((child.rotation ?? 0) * Math.PI) / 180;
-      const cosine = Math.cos(rotation);
-      const sine = Math.sin(rotation);
+      const [a, b, c, d] = layerAxes(child);
       for (const x of [-paint.left, child.width + paint.right]) {
         for (const y of [-paint.top, child.height + paint.bottom]) {
-          const px = child.x + x * cosine - y * sine;
-          const py = child.y + x * sine + y * cosine;
+          const px = child.x + x * a + y * c;
+          const py = child.y + x * b + y * d;
           outsets.left = Math.max(outsets.left, -px);
           outsets.top = Math.max(outsets.top, -py);
           outsets.right = Math.max(outsets.right, px - node.width);

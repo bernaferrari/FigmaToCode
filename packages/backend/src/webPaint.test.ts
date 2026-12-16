@@ -102,13 +102,65 @@ it("projects partial and diagonal linear handles onto the CSS gradient line", as
     gradientHandlePositions: [
       { x: 0, y: 0 },
       { x: 1, y: 1 },
-      { x: 0, y: 1 },
+      // In a 200 × 100 box (-50, 100) is perpendicular to (200, 100).
+      { x: -0.25, y: 1 },
     ],
   };
   expect(await exportPaint(diagonal)).toContain("linear-gradient(116.5651deg");
   expect(await exportPaint(diagonal, { framework: "Tailwind" })).toContain(
     "linear-gradient(116.5651deg",
   );
+});
+
+it("keeps the color constant along the third handle of a sheared gradient", async () => {
+  const fill = {
+    ...linear,
+    gradientHandlePositions: [
+      { x: 0, y: 0.75 },
+      { x: 1, y: 0.25 },
+      { x: 0, y: 1.25 },
+    ],
+  };
+  expect(await exportPaint(fill)).toContain(
+    "linear-gradient(90deg, #FF0000 0%, #0000FF 100%)",
+  );
+  const dart = await exportPaint(fill, { framework: "Flutter" });
+  expect(dart).toContain("begin: Alignment(-1, 0.50)");
+  expect(dart).toContain("end: Alignment(1, 0.50)");
+});
+
+it("projects a skewed cross axis in pixels on a 200 × 100 layer", async () => {
+  const fill = {
+    ...linear,
+    gradientHandlePositions: [
+      { x: 0, y: 0 },
+      { x: 1, y: 0 },
+      { x: 0.5, y: 1 },
+    ],
+  };
+  // The normal to (100, 100) ends at (100, -100), outside the layer.
+  expect(await exportPaint(fill)).toContain(
+    "linear-gradient(45deg, #FF0000 33.3333%, #0000FF 100%)",
+  );
+  expect(await exportPaint(fill, { framework: "Flutter" })).toContain(
+    "end: Alignment(0, -3)",
+  );
+});
+
+it("falls back to the authored axis for missing or collinear cross handles", async () => {
+  const axis = [
+    { x: 0.25, y: 0.5 },
+    { x: 0.75, y: 0.5 },
+  ];
+  for (const gradientHandlePositions of [axis, [...axis, { x: 1, y: 0.5 }]]) {
+    const fill = { ...linear, gradientHandlePositions };
+    expect(await exportPaint(fill)).toContain(
+      "linear-gradient(90deg, #FF0000 25%, #0000FF 75%)",
+    );
+    expect(await exportPaint(fill, { framework: "Flutter" })).toContain(
+      "end: Alignment(0.50, 0)",
+    );
+  }
 });
 
 async function exportText(fills: object[], framework: "HTML" | "Tailwind") {

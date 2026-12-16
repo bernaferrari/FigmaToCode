@@ -73,7 +73,7 @@ async function processNodePair(
   return node;
 }
 
-function applyChildLayout(
+export function applyChildLayout(
   node: Extract<NormalizedNode, { children: NormalizedNode[] }>,
 ) {
   const hasAbsolute = node.children.some(isAbsoluteChild);

@@ -286,6 +286,12 @@ export const PluginUI = (props: PluginUIProps) => {
               {warnings.length > 0 && <WarningsPanel warnings={warnings} />}
 
               <CodePanel
+                agentContext={{
+                  files: props.files ?? [],
+                  diagnostics: warnings,
+                  colors: props.colors,
+                  gradients: props.gradients,
+                }}
                 playground={playground}
                 code={props.code}
                 loading={loading}

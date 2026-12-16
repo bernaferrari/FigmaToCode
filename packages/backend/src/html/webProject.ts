@@ -1,11 +1,12 @@
 import type { DownloadProjectFormat, TailwindSettings } from "types";
 import type { Zippable } from "fflate";
+import { parseTailwindSpacing } from "types/src/tailwindSpacing";
 import { tailwindPrefix } from "types/src/tailwindPrefix";
 import { toPackageName, encodeText, writeJson } from "../common/projectFiles";
 
 export type WebProjectSettings = Pick<
   TailwindSettings,
-  "useTailwind4" | "customTailwindPrefix"
+  "useTailwind4" | "customTailwindPrefix" | "tailwindSpacing"
 > &
   Partial<Pick<TailwindSettings, "baseFontSize">> & {
     offlineHtml?: string;
@@ -54,8 +55,10 @@ export function webProjectFiles(
   const tailwindVersion = tailwindV4
     ? GENERATED_PROJECT_VERSIONS.tailwindcss
     : "3.4.17";
+  const spacing = parseTailwindSpacing(tailwindSettings.tailwindSpacing);
+  const theme = spacing ? `\n@theme { --spacing: ${spacing.css}; }` : "";
   const tailwindCSS = tailwindV4
-    ? `@import "tailwindcss"${prefix ? ` prefix(${prefix})` : ""};`
+    ? `@import "tailwindcss"${prefix ? ` prefix(${prefix})` : ""};${theme}`
     : "@tailwind base;\n@tailwind components;\n@tailwind utilities;";
   const baseCSS = `body {
   margin: 0;

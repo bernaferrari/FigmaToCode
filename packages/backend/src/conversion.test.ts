@@ -2250,7 +2250,7 @@ it("keeps bottom-aligned mixed text inline and clamps the paragraph once", async
     "whitespace-pre-wrap",
     "italic",
     "tracking-[1.40px]",
-    "leading-[18px]",
+    "leading-4.5",
     "align-super",
     "font-[number:525]",
   ])
@@ -2452,7 +2452,8 @@ it("keeps linear gradient handles, stop positions, and opacity in native exports
         gradientHandlePositions: [
           { x: 0.25, y: 0.5 },
           { x: 0.75, y: 1.1 },
-          { x: 0, y: 1 },
+          // Keep this cross axis perpendicular in the 120 × 40 layer.
+          { x: 0.2, y: 0.875 },
         ],
         gradientStops: [
           { position: 0, color: { r: 1, g: 0, b: 0, a: 0.5 } },
@@ -2498,6 +2499,56 @@ it("keeps linear gradient handles, stop positions, and opacity in native exports
   expect(compose).toContain("Color(0x40FF0000)");
 });
 
+it("exports both Flutter radial axes and only includes the helper for ellipses", async () => {
+  const render = async (
+    width: number,
+    crossY: number,
+    mode: "snippet" | "stateless" = "snippet",
+  ) => {
+    const shape = liveLayer({
+      id: "radial",
+      name: "Radial",
+      type: "RECTANGLE",
+      absoluteBoundingBox: { ...box, width, height: 80 },
+      fills: [
+        {
+          type: "GRADIENT_RADIAL",
+          gradientHandlePositions: [
+            { x: 0.5, y: 0.5 },
+            { x: 1, y: 0.5 },
+            { x: 0.5, y: crossY },
+          ],
+          gradientStops: [
+            { position: 0, color: { r: 1, g: 0, b: 0, a: 1 } },
+            { position: 1, color: { r: 0, g: 0, b: 1, a: 1 } },
+          ],
+        },
+      ],
+    });
+    const nodes = await nodesToJSON(asSelection(shape), settings);
+    return renderSelection(nodes, {
+      ...settings,
+      framework: "Flutter",
+      flutterGenerationMode: mode,
+    });
+  };
+  const circle = await render(80, 1);
+  expect(circle.code).toContain("radius: 0.50");
+  expect(circle.files).toEqual([]);
+  const ellipse = await render(80, 0.75);
+  expect(ellipse.code).toContain(
+    "transform: const FigmaRadialTransform(Alignment(0, 0), Offset(0.50, 0), Offset(0, 0.25))",
+  );
+  expect(ellipse.files.map((file) => file.name)).toEqual([
+    "figma_radial_transform.dart",
+  ]);
+  const rectangular = await render(160, 1, "stateless");
+  expect(rectangular.code).toContain(
+    "class FigmaRadialTransform extends GradientTransform",
+  );
+  expect(rectangular.files).toEqual([]);
+});
+
 it("keeps an off-center radial gradient and rotates an angular gradient once", async () => {
   const gradient = {
     opacity: 0.5,
@@ -2534,6 +2585,9 @@ it("keeps an off-center radial gradient and rotates an angular gradient once", a
   });
   expect(radialDart).toContain("RadialGradient(");
   expect(radialDart).toContain("center: Alignment(-0.50, 0.50)");
+  expect(radialDart).toContain(
+    "FigmaRadialTransform(Alignment(-0.50, 0.50), Offset(0, 0.40), Offset(-0.20, 0))",
+  );
   expect(radialDart).toContain("stops: [0, 0.1234, 1]");
   expect(radialDart).toContain("const Color(0x40FF0000)");
   const sweepDart = await convertToCode(angular, {
@@ -4288,4 +4342,60 @@ it("retains a fixed zero Flutter dimension and omits zero-weight shape strokes",
   );
   expect(code).toContain("width: 0,");
   expect(code).toContain("shape: OvalBorder()");
+});
+
+it("keeps diamond axes, opacity and shape, and diagnoses singular handles", async () => {
+  const render = async (
+    cross: number,
+    mode: "snippet" | "fullApp" = "snippet",
+  ) => {
+    const shape = liveLayer({
+      id: "diamond",
+      name: "Diamond",
+      type: "RECTANGLE",
+      cornerRadius: 8,
+      absoluteBoundingBox: { ...box, width: 120, height: 80 },
+      fills: [
+        {
+          type: "GRADIENT_DIAMOND",
+          opacity: 0.5,
+          gradientHandlePositions: [
+            { x: 0.25, y: 0.5 },
+            { x: 0.75, y: 0.5 },
+            { x: 0.5, y: cross },
+          ],
+          gradientStops: [
+            { position: 0, color: { r: 1, g: 0, b: 0, a: 0.5 } },
+            { position: 0.6, color: { r: 0, g: 1, b: 0, a: 1 } },
+            { position: 1, color: { r: 0, g: 0, b: 1, a: 1 } },
+          ],
+        },
+      ],
+    });
+    const nodes = await nodesToJSON(asSelection(shape), settings);
+    return renderSelection(nodes, {
+      ...settings,
+      framework: "Flutter",
+      flutterGenerationMode: mode,
+    });
+  };
+  const snippet = await render(1);
+  expect(snippet.diagnostics).toEqual([]);
+  expect(snippet.files.map((f) => f.name)).toEqual([
+    "figma_diamond_decoration.dart",
+  ]);
+  expect(snippet.code).toContain("cross: const Offset(0.25, 0.5)");
+  expect(snippet.code).toContain("borderRadius: BorderRadius.circular(8)");
+  expect(snippet.code).toContain("const Color(0x40FF0000)");
+  expect(snippet.code).toContain("stops: [0, 0.6, 1]");
+  const full = await render(1, "fullApp");
+  expect(full.code).toContain(
+    "class FigmaDiamondDecoration extends Decoration",
+  );
+  expect(full.files).toEqual([]);
+  const invalid = await render(0.5);
+  expect(invalid.diagnostics).toContain(
+    "Diamond: Flutter omits the diamond gradient.",
+  );
+  expect(invalid.files).toEqual([]);
 });

@@ -1,3 +1,4 @@
+import { layerAxes } from "./commonPosition";
 import type { NormalizedNode } from "../normalizedNode";
 import { isBoundedFreeformFrame } from "./freeformLayout";
 import { rectangleMask, uniformMaskOpacity } from "./maskLayers";
@@ -30,14 +31,11 @@ export function nativeMask(node: NormalizedNode):
         : undefined);
   if (!path) return;
 
-  const angle =
-    (-((node.rotation ?? 0) + (node.cumulativeRotation ?? 0)) * Math.PI) / 180;
-  const cos = Math.cos(angle),
-    sin = Math.sin(angle);
+  const [a, b, c, d] = layerAxes(node);
   const point = ([x, y]: readonly [number, number]) =>
     [
-      node.x + x * node.width * cos - y * node.height * sin,
-      node.y + x * node.width * sin + y * node.height * cos,
+      node.x + x * node.width * a + y * node.height * c,
+      node.y + x * node.width * b + y * node.height * d,
     ] as const;
   const commands = path.map((command): PathCommand => {
     switch (command[0]) {

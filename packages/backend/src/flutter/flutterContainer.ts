@@ -1,3 +1,5 @@
+import { diamondGeometry } from "./flutterDiamond";
+import { retrieveTopFill } from "../common/retrieveFill";
 import type { ImagePlaceholderMode } from "types";
 import type { NormalizedNode } from "../normalizedNode";
 import { flutterBorder, flutterStrokeAlign } from "./builderImpl/flutterBorder";
@@ -6,6 +8,7 @@ import { flutterPadding } from "./builderImpl/flutterPadding";
 import { flutterShadow } from "./builderImpl/flutterShadow";
 import {
   flutterBoxDecorationColor,
+  flutterGradientStops,
   flutterColorFromFills,
 } from "./builderImpl/flutterColor";
 import {
@@ -174,19 +177,29 @@ const getDecoration = (
     shapeDecorationBorder = generateOvalBorder(node);
   }
 
-  if (shapeDecorationBorder) {
-    return generateWidgetCode("ShapeDecoration", {
-      ...decorationBackground,
-      shape: shapeDecorationBorder,
-      shadows: propBoxShadow,
-    });
-  }
-
-  return generateWidgetCode("BoxDecoration", {
-    ...decorationBackground,
-    borderRadius,
-    border,
-    boxShadow: propBoxShadow,
+  const fill = retrieveTopFill(node.fills);
+  const diamond =
+    !outline?.strokeOnly &&
+    fill?.type === "GRADIENT_DIAMOND" &&
+    diamondGeometry(fill);
+  const background = diamond ? { gradient: "gradient" } : decorationBackground;
+  const decoration = shapeDecorationBorder
+    ? generateWidgetCode("ShapeDecoration", {
+        ...background,
+        shape: shapeDecorationBorder,
+        shadows: propBoxShadow,
+      })
+    : generateWidgetCode("BoxDecoration", {
+        ...background,
+        borderRadius,
+        border,
+        boxShadow: propBoxShadow,
+      });
+  if (!diamond) return decoration;
+  return generateWidgetCode("FigmaDiamondDecoration", {
+    ...diamond,
+    ...flutterGradientStops(fill),
+    decorate: `(gradient) => ${decoration}`,
   });
 };
 

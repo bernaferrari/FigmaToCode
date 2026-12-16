@@ -7,6 +7,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const routes = [
     "/",
     "/privacy",
+    "/docs/agents",
     ...comparisons.map((item) => `/compare/${item.slug}`),
   ];
 

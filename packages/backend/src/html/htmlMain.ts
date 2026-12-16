@@ -224,6 +224,7 @@ export const generateHTMLPreview = async (
               height: svgBounds.height,
               rotation: 0,
               cumulativeRotation: 0,
+              reflected: false,
             }
           : node,
       );

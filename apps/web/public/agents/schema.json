@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Figma to Code conversion request",
+  "type": "object",
+  "required": ["nodes"],
+  "properties": {
+    "target": { "$ref": "#/$defs/target" },
+    "nodes": {
+      "oneOf": [
+        { "$ref": "#/$defs/selection" },
+        {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4000,
+          "items": { "$ref": "#/$defs/selection" }
+        },
+        {
+          "type": "object",
+          "required": ["nodes"],
+          "properties": {
+            "nodes": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": { "$ref": "#/$defs/selection" }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "target": {
+      "enum": [
+        "html",
+        "react",
+        "svelte",
+        "styled-components",
+        "tailwind",
+        "react-tailwind",
+        "twig",
+        "flutter",
+        "swiftui",
+        "compose"
+      ],
+      "default": "react-tailwind"
+    },
+    "selection": {
+      "oneOf": [
+        { "$ref": "#/$defs/layer" },
+        {
+          "type": "object",
+          "required": ["document"],
+          "properties": { "document": { "$ref": "#/$defs/layer" } }
+        }
+      ]
+    },
+    "layer": {
+      "type": "object",
+      "required": ["id", "name", "type"],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "type": { "type": "string" },
+        "visible": { "type": "boolean" },
+        "absoluteBoundingBox": {
+          "type": "object",
+          "required": ["x", "y", "width", "height"],
+          "properties": {
+            "x": { "type": "number" },
+            "y": { "type": "number" },
+            "width": { "type": "number", "minimum": 0 },
+            "height": { "type": "number", "minimum": 0 }
+          }
+        },
+        "children": { "type": "array", "items": { "$ref": "#/$defs/layer" } }
+      },
+      "if": {
+        "properties": { "visible": { "const": false } },
+        "required": ["visible"]
+      },
+      "else": { "required": ["absoluteBoundingBox"] }
+    },
+    "strings": { "type": "array", "items": { "type": "string" } },
+    "inspection": {
+      "type": "object",
+      "required": ["layers", "assets", "tokens", "diagnostics", "components"],
+      "properties": {
+        "layers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "name", "type", "width", "height"]
+          }
+        },
+        "assets": {
+          "type": "array",
+          "items": { "type": "object", "required": ["nodeId", "imageRef"] }
+        },
+        "tokens": {
+          "type": "object",
+          "required": ["colors", "spacing", "typography"],
+          "properties": {
+            "colors": { "$ref": "#/$defs/strings" },
+            "spacing": { "type": "array", "items": { "type": "number" } },
+            "typography": { "$ref": "#/$defs/strings" }
+          }
+        },
+        "diagnostics": { "$ref": "#/$defs/strings" },
+        "components": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["componentId", "name", "instanceCount"]
+          }
+        }
+      }
+    },
+    "result": {
+      "allOf": [
+        { "$ref": "#/$defs/inspection" },
+        {
+          "type": "object",
+          "required": ["code", "files", "target", "textStyles"],
+          "properties": {
+            "target": { "$ref": "#/$defs/target" },
+            "code": { "type": "string" },
+            "textStyles": { "type": "string" },
+            "files": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["name", "code"],
+                "properties": {
+                  "name": { "type": "string" },
+                  "code": { "type": "string" }
+                }
+              }
+            },
+            "project": { "type": "object" }
+          }
+        }
+      ]
+    }
+  }
+}

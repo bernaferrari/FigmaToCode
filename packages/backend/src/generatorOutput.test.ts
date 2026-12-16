@@ -213,3 +213,26 @@ it("attaches generated section styles and layer names to the styled elements", a
     ),
   ).toMatch(/return \(\s*null\s*\)/);
 });
+
+describe("REST and plugin parity", () => {
+  it.each(["HTML", "Tailwind", "Compose", "SwiftUI", "Flutter"] as const)(
+    "renders the same horizontal frame in %s",
+    async (framework) => {
+      const { readRest } = await import("./altNodes/rest");
+      const doc = {
+        id: "1:1",
+        type: "FRAME",
+        name: "Row",
+        absoluteBoundingBox: box,
+        layoutMode: "HORIZONTAL",
+        itemSpacing: 8,
+        children: [child("1:2", "Price-tag"), child("1:3", "Price tag")],
+      };
+      const live = await selection("FRAME", "Row", "HORIZONTAL");
+      const options = { ...settings, framework };
+      expect(await convertToCode(readRest(doc).nodes, options)).toBe(
+        await convertToCode(live, options),
+      );
+    },
+  );
+});

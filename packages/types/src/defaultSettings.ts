@@ -15,6 +15,7 @@ export const defaultPluginSettings: PluginSettings = {
   htmlGenerationMode: "html",
   tailwindGenerationMode: "jsx",
   baseFontSize: 16,
+  tailwindSpacing: "",
   useTailwind4: true,
   thresholdPercent: 15,
   baseFontFamily: "",

@@ -1,3 +1,4 @@
+import { tailwindSpacingPixels } from "types/src/tailwindSpacing";
 import type { TailwindSettings } from "types";
 import { nearestColorFrom } from "../nearest-color/nearestColor";
 import { numberToFixedString } from "../common/numToAutoFixed";
@@ -107,10 +108,35 @@ export const pxToLetterSpacing = (
   return pxToRelativeUtility(settings, value, config.letterSpacing, fontSize);
 };
 
+// Tailwind 4 accepts quarter multiples of --spacing (normally 0.25rem).
+// Border and outline widths instead accept integer CSS pixels.
+function dynamicLength(
+  settings: TailwindSettings,
+  value: number,
+  kind: "spacing" | "stroke",
+): string {
+  if (kind === "spacing" && value === 1) return "px";
+  const step = kind === "spacing" ? tailwindSpacingPixels(settings) / 4 : 1;
+  const count = value / step;
+  if (count >= 0 && Number.isSafeInteger(Math.ceil(count))) {
+    // Adjacent multiples suffice, even above the old scale's largest entry.
+    // Keeping the lower candidate first preserves the tie-breaking rule.
+    const candidates = [Math.floor(count), Math.ceil(count)];
+    const match =
+      exactValue(count, candidates) ??
+      (settings.roundTailwindValues
+        ? nearestValueWithThreshold(settings, count, candidates)
+        : null);
+    if (match !== null) return String(kind === "spacing" ? match / 4 : match);
+  }
+  return `[${numberToFixedString(value)}px]`;
+}
+
 export const pxToLineHeight = (
   settings: TailwindSettings,
   value: number,
 ): string => {
+  if (settings.useTailwind4) return dynamicLength(settings, value, "spacing");
   return pxToRelativeUtility(settings, value, config.lineHeight);
 };
 
@@ -135,6 +161,10 @@ export const pxToBorderWidth = (
   settings: TailwindSettings,
   value: number,
 ): string | null => {
+  if (settings.useTailwind4) {
+    const width = dynamicLength(settings, value, "stroke");
+    return width === "1" ? "DEFAULT" : width;
+  }
   return pxToTailwind(settings, value, config.border);
 };
 
@@ -142,6 +172,7 @@ export const pxToOutline = (
   settings: TailwindSettings,
   value: number,
 ): string | null => {
+  if (settings.useTailwind4) return dynamicLength(settings, value, "stroke");
   return pxToTailwind(settings, value, config.outline);
 };
 
@@ -157,6 +188,7 @@ export const pxToLayoutSize = (
   settings: TailwindSettings,
   value: number,
 ): string => {
+  if (settings.useTailwind4) return dynamicLength(settings, value, "spacing");
   if (value === 1) return "px";
   const scale = (settings.baseFontSize || 16) / 16;
   const utility = pxToRelativeUtility(

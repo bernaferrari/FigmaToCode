@@ -1,3 +1,4 @@
+import { diamondGeometry } from "../flutter/flutterDiamond";
 import { nativeMask } from "./nativeMasks";
 import type { PluginSettings } from "types";
 import type { NormalizedNode } from "../normalizedNode";
@@ -95,7 +96,11 @@ export function conversionDiagnostics(
       )
         warn("The generated code uses a placeholder for this image fill.");
     }
-    if (framework === "Flutter" && fill?.type === "GRADIENT_DIAMOND")
+    if (
+      framework === "Flutter" &&
+      fill?.type === "GRADIENT_DIAMOND" &&
+      (node.type === "TEXT" || node.type === "LINE" || !diamondGeometry(fill))
+    )
       warn("Flutter omits the diamond gradient.");
     if (
       (framework === "SwiftUI" || framework === "Flutter") &&

@@ -1,0 +1,72 @@
+.examples {
+  max-width: 840px;
+  margin: 0 auto 96px;
+  font-size: 18px;
+  line-height: 1.6;
+}
+.examples h2 {
+  font-size: clamp(30px, 4vw, 48px);
+  line-height: 1.1;
+  letter-spacing: -0.04em;
+  margin: 64px 0 20px;
+}
+.examples p,
+.examples details {
+  margin: 16px 0;
+}
+.examples summary,
+.examples select,
+.snippet button {
+  cursor: pointer;
+}
+.examples select,
+.snippet button {
+  font: 500 14px var(--mono);
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  padding: 8px 12px;
+  color: inherit;
+  background: transparent;
+}
+.snippet {
+  background: #151614;
+  color: #f2f3ed;
+  border-radius: 14px;
+  margin: 16px 0;
+  position: relative;
+  padding: 24px;
+}
+.snippet pre {
+  overflow: auto;
+  max-height: 360px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 14px/1.6 var(--mono);
+  margin: 32px 0 0;
+}
+.snippet button {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  color: #d3e9ba;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: white;
+  color: #1a1a1a;
+  width: fit-content;
+  padding: 16px 24px;
+  border: 1px solid #ddd;
+  border-radius: 10px;
+  font:
+    500 16px/20px Inter,
+    sans-serif;
+}
+.dot {
+  background: #096;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}

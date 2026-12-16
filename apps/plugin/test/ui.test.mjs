@@ -111,3 +111,9 @@ test("the preview replaces placeholder image sources without rewriting design te
   assert.equal(html.split(url).length - 1, 3);
   assert.equal(html.match(/data:image\/svg\+xml,/g)?.length, 2);
 });
+
+test("agent copy is offered alongside plain code for a completed export", () => {
+  const html = render({ code: "<div />" });
+  assert.match(html, /aria-label="Copy for AI"/);
+  assert.match(html, /aria-label="Copy to clipboard"/);
+});

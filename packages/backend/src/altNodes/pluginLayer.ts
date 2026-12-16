@@ -1,5 +1,5 @@
 import type { LayoutConstraint, Paint } from "../api_types";
-import { relativeLayerPose } from "../common/commonPosition";
+import { isReflected, relativeLayerPose } from "../common/commonPosition";
 import type { NormalizedNode } from "../normalizedNode";
 
 export type ExportedLayer = Partial<
@@ -81,6 +81,10 @@ export function normalizeLayer(
   const rotation = (-(raw.rotation ?? 0) * 180) / Math.PI;
   const rootGroupBounds =
     raw.type === "GROUP" && !parent ? raw.absoluteBoundingBox : undefined;
+  const rootTransform =
+    !parent && !rootGroupBounds
+      ? (figmaNode.relativeTransform ?? figmaNode.absoluteTransform)
+      : undefined;
   // Empty instances still carry component properties and can be Twig tags.
   const frame = ["FRAME", "COMPONENT", "COMPONENT_SET"].includes(raw.type);
   const isGrid = raw.layoutMode === "GRID" && "gridColumnSizes" in figmaNode;
@@ -125,7 +129,16 @@ export function normalizeLayer(
     // rotation relative to the immediate parent.
     ...(parent
       ? relativeLayerPose(parent.canvasTransform, figmaNode.absoluteTransform)
-      : { x: 0, y: 0, rotation: rootGroupBounds ? 0 : rotation }),
+      : rootTransform && isReflected(rootTransform)
+        ? {
+            x: 0,
+            y: 0,
+            reflected: true,
+            rotation:
+              (-Math.atan2(rootTransform[1][0], rootTransform[0][0]) * 180) /
+              Math.PI,
+          }
+        : { x: 0, y: 0, rotation: rootGroupBounds ? 0 : rotation }),
     fills: (raw.fills ?? []).filter((paint) => paint.visible !== false),
     strokes: (raw.strokes ?? []).filter((paint) => paint.visible !== false),
     ...("dashPattern" in figmaNode

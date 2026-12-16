@@ -33,11 +33,16 @@ const links = [
 ];
 
 function SiteLinks() {
-  return links.map(([section, label]) => (
-    <SectionLink key={section} section={section}>
-      {label}
-    </SectionLink>
-  ));
+  return (
+    <>
+      {links.map(([section, label]) => (
+        <SectionLink key={section} section={section}>
+          {label}
+        </SectionLink>
+      ))}
+      <Link href="/docs/agents">For agents</Link>
+    </>
+  );
 }
 
 function SiteHeader() {
